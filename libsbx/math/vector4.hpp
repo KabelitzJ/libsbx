@@ -6,19 +6,19 @@
 #include <cstddef>
 #include <cmath>
 #include <cstdint>
-#include <concepts>
-#include <type_traits>
-
-#include <fmt/format.h>
-
-#include <yaml-cpp/yaml.h>
 
 #include <libsbx/math/concepts.hpp>
+#include <libsbx/math/vector.hpp>
 #include <libsbx/math/vector2.hpp>
 #include <libsbx/math/vector3.hpp>
 
 namespace sbx::math {
 
+/**
+ * @brief A vector in four-dimensional (homogeneous) space.
+ *
+ * @tparam Type The type of the vectors components.
+ */
 template<scalar Type>
 class basic_vector4 : public basic_vector<4u, Type> {
 
@@ -48,38 +48,30 @@ public:
   constexpr basic_vector4(XOther x, YOther y, ZOther z, WOther w) noexcept;
 
   /**
-   * @brief Constructs from an xyz vector and a w component.
+   * @brief Constructs from an xyz vector and a w component. w has no default, so every call site states whether it builds a point (1) or a direction (0), and a vector3 never converts to a vector4 on its own.
    *
    * @tparam Other The source vector's scalar type.
    * @tparam ScalarW The w component's scalar type.
    *
    * @param vector The xyz components.
-   * @param w The w component. Defaults to 0.
+   * @param w The w component.
    */
-  template<scalar Other, scalar ScalarW = Other>
-  constexpr basic_vector4(const basic_vector3<Other>& vector, ScalarW w = ScalarW{0}) noexcept;
+  template<scalar Other, scalar ScalarW>
+  constexpr basic_vector4(const basic_vector3<Other>& vector, ScalarW w) noexcept;
 
   /**
-   * @brief Constructs from an xy vector and z/w components.
+   * @brief Constructs from an xy vector and z/w components; neither has a default, like the xyz constructor.
    *
    * @tparam Other The source vector's scalar type.
    * @tparam ScalarZ The z component's scalar type.
    * @tparam ScalarW The w component's scalar type.
    *
    * @param vector The xy components.
-   * @param z The z component. Defaults to 0.
-   * @param w The w component. Defaults to 0.
+   * @param z The z component.
+   * @param w The w component.
    */
-  template<scalar Other, scalar ScalarZ = Other, scalar ScalarW = Other>
-  constexpr basic_vector4(const basic_vector2<Other>& vector, ScalarZ z = ScalarZ{0}, ScalarW w = ScalarW{0}) noexcept;
-
-  /** @return The dot product of lhs and rhs. */
-  [[nodiscard]] static constexpr auto dot(const basic_vector4& lhs, const basic_vector4& rhs) noexcept -> length_type;
-
-  /** @return vector, scaled to unit length. Returns vector unchanged if its length is zero. */
-  [[nodiscard]] static constexpr auto normalized(const basic_vector4& vector) noexcept -> basic_vector4;
-
-  [[nodiscard]] constexpr operator basic_vector3<Type>() const noexcept;
+  template<scalar Other, scalar ScalarZ, scalar ScalarW>
+  constexpr basic_vector4(const basic_vector2<Other>& vector, ScalarZ z, ScalarW w) noexcept;
 
   [[nodiscard]] constexpr auto x() noexcept -> reference;
 
@@ -99,24 +91,6 @@ public:
 
 }; // class basic_vector4
 
-template<scalar Lhs, scalar Rhs>
-[[nodiscard]] constexpr auto operator+(basic_vector4<Lhs> lhs, const basic_vector4<Rhs>& rhs) noexcept -> basic_vector4<Lhs>;
-
-template<scalar Lhs, scalar Rhs>
-[[nodiscard]] constexpr auto operator-(basic_vector4<Lhs> lhs, const basic_vector4<Rhs>& rhs) noexcept -> basic_vector4<Lhs>;
-
-template<scalar Type>
-[[nodiscard]] constexpr auto operator-(basic_vector4<Type> vector) noexcept -> basic_vector4<Type>;
-
-template<scalar Lhs, scalar Rhs>
-[[nodiscard]] constexpr auto operator*(basic_vector4<Lhs> lhs, Rhs scalar) noexcept -> basic_vector4<Lhs>;
-
-template<scalar Lhs, scalar Rhs>
-[[nodiscard]] constexpr auto operator*(basic_vector4<Lhs> lhs, const basic_vector4<Rhs>& rhs) noexcept -> basic_vector4<Lhs>;
-
-template<scalar Lhs, scalar Rhs>
-[[nodiscard]] constexpr auto operator/(basic_vector4<Lhs> lhs, Rhs scalar) noexcept -> basic_vector4<Lhs>;
-
 using vector4f = basic_vector4<std::float_t>;
 
 using vector4u = basic_vector4<std::uint32_t>;
@@ -126,33 +100,6 @@ using vector4i = basic_vector4<std::int32_t>;
 using vector4 = vector4f;
 
 } // namespace sbx::math
-
-template<sbx::math::scalar Type>
-struct std::hash<sbx::math::basic_vector4<Type>> {
-
-  auto operator()(const sbx::math::basic_vector4<Type>& vector) const noexcept -> std::size_t;
-
-}; // struct std::hash
-
-template<sbx::math::scalar Type>
-struct fmt::formatter<sbx::math::basic_vector4<Type>> {
-
-  template<typename ParseContext>
-  constexpr auto parse(ParseContext& context) noexcept -> decltype(context.begin());
-
-  template<typename FormatContext>
-  auto format(const sbx::math::basic_vector4<Type>& vector, FormatContext& context) const noexcept -> decltype(context.out());
-
-}; // struct fmt::formatter
-
-template<sbx::math::scalar Type>
-struct YAML::convert<sbx::math::basic_vector4<Type>> {
-
-  static auto encode(const sbx::math::basic_vector4<Type>& vector) -> Node;
-
-  static auto decode(const Node& node, sbx::math::basic_vector4<Type>& vector) -> bool;
-
-}; // struct YAML::convert
 
 #include <libsbx/math/vector4.ipp>
 

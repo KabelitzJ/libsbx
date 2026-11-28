@@ -45,33 +45,6 @@ inline constexpr basic_matrix4x4<Type>::basic_matrix4x4(const Other v00, const O
 } { }
 
 template<scalar Type>
-inline constexpr auto basic_matrix4x4<Type>::transposed(const basic_matrix4x4& matrix) noexcept -> basic_matrix4x4<Type> {
-  auto result = basic_matrix4x4<value_type>{};
-
-  result[0][0] = matrix[0][0];
-  result[0][1] = matrix[1][0];
-  result[0][2] = matrix[2][0];
-  result[0][3] = matrix[3][0];
-
-  result[1][0] = matrix[0][1];
-  result[1][1] = matrix[1][1];
-  result[1][2] = matrix[2][1];
-  result[1][3] = matrix[3][1];
-
-  result[2][0] = matrix[0][2];
-  result[2][1] = matrix[1][2];
-  result[2][2] = matrix[2][2];
-  result[2][3] = matrix[3][2];
-
-  result[3][0] = matrix[0][3];
-  result[3][1] = matrix[1][3];
-  result[3][2] = matrix[2][3];
-  result[3][3] = matrix[3][3];
-
-  return result;
-}
-
-template<scalar Type>
 inline constexpr auto basic_matrix4x4<Type>::inverted(const basic_matrix4x4& matrix) -> basic_matrix4x4<Type> {
   const auto coef00 = matrix[2][2] * matrix[3][3] - matrix[3][2] * matrix[2][3];
   const auto coef02 = matrix[1][2] * matrix[3][3] - matrix[3][2] * matrix[1][3];
@@ -132,10 +105,36 @@ inline constexpr auto basic_matrix4x4<Type>::inverted(const basic_matrix4x4& mat
 }
 
 template<scalar Type>
+inline constexpr auto basic_matrix4x4<Type>::inverted_affine(const basic_matrix4x4& matrix) -> basic_matrix4x4<Type> {
+  using vector_type = basic_vector3<value_type>;
+
+  const auto linear = basic_matrix3x3<value_type>{vector_type{matrix[0]}, vector_type{matrix[1]}, vector_type{matrix[2]}};
+  const auto inverse_linear = basic_matrix3x3<value_type>::inverted(linear);
+  const auto inverse_translation = -(inverse_linear * vector_type{matrix[3]});
+
+  return basic_matrix4x4<value_type>{
+    column_type{inverse_linear[0], value_type{0}},
+    column_type{inverse_linear[1], value_type{0}},
+    column_type{inverse_linear[2], value_type{0}},
+    column_type{inverse_translation, value_type{1}}
+  };
+}
+
+template<scalar Type>
 inline constexpr auto basic_matrix4x4<Type>::look_at(const basic_vector3<value_type>& position, const basic_vector3<value_type>& target, const basic_vector3<value_type>& up) noexcept -> basic_matrix4x4<Type> {
-  const auto forward = basic_vector3<value_type>::normalized(target - position);
-  const auto right = basic_vector3<value_type>::normalized(basic_vector3<value_type>::cross(forward, up));
-  const auto new_up = basic_vector3<value_type>::cross(right, forward);
+  using vector_type = basic_vector3<value_type>;
+
+  const auto direction = target - position;
+  const auto forward = direction.length_squared() > value_type{0} ? vector_type::normalized(direction) : vector_type::forward;
+
+  auto side = vector_type::cross(forward, vector_type::normalized(up));
+
+  if (side.length_squared() < epsilon_v<value_type>) {
+    side = vector_type::cross(forward, vector_type::orthogonal(forward));
+  }
+
+  const auto right = vector_type::normalized(side);
+  const auto new_up = vector_type::cross(right, forward);
 
   auto result = basic_matrix4x4<value_type>::identity;
 
@@ -230,21 +229,21 @@ inline constexpr auto basic_matrix4x4<Type>::rotated(const basic_matrix4x4<Type>
   const auto sin = std::sin(radians.value());
 
   const auto normalized_axis = basic_vector3<value_type>::normalized(axis);
-  const auto temp = normalized_axis * (static_cast<value_type>(1) - cos); 
+  const auto temp = normalized_axis * (static_cast<value_type>(1) - cos);
 
   auto rotate = basic_matrix4x4<value_type>{};
 
-  rotate[0][0] = cos + temp[0] * axis[0];
-  rotate[0][1] = temp[0] * axis[1] + sin * axis[2];
-  rotate[0][2] = temp[0] * axis[2] - sin * axis[1];
+  rotate[0][0] = cos + temp[0] * normalized_axis[0];
+  rotate[0][1] = temp[0] * normalized_axis[1] + sin * normalized_axis[2];
+  rotate[0][2] = temp[0] * normalized_axis[2] - sin * normalized_axis[1];
 
-  rotate[1][0] = temp[1] * axis[0] - sin * axis[2];
-  rotate[1][1] = cos + temp[1] * axis[1];
-  rotate[1][2] = temp[1] * axis[2] + sin * axis[0];
+  rotate[1][0] = temp[1] * normalized_axis[0] - sin * normalized_axis[2];
+  rotate[1][1] = cos + temp[1] * normalized_axis[1];
+  rotate[1][2] = temp[1] * normalized_axis[2] + sin * normalized_axis[0];
 
-  rotate[2][0] = temp[2] * axis[0] + sin * axis[1];
-  rotate[2][1] = temp[2] * axis[1] - sin * axis[0];
-  rotate[2][2] = cos + temp[2] * axis[2];
+  rotate[2][0] = temp[2] * normalized_axis[0] + sin * normalized_axis[1];
+  rotate[2][1] = temp[2] * normalized_axis[1] - sin * normalized_axis[0];
+  rotate[2][2] = cos + temp[2] * normalized_axis[2];
 
   auto result = basic_matrix4x4<value_type>{};
 
@@ -254,116 +253,6 @@ inline constexpr auto basic_matrix4x4<Type>::rotated(const basic_matrix4x4<Type>
   result[3] = matrix[3];
 
   return result;
-}
-
-template<scalar Type>
-inline constexpr auto basic_matrix4x4<Type>::rotation_from_euler_angles(const basic_vector3<value_type>& euler_angles) noexcept -> basic_matrix4x4<Type> {
-  const auto t1 = to_radians(basic_degree<Type>{euler_angles.x()}).value();
-  const auto t2 = to_radians(basic_degree<Type>{euler_angles.y()}).value();
-  const auto t3 = to_radians(basic_degree<Type>{euler_angles.z()}).value();
-
-  const auto c1 = std::cos(-t1);
-  const auto c2 = std::cos(-t2);
-  const auto c3 = std::cos(-t3);
-  const auto s1 = std::sin(-t1);
-  const auto s2 = std::sin(-t2);
-  const auto s3 = std::sin(-t3);
-
-  auto result = basic_matrix4x4<value_type>{};
-
-  result[0][0] = c2 * c3;
-  result[0][1] = -c1 * s3 + s1 * s2 * c3;
-  result[0][2] = s1 * s3 + c1 * s2 * c3;
-  result[0][3] = static_cast<value_type>(0);
-  result[1][0] = c2 * s3;
-  result[1][1] = c1 * c3 + s1 * s2 * s3;
-  result[1][2] = -s1 * c3 + c1 * s2 * s3;
-  result[1][3] = static_cast<value_type>(0);
-  result[2][0] = -s2;
-  result[2][1] = s1 * c2;
-  result[2][2] = c1 * c2;
-  result[2][3] = static_cast<value_type>(0);
-  result[3][0] = static_cast<value_type>(0);
-  result[3][1] = static_cast<value_type>(0);
-  result[3][2] = static_cast<value_type>(0);
-  result[3][3] = static_cast<value_type>(1);
-
-  return result;
-}
-
-template<scalar Type>
-inline constexpr auto basic_matrix4x4<Type>::operator[](size_type index) const noexcept -> const column_type& {
-  return static_cast<const column_type&>(base_type::operator[](index));
-}
-
-template<scalar Type>
-inline constexpr auto basic_matrix4x4<Type>::operator[](size_type index) noexcept -> column_type& {
-  return static_cast<column_type&>(base_type::operator[](index));
-}
-
-template<scalar Lhs, scalar Rhs>
-inline constexpr auto operator+(basic_matrix4x4<Lhs> lhs, const basic_matrix4x4<Rhs>& rhs) noexcept -> basic_matrix4x4<Lhs> {
-  return lhs += rhs;
-}
-
-template<scalar Lhs, scalar Rhs>
-inline constexpr auto operator-(basic_matrix4x4<Lhs> lhs, const basic_matrix4x4<Rhs>& rhs) noexcept -> basic_matrix4x4<Lhs> {
-  return lhs -= rhs;
-}
-
-template<scalar Lhs, scalar Rhs>
-inline constexpr auto operator*(basic_matrix4x4<Lhs> lhs, Rhs scalar) noexcept -> basic_matrix4x4<Lhs> {
-  return lhs *= scalar;
-}
-
-template<scalar Lhs, scalar Rhs>
-inline constexpr auto operator*(basic_matrix4x4<Lhs> lhs, const basic_vector4<Rhs>& rhs) noexcept -> basic_vector4<Lhs> {
-  // [NOTE] KAJ 2022-02-04 : This might become a performance bottleneck in the future. But most matrix multiplications are going to happen on the GPU anyways.
-  const auto mov0 = rhs[0];
-  const auto mov1 = rhs[1];
-
-  const auto mul0 = lhs[0] * mov0;
-  const auto mul1 = lhs[1] * mov1;
-
-  const auto add0 = mul0 + mul1;
-
-  const auto mov2 = rhs[2];
-  const auto mov3 = rhs[3];
-
-  const auto mul2 = lhs[2] * mov2;
-  const auto mul3 = lhs[3] * mov3;
-
-  const auto add1 = mul2 + mul3;
-
-  return add0 + add1;
-}
-
-template<scalar Lhs, scalar Rhs>
-inline constexpr auto operator*(basic_matrix4x4<Lhs> lhs, const basic_matrix4x4<Rhs>& rhs) noexcept -> basic_matrix4x4<Lhs> {
-  const auto lhs0 = lhs[0];
-  const auto lhs1 = lhs[1];
-  const auto lhs2 = lhs[2];
-  const auto lhs3 = lhs[3];
-
-  const auto rhs0 = rhs[0];
-  const auto rhs1 = rhs[1];
-  const auto rhs2 = rhs[2];
-  const auto rhs3 = rhs[3];
-
-  // [NOTE] KAJ 2022-02-04 : This might become a performance bottleneck in the future. But most matrix multiplications are going to happen on the GPU anyways.
-  auto result = basic_matrix4x4<Lhs>{};
-
-  result[0] = lhs0 * static_cast<Lhs>(rhs0[0]) + lhs1 * static_cast<Lhs>(rhs0[1]) + lhs2 * static_cast<Lhs>(rhs0[2]) + lhs3 * static_cast<Lhs>(rhs0[3]);
-  result[1] = lhs0 * static_cast<Lhs>(rhs1[0]) + lhs1 * static_cast<Lhs>(rhs1[1]) + lhs2 * static_cast<Lhs>(rhs1[2]) + lhs3 * static_cast<Lhs>(rhs1[3]);
-  result[2] = lhs0 * static_cast<Lhs>(rhs2[0]) + lhs1 * static_cast<Lhs>(rhs2[1]) + lhs2 * static_cast<Lhs>(rhs2[2]) + lhs3 * static_cast<Lhs>(rhs2[3]);
-  result[3] = lhs0 * static_cast<Lhs>(rhs3[0]) + lhs1 * static_cast<Lhs>(rhs3[1]) + lhs2 * static_cast<Lhs>(rhs3[2]) + lhs3 * static_cast<Lhs>(rhs3[3]);
-
-  return result;
-}
-
-template<scalar Lhs, scalar Rhs>
-inline constexpr auto operator/(basic_matrix4x4<Lhs> lhs, Rhs scalar) noexcept -> basic_matrix4x4<Lhs> {
-  return lhs /= scalar;
 }
 
 } // namespace sbx::math

@@ -37,7 +37,7 @@ auto compute_cascades(const camera_data& camera, std::float_t aspect, const math
 
   const auto splits = compute_splits(near_plane, far_plane);
 
-  const auto camera_world = math::matrix4x4::inverted(camera.view);
+  const auto camera_world = math::matrix4x4::inverted_affine(camera.view);
   const auto camera_forward = math::vector3::normalized(math::vector3{-camera_world[2].x(), -camera_world[2].y(), -camera_world[2].z()});
 
   const auto fov_y = math::to_radians(math::degree{camera.fov_degrees}).value();

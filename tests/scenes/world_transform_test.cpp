@@ -88,3 +88,13 @@ TEST(world_transform, inverse_matches_the_matrix) {
   expect_near(world.matrix * world.inverse, math::matrix4x4::identity);
   expect_near(world.inverse, math::matrix4x4::inverted(world.matrix));
 }
+
+TEST(world_transform, local_matrices_agree_with_matrix_and_invert_it) {
+  const auto local = scenes::local_transform{math::vector3{3.0f, -1.0f, 2.0f}, math::quaternion{math::vector3{0.2f, 1.0f, -0.4f}, math::angle{math::degree{63.0f}}}, math::vector3{2.0f, 0.5f, -1.5f}};
+
+  const auto matrices = local.matrices();
+
+  expect_near(matrices.matrix, local.matrix());
+  expect_near(matrices.matrix * matrices.inverse, math::matrix4x4::identity);
+  expect_near(matrices.inverse * matrices.matrix, math::matrix4x4::identity);
+}

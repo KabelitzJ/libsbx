@@ -19,6 +19,11 @@ inline constexpr basic_vector3<Type>::basic_vector3(const basic_vector2<Other>& 
 : base_type{vector.x(), vector.y(), z} { }
 
 template<scalar Type>
+template<scalar Other>
+inline constexpr basic_vector3<Type>::basic_vector3(const basic_vector<4u, Other>& vector) noexcept
+: base_type{vector[0u], vector[1u], vector[2u]} { }
+
+template<scalar Type>
 inline constexpr auto basic_vector3<Type>::cross(const basic_vector3& lhs, const basic_vector3& rhs) noexcept -> basic_vector3 {
   return basic_vector3{
     lhs.y() * rhs.z() - lhs.z() * rhs.y(),
@@ -28,41 +33,24 @@ inline constexpr auto basic_vector3<Type>::cross(const basic_vector3& lhs, const
 }
 
 template<scalar Type>
-inline constexpr auto basic_vector3<Type>::dot(const basic_vector3& lhs, const basic_vector3& rhs) noexcept -> length_type {
-  return static_cast<length_type>(lhs.x() * rhs.x() + lhs.y() * rhs.y() + lhs.z() * rhs.z());
-}
-
-template<scalar Type>
-inline constexpr auto basic_vector3<Type>::normalized(const basic_vector3& vector) noexcept -> basic_vector3 {
-  const auto length_squared = vector.length_squared();
-
-  if (!comparison_traits<length_type>::equal(length_squared, static_cast<length_type>(0))) {
-    const auto length = std::sqrt(length_squared);
-
-    return vector / length;
+inline constexpr auto basic_vector3<Type>::orthogonal(const basic_vector3& vector) noexcept -> basic_vector3 {
+  if (vector.length_squared() < length_type{1e-12f}) {
+    return right;
   }
 
-  return vector;
-}
+  const auto ax = std::abs(vector.x());
+  const auto ay = std::abs(vector.y());
+  const auto az = std::abs(vector.z());
 
-template<scalar Type>
-inline constexpr auto basic_vector3<Type>::reflect(const basic_vector3& vector, const basic_vector3& normal) noexcept -> basic_vector3 {
-  return vector - normal * (dot(vector, normal) * 2);
-}
+  const auto least_aligned = (ax < ay && ax < az) ? right : (ay < az) ? up : backward;
 
-template<scalar Type>
-inline constexpr auto basic_vector3<Type>::distance_squared(const basic_vector3& lhs, const basic_vector3& rhs) noexcept -> value_type {
-  return (lhs - rhs).length_squared();
-}
+  auto result = cross(vector, least_aligned);
 
-template<scalar Type>
-inline constexpr auto basic_vector3<Type>::distance(const basic_vector3& lhs, const basic_vector3& rhs) noexcept -> value_type {
-  return (lhs - rhs).length();
-}
+  if (result.length_squared() < length_type{1e-12f}) {
+    result = cross(vector, up);
+  }
 
-template<scalar Type>
-inline constexpr basic_vector3<Type>::operator basic_vector2<Type>() const noexcept {
-  return basic_vector2<Type>{x(), y()};
+  return base_type::normalized(result);
 }
 
 template<scalar Type>
@@ -95,79 +83,4 @@ inline constexpr auto basic_vector3<Type>::z() const noexcept -> const_reference
   return base_type::operator[](z_axis);
 }
 
-template<scalar Type>
-inline constexpr auto basic_vector3<Type>::normalize() noexcept -> basic_vector3& {
-  return static_cast<basic_vector3&>(base_type::normalize());
-}
-
-template<scalar Lhs, scalar Rhs>
-inline constexpr auto operator+(basic_vector3<Lhs> lhs, const basic_vector3<Rhs>& rhs) noexcept -> basic_vector3<Lhs> {
-  return lhs += rhs;
-}
-
-template<scalar Lhs, scalar Rhs>
-inline constexpr auto operator-(basic_vector3<Lhs> lhs, const basic_vector3<Rhs>& rhs) noexcept -> basic_vector3<Lhs> {
-  return lhs -= rhs;
-}
-
-template<scalar Type>
-inline constexpr auto operator-(basic_vector3<Type> vector) noexcept -> basic_vector3<Type> {
-  return vector *= static_cast<Type>(-1);
-}
-
-template<scalar Lhs, scalar Rhs>
-inline constexpr auto operator*(basic_vector3<Lhs> lhs, Rhs scalar) noexcept -> basic_vector3<Lhs> {
-  return lhs *= scalar;
-}
-
-template<scalar Lhs, scalar Rhs>
-inline constexpr auto operator*(Lhs scalar, basic_vector3<Rhs> rhs) noexcept -> basic_vector3<Rhs> {
-  return rhs *= scalar;
-}
-
-template<scalar Lhs, std::convertible_to<Lhs> Rhs>
-requires (!is_scalar_v<Rhs>)
-inline constexpr auto operator*(basic_vector3<Lhs> lhs, const Rhs& rhs) noexcept -> basic_vector3<Lhs> {
-  return lhs *= static_cast<Lhs>(rhs);
-}
-
-template<scalar Lhs, scalar Rhs>
-inline constexpr auto operator*(basic_vector3<Lhs> lhs, const basic_vector3<Rhs>& rhs) noexcept -> basic_vector3<Lhs> {
-  return basic_vector3<Lhs>{lhs.x() * rhs.x(), lhs.y() * rhs.y(), lhs.z() * rhs.z()};
-}
-
-template<scalar Lhs, scalar Rhs>
-inline constexpr auto operator/(basic_vector3<Lhs> lhs, Rhs scalar) noexcept -> basic_vector3<Lhs> {
-  return lhs /= scalar;
-}
-
-template<scalar Lhs, std::convertible_to<Lhs> Rhs>
-requires (!is_scalar_v<Rhs>)
-inline constexpr auto operator/(basic_vector3<Lhs> lhs, const Rhs& rhs) noexcept -> basic_vector3<Lhs> {
-  return lhs /= static_cast<Lhs>(rhs);
-}
-
 } // namespace sbx::math
-
-template<sbx::math::scalar Type>
-inline auto std::hash<sbx::math::basic_vector3<Type>>::operator()(const sbx::math::basic_vector3<Type>& vector) const noexcept -> std::size_t {
-  auto seed = std::size_t{0};
-
-  sbx::utility::hash_combine(seed, vector.x(), vector.y(), vector.z());
-
-  return seed;
-}
-
-template<sbx::math::scalar Type>
-template<typename ParseContext>
-inline constexpr auto fmt::formatter<sbx::math::basic_vector3<Type>>::parse(ParseContext& context) noexcept -> decltype(context.begin()) {
-  return context.begin();
-}
-
-template<sbx::math::scalar Type>
-template<typename FormatContext>
-inline auto fmt::formatter<sbx::math::basic_vector3<Type>>::format(const sbx::math::basic_vector3<Type>& vector, FormatContext& context) const noexcept -> decltype(context.out()) {
-  constexpr auto format = std::is_floating_point_v<Type> ? "[{:.2f}, {:.2f}, {:.2f}]" : "[{}, {}, {}]";
-
-  return fmt::format_to(context.out(), format, vector.x(), vector.y(), vector.z());
-}

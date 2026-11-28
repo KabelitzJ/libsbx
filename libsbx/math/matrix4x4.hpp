@@ -26,9 +26,6 @@ class basic_matrix4x4 : public basic_matrix<4u, 4u, Type> {
 
   using base_type = basic_matrix<4u, 4u, Type>;
 
-  template<scalar Other>
-  using column_type_for = basic_vector4<Other>;
-
   inline static constexpr auto x_axis = std::size_t{0u};
   inline static constexpr auto y_axis = std::size_t{1u};
   inline static constexpr auto z_axis = std::size_t{2u};
@@ -40,7 +37,7 @@ public:
   using reference = base_type::reference;
   using const_reference = base_type::const_reference;
   using size_type = base_type::size_type;
-  using column_type = column_type_for<value_type>;
+  using column_type = base_type::column_type;
 
   inline static constexpr basic_matrix4x4 identity{base_type::identity()};
 
@@ -83,13 +80,30 @@ public:
 
   constexpr auto operator=(basic_matrix4x4&& other) noexcept -> basic_matrix4x4& = default;
 
-  /** @return matrix, transposed. */
-  [[nodiscard]] constexpr static auto transposed(const basic_matrix4x4& matrix) noexcept -> basic_matrix4x4;
-
-  /** @return matrix's inverse. Undefined if matrix is singular. */
+  /** @return matrix's inverse. Undefined if matrix is singular. Use inverted_affine() for transforms without projection. */
   [[nodiscard]] constexpr static auto inverted(const basic_matrix4x4& matrix) -> basic_matrix4x4;
 
-  /** @return A right-handed view matrix looking from position toward target, with the given up direction. */
+  /**
+   * @brief Inverts an affine transform (bottom row 0, 0, 0, 1): the inverse of the upper 3x3 block, followed by the inverse translation. Roughly half the work of inverted() and more precise, so prefer it for world, view and joint matrices.
+   *
+   * @param matrix The affine transform to invert; must not contain a projection.
+   *
+   * @return matrix's inverse; if the upper 3x3 block is singular, its inverse is taken as identity (see basic_matrix3x3::inverted).
+   */
+  [[nodiscard]] constexpr static auto inverted_affine(const basic_matrix4x4& matrix) -> basic_matrix4x4;
+
+  /**
+   * @brief Builds a right-handed view matrix looking from position toward target.
+   *
+   * If target equals position, the view looks along -Z.
+   * If up is zero or parallel to the view direction, an arbitrary perpendicular up is used instead, so the result is never NaN.
+   *
+   * @param position The eye position.
+   * @param target The point to look at.
+   * @param up The desired up direction; does not need to be normalized.
+   *
+   * @return The view matrix.
+   */
   [[nodiscard]] constexpr static auto look_at(const basic_vector3<value_type>& position, const basic_vector3<value_type>& target, const basic_vector3<value_type>& up) noexcept -> basic_matrix4x4;
 
   /** @return A right-handed, zero-to-one depth range perspective projection matrix, matching Vulkan's clip space. */
@@ -110,9 +124,6 @@ public:
   /** @return matrix, rotated by angle around axis. */
   [[nodiscard]] constexpr static auto rotated(const basic_matrix4x4& matrix, const basic_vector3<value_type>& axis, const basic_angle<value_type>& angle) noexcept -> basic_matrix4x4;
 
-  /** @return A rotation matrix from Euler angles, in degrees, applied in roll (x), pitch (y), yaw (z) order. */
-  [[nodiscard]] constexpr static auto rotation_from_euler_angles(const basic_vector3<value_type>& euler_angles) noexcept -> basic_matrix4x4;
-
   /** @return matrix's upper-left 3x3 rotation basis, orthonormalized (see basic_matrix3x3::ortho_normal). */
   [[nodiscard]] constexpr static auto rotation_basis(const basic_matrix4x4& matrix) noexcept -> basic_matrix3x3<value_type> {
     auto x = basic_vector3<value_type>{matrix[x_axis]};
@@ -122,33 +133,7 @@ public:
     return basic_matrix3x3<value_type>::ortho_normal(basic_matrix3x3<value_type>{x, y, z});
   }
 
-  /**
-   * @warning Casts the base class's basic_vector<4,Type>& to column_type (basic_vector4<Type>&), even though the stored column was never actually constructed as a basic_vector4 — this relies entirely on basic_vector4 adding no data members or virtual functions over basic_vector<4,Type>, so the cast is a same-layout reinterpretation rather than a type-safe downcast. Deliberate, not an oversight, but technically UB per the standard; do not restructure without verifying every caller (including matrix_cast.ipp, which takes the base type by reference in one specialization).
-   */
-  constexpr auto operator[](size_type index) const noexcept -> const column_type&;
-
-  /** @copydoc operator[] */
-  constexpr auto operator[](size_type index) noexcept -> column_type&;
-
 }; // class basic_matrix4x4
-
-template<scalar Lhs, scalar Rhs>
-[[nodiscard]] constexpr auto operator+(basic_matrix4x4<Lhs> lhs, const basic_matrix4x4<Rhs>& rhs) noexcept -> basic_matrix4x4<Lhs>;
-
-template<scalar Lhs, scalar Rhs>
-[[nodiscard]] constexpr auto operator-(basic_matrix4x4<Lhs> lhs, const basic_matrix4x4<Rhs>& rhs) noexcept -> basic_matrix4x4<Lhs>;
-
-template<scalar Lhs, scalar Rhs>
-[[nodiscard]] constexpr auto operator*(basic_matrix4x4<Lhs> lhs, Rhs scalar) noexcept -> basic_matrix4x4<Lhs>;
-
-template<scalar Lhs, scalar Rhs>
-[[nodiscard]] constexpr auto operator*(basic_matrix4x4<Lhs> lhs, const basic_vector4<Rhs>& rhs) noexcept -> basic_vector4<Lhs>;
-
-template<scalar Lhs, scalar Rhs>
-[[nodiscard]] constexpr auto operator*(basic_matrix4x4<Lhs> lhs, const basic_matrix4x4<Rhs>& rhs) noexcept -> basic_matrix4x4<Lhs>;
-
-template<scalar Lhs, scalar Rhs>
-[[nodiscard]] constexpr auto operator/(basic_matrix4x4<Lhs> lhs, Rhs scalar) noexcept -> basic_matrix4x4<Lhs>;
 
 using matrix4x4f = basic_matrix4x4<std::float_t>;
 
@@ -157,32 +142,6 @@ using matrix4x4i = basic_matrix4x4<std::int32_t>;
 using matrix4x4 = matrix4x4f;
 
 } // namespace sbx::math
-
-template<sbx::math::scalar Type>
-struct fmt::formatter<sbx::math::basic_matrix4x4<Type>> {
-
-  template<typename ParseContext>
-  constexpr auto parse(ParseContext& context) -> decltype(context.begin()) {
-    return context.begin();
-  }
-
-  template<typename FormatContext>
-  auto format(const sbx::math::basic_matrix4x4<Type>& matrix, FormatContext& context) const -> decltype(context.out()) {
-    constexpr auto format = std::is_floating_point_v<Type> 
-      ? "\n{:.2f}, {:.2f}, {:.2f}, {:.2f}\n{:.2f}, {:.2f}, {:.2f}, {:.2f}\n{:.2f}, {:.2f}, {:.2f}, {:.2f}\n{:.2f}, {:.2f}, {:.2f}, {:.2f}" 
-      : "\n{}, {}, {}, {}\n{}, {}, {}, {}\n{}, {}, {}, {}\n{}, {}, {}, {}";
-
-    return fmt::format_to(
-      context.out(), 
-      format, 
-      matrix[0][0], matrix[1][0], matrix[2][0], matrix[3][0],
-      matrix[0][1], matrix[1][1], matrix[2][1], matrix[3][1],
-      matrix[0][2], matrix[1][2], matrix[2][2], matrix[3][2],
-      matrix[0][3], matrix[1][3], matrix[2][3], matrix[3][3]
-    );
-  }
-
-}; // struct fmt::formatter
 
 #include <libsbx/math/matrix4x4.ipp>
 

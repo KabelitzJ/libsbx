@@ -7,6 +7,7 @@ add_executable(${PROJECT_NAME})
 target_sources(
   ${PROJECT_NAME}
   PRIVATE
+    "${PROJECT_SOURCE_DIR}/math/vector_test.cpp"
     "${PROJECT_SOURCE_DIR}/math/vector3_test.cpp"
     "${PROJECT_SOURCE_DIR}/math/matrix4x4_test.cpp"
     "${PROJECT_SOURCE_DIR}/math/quaternion_test.cpp"
@@ -14,6 +15,9 @@ target_sources(
     "${PROJECT_SOURCE_DIR}/math/volume_test.cpp"
     "${PROJECT_SOURCE_DIR}/math/ray_test.cpp"
     "${PROJECT_SOURCE_DIR}/math/random_test.cpp"
+    "${PROJECT_SOURCE_DIR}/math/matrix3x3_test.cpp"
+    "${PROJECT_SOURCE_DIR}/math/matrix_cast_test.cpp"
+    "${PROJECT_SOURCE_DIR}/math/plane_test.cpp"
 
     "${PROJECT_SOURCE_DIR}/containers/static_vector_test.cpp"
     "${PROJECT_SOURCE_DIR}/containers/ring_buffer_test.cpp"

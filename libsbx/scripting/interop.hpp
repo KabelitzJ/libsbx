@@ -9,6 +9,7 @@
 
 #include <libsbx/utility/type_name.hpp>
 #include <libsbx/utility/exception.hpp>
+#include <libsbx/utility/logger.hpp>
 
 #include <libsbx/math/quaternion.hpp>
 #include <libsbx/math/ray.hpp>

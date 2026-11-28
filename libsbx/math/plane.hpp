@@ -49,19 +49,20 @@ public:
     return math::vector3::dot(_normal, point) + _distance;
   }
 
-  /** @brief Normalizes this plane in place (unit normal, distance rescaled to match). */
+  /** @brief Normalizes this plane in place (unit normal, distance rescaled to match); a plane with a zero normal is left unchanged. */
   auto normalize() noexcept -> basic_plane& {
-    const auto length = _normal.length();
-
-    _normal /= length;
-    _distance /= length;
+    *this = normalized(*this);
 
     return *this;
   }
 
-  /** @return A normalized copy of plane. */
+  /** @return A normalized copy of plane, or plane unchanged if its normal is zero. */
   static auto normalized(const basic_plane& plane) noexcept -> basic_plane {
     const auto length = plane._normal.length();
+
+    if (length == value_type{0}) {
+      return plane;
+    }
 
     return basic_plane{plane._normal / length, plane._distance / length};
   }
@@ -76,7 +77,7 @@ public:
   auto ray_intersect(const sbx::math::ray& ray) const -> std::optional<sbx::math::vector3> {
     const auto denominator = sbx::math::vector3::dot(_normal, ray.direction());
 
-    if (sbx::math::comparison_traits<std::float_t>::equal(denominator, 0.0f)) {
+    if (is_zero(denominator)) {
       return std::nullopt;
     }
 

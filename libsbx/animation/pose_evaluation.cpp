@@ -972,7 +972,7 @@ auto remove_root_motion(const root_motion_context& context, std::vector<math::ve
     position.y() = bind_position.y();
   }
 
-  translations[joint] = math::vector3{math::matrix4x4::inverted(context.parent) * math::vector4{position, 1.0f}};
+  translations[joint] = math::vector3{math::matrix4x4::inverted_affine(context.parent) * math::vector4{position, 1.0f}};
 
   if (context.extract_rotation) {
     const auto mesh_rotation = context.parent_rotation * rotations[joint];
@@ -1182,7 +1182,7 @@ auto place_feet(scenes::animator& animator, const std::vector<assets::skeleton::
   if (pelvis) {
     const auto parent = joints[*pelvis].parent_index;
     const auto drop_mesh = math::vector3{to_mesh * math::vector4{0.0f, animator.foot_pelvis_offset, 0.0f, 0.0f}};
-    const auto drop_local = parent < 0 ? drop_mesh : math::vector3{math::matrix4x4::inverted(scratch.ik_matrices[static_cast<std::size_t>(parent)]) * math::vector4{drop_mesh, 0.0f}};
+    const auto drop_local = parent < 0 ? drop_mesh : math::vector3{math::matrix4x4::inverted_affine(scratch.ik_matrices[static_cast<std::size_t>(parent)]) * math::vector4{drop_mesh, 0.0f}};
 
     translations[*pelvis] = translations[*pelvis] + drop_local;
 

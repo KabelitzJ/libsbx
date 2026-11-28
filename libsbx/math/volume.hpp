@@ -39,18 +39,29 @@ public:
   : _min{min},
     _max{max} { }
 
-  /** @return The smallest axis-aligned volume containing volume's 8 corners after transforming each by matrix. */
+  /**
+   * @brief Transforms an axis-aligned volume by an affine matrix (Arvo's method): the center is transformed as a point and the half extents are projected through the matrix's absolute linear part, which yields the same box as transforming all 8 corners at a fraction of the cost.
+   *
+   * @param volume The volume to transform; an empty volume stays empty.
+   * @param matrix An affine transform (bottom row 0, 0, 0, 1); negative scale is handled.
+   *
+   * @return The smallest axis-aligned volume containing volume's 8 transformed corners.
+   */
   static auto transformed(const basic_volume& volume, const math::matrix4x4& matrix) -> basic_volume {
-    auto min = math::vector3{std::numeric_limits<std::float_t>::max()};
-    auto max = math::vector3{std::numeric_limits<std::float_t>::lowest()};
-
-    for (const auto& corner : volume.corners()) {
-      const auto transformed = math::vector3{matrix * math::vector4{corner, 1.0f}};
-      min = math::vector3::min(min, transformed);
-      max = math::vector3::max(max, transformed);
+    if (volume.is_empty()) {
+      return volume;
     }
 
-    return basic_volume{min, max};
+    const auto center = math::vector3{matrix * math::vector4{volume.center(), 1.0f}};
+    const auto half_extent = volume.extend() * 0.5f;
+
+    auto world_half_extent = math::vector3::zero;
+
+    for (auto column = std::size_t{0u}; column < 3u; ++column) {
+      world_half_extent += math::vector3::abs(math::vector3{matrix[column]}) * half_extent[column];
+    }
+
+    return basic_volume{center - world_half_extent, center + world_half_extent};
   }
 
   auto min() const noexcept -> const vector_type& {

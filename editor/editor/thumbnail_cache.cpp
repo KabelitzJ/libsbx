@@ -183,7 +183,7 @@ auto thumbnail_cache::_prefab_parts(const sbx::math::uuid& id) -> std::vector<pa
 
   const auto assets_table = snapshot["assets"];
 
-  for (const auto category : {std::string{"static_meshes"}, std::string{"materials"}}) {
+  for (const auto& category : {std::string{"static_meshes"}, std::string{"materials"}}) {
     if (const auto table = assets_table ? assets_table[category] : YAML::Node{}; table && table.IsSequence()) {
       for (const auto asset : table) {
         key_to_uuid.emplace(asset["key"].as<std::string>(), sbx::math::uuid::from_value(asset["uuid"].as<std::uint64_t>()));

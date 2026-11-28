@@ -13,23 +13,67 @@
 #define LIBSBX_MATH_ANGLE_HPP_
 
 #include <cmath>
+#include <compare>
 #include <concepts>
+#include <cstdint>
 #include <numbers>
+#include <type_traits>
 
+#include <libsbx/math/algorithm.hpp>
 #include <libsbx/math/concepts.hpp>
-#include <libsbx/math/smooth_value.hpp>
+#include <libsbx/math/traits.hpp>
 
 namespace sbx::math {
 
 /**
- * @brief Strongly-typed degree value wrapper.
+ * @brief The unit a basic_unit_angle is measured in.
+ */
+enum class angle_unit : std::uint8_t {
+  degree,
+  radian
+}; // enum class angle_unit
+
+/** @cond TURN_OFF_DOXYGEN */
+namespace detail {
+
+/**
+ * @brief Converts an angle value between units.
  *
- * This type represents an angle measured in degrees. It is a thin wrapper around a floating point storage type, enabling explicit unit usage and overload selection.
+ * @tparam From The unit value is measured in.
+ * @tparam To The unit to convert to.
+ * @tparam Type Floating-point type.
+ *
+ * @param value The angle value.
+ *
+ * @return value, measured in To.
+ */
+template<angle_unit From, angle_unit To, floating_point Type>
+constexpr auto convert_angle(const Type value) noexcept -> Type {
+  if constexpr (From == To) {
+    return value;
+  } else if constexpr (From == angle_unit::degree) {
+    return value * std::numbers::pi_v<Type> / Type{180};
+  } else {
+    return value * Type{180} / std::numbers::pi_v<Type>;
+  }
+}
+
+} // namespace detail
+/** @endcond */
+
+/**
+ * @brief Strongly-typed angle value measured in a fixed unit.
+ *
+ * This is a thin wrapper around a floating point storage type, enabling explicit unit usage and overload selection. Values of different units never convert into each other implicitly; go through basic_angle, to_degrees() or to_radians().
  *
  * @tparam Type Floating-point storage type.
+ * @tparam Unit The unit the value is measured in.
  */
-template<floating_point Type>
-class basic_degree {
+template<floating_point Type, angle_unit Unit>
+class basic_unit_angle {
+
+  template<floating_point OtherType, angle_unit OtherUnit>
+  friend class basic_unit_angle;
 
 public:
 
@@ -39,66 +83,66 @@ public:
   using value_type = Type;
 
   /**
-   * @brief Minimum representable canonical degree value used by this library.
+   * @brief The unit the value is measured in.
+   */
+  inline static constexpr auto unit = Unit;
+
+  /**
+   * @brief Minimum canonical value used by this library: zero.
    *
    * This value is intended for clamping and range conventions used by the library.
    */
-  inline static constexpr basic_degree min{value_type{0}};
+  inline static constexpr basic_unit_angle min{value_type{0}};
 
   /**
-   * @brief Maximum representable canonical degree value used by this library.
+   * @brief Maximum canonical value used by this library: one full turn (360 degrees or two pi radians).
    *
    * This value is intended for clamping and range conventions used by the library.
    */
-  inline static constexpr basic_degree max{value_type{360}};
+  inline static constexpr basic_unit_angle max{Unit == angle_unit::degree ? value_type{360} : value_type{2} * std::numbers::pi_v<value_type>};
 
   /**
-   * @brief Constructs a degree value initialized to zero.
+   * @brief Constructs a value initialized to zero.
    */
-  constexpr basic_degree() = default;
+  constexpr basic_unit_angle() = default;
 
   /**
-   * @brief Constructs a degree value from a scalar.
+   * @brief Constructs a value from a scalar.
    *
    * @tparam Other Scalar input type convertible to @ref value_type.
    *
-   * @param value Degree value to store.
+   * @param value Value to store, measured in Unit.
    */
   template<scalar Other>
   requires (std::is_convertible_v<Other, Type>)
-  constexpr basic_degree(const Other value) noexcept;
+  constexpr basic_unit_angle(const Other value) noexcept;
 
   /**
-   * @brief Constructs a degree value from another degree type.
+   * @brief Constructs a value from another value of the same unit.
    *
    * @tparam Other Floating-point storage type of the source.
    *
-   * @param other Source degree value.
+   * @param other Source value.
    */
   template<floating_point Other>
   requires (std::is_convertible_v<Other, Type>)
-  constexpr basic_degree(const basic_degree<Other>& other) noexcept;
+  constexpr basic_unit_angle(const basic_unit_angle<Other, Unit>& other) noexcept;
 
   /**
-   * @brief Destructor.
-   */
-  constexpr ~basic_degree() noexcept = default;
-
-  /**
-   * @brief Assigns from another degree type.
+   * @brief Assigns from another value of the same unit.
    *
    * @tparam Other Floating-point storage type of the source.
    *
-   * @param other Source degree value.
+   * @param other Source value.
    *
    * @return Reference to this instance.
    */
   template<floating_point Other>
   requires (std::is_convertible_v<Other, Type>)
-  constexpr auto operator=(const basic_degree<Other>& other) noexcept -> basic_degree<Type>&;
+  constexpr auto operator=(const basic_unit_angle<Other, Unit>& other) noexcept -> basic_unit_angle&;
 
   /**
-   * @brief Adds another degree value to this value.
+   * @brief Adds another value of the same unit to this value.
    *
    * @tparam Other Floating-point storage type of the operand.
    *
@@ -108,10 +152,10 @@ public:
    */
   template<floating_point Other>
   requires (std::is_convertible_v<Other, Type>)
-  constexpr auto operator+=(const basic_degree<Other>& rhs) noexcept -> basic_degree<Type>&;
+  constexpr auto operator+=(const basic_unit_angle<Other, Unit>& rhs) noexcept -> basic_unit_angle&;
 
   /**
-   * @brief Subtracts another degree value from this value.
+   * @brief Subtracts another value of the same unit from this value.
    *
    * @tparam Other Floating-point storage type of the operand.
    *
@@ -121,10 +165,10 @@ public:
    */
   template<floating_point Other>
   requires (std::is_convertible_v<Other, Type>)
-  constexpr auto operator-=(const basic_degree<Other>& rhs) noexcept -> basic_degree<Type>&;
+  constexpr auto operator-=(const basic_unit_angle<Other, Unit>& rhs) noexcept -> basic_unit_angle&;
 
   /**
-   * @brief Scales this degree value by a floating point factor.
+   * @brief Scales this value by a floating point factor.
    *
    * @tparam Other Floating-point type convertible to @ref value_type.
    *
@@ -134,10 +178,10 @@ public:
    */
   template<floating_point Other>
   requires (std::is_convertible_v<Other, Type>)
-  constexpr auto operator*=(const Other rhs) noexcept -> basic_degree<Type>&;
+  constexpr auto operator*=(const Other rhs) noexcept -> basic_unit_angle&;
 
   /**
-   * @brief Divides this degree value by a floating point factor.
+   * @brief Divides this value by a floating point factor.
    *
    * @tparam Other Floating-point type convertible to @ref value_type.
    *
@@ -147,507 +191,234 @@ public:
    */
   template<floating_point Other>
   requires (std::is_convertible_v<Other, Type>)
-  constexpr auto operator/=(const Other rhs) noexcept -> basic_degree<Type>&;
+  constexpr auto operator/=(const Other rhs) noexcept -> basic_unit_angle&;
 
   /**
-   * @brief Returns the stored degree value.
+   * @brief Returns the stored value.
    *
-   * @return Stored degree value.
+   * @return Stored value, measured in Unit.
    */
   constexpr auto value() const noexcept -> value_type;
 
   /**
    * @brief Implicit conversion to the underlying scalar value.
    *
-   * @return Stored degree value.
+   * @return Stored value, measured in Unit.
    */
   constexpr operator value_type() const noexcept;
 
   /**
    * @brief Returns a pointer to the underlying stored value.
    *
-   * @return Pointer to the stored degree value.
+   * @return Pointer to the stored value.
    */
   constexpr auto data() noexcept -> value_type*;
 
 private:
 
-  /**
-   * @brief Stored degree value.
-   */
   value_type _value{};
 
-}; // class basic_degree
+}; // class basic_unit_angle
 
 /**
- * @brief Equality comparison for degrees.
+ * @brief Angle value measured in degrees.
  *
  * @tparam Type Floating-point storage type.
- *
- * @param lhs Left-hand side operand.
- * @param rhs Right-hand side operand.
- *
- * @return True if the underlying values compare equal.
  */
 template<floating_point Type>
-constexpr auto operator==(const basic_degree<Type>& lhs, const basic_degree<Type>& rhs) noexcept -> bool;
+using basic_degree = basic_unit_angle<Type, angle_unit::degree>;
 
 /**
- * @brief Partial ordering comparison for degrees.
- *
- * @tparam Type Floating-point storage type of the left operand.
- * @tparam Other Floating-point storage type of the right operand.
- *
- * @param lhs Left-hand side operand.
- * @param rhs Right-hand side operand.
- *
- * @return Partial ordering result of the underlying values.
- */
-template<floating_point Type, floating_point Other>
-constexpr auto operator<=>(const basic_degree<Type>& lhs, const basic_degree<Other>& rhs) noexcept -> std::partial_ordering;
-
-/**
- * @brief Adds two degree values.
- *
- * @tparam Type Floating-point storage type of the left operand.
- * @tparam Other Floating-point storage type of the right operand.
- *
- * @param lhs Left-hand side operand.
- * @param rhs Right-hand side operand.
- *
- * @return Sum of both operands.
- */
-template<floating_point Type, floating_point Other>
-requires (std::is_convertible_v<Other, Type>)
-constexpr auto operator+(basic_degree<Type> lhs, const basic_degree<Other>& rhs) noexcept -> basic_degree<Type>;
-
-/**
- * @brief Subtracts two degree values.
- *
- * @tparam Type Floating-point storage type of the left operand.
- * @tparam Other Floating-point storage type of the right operand.
- *
- * @param lhs Left-hand side operand.
- * @param rhs Right-hand side operand.
- *
- * @return Difference of both operands.
- */
-template<floating_point Type, floating_point Other>
-requires (std::is_convertible_v<Other, Type>)
-constexpr auto operator-(basic_degree<Type> lhs, const basic_degree<Other>& rhs) noexcept -> basic_degree<Type>;
-
-/**
- * @brief Multiplies a degree value by a scalar factor.
+ * @brief Angle value measured in radians.
  *
  * @tparam Type Floating-point storage type.
- * @tparam Other Scalar type convertible to @ref Type.
- *
- * @param lhs Degree value.
- * @param rhs Scale factor.
- *
- * @return Scaled degree value.
- */
-template<floating_point Type, std::convertible_to<Type> Other>
-constexpr auto operator*(basic_degree<Type> lhs, const Other rhs) noexcept -> basic_degree<Type>;
-
-/**
- * @brief Divides a degree value by a scalar factor.
- *
- * @tparam Type Floating-point storage type.
- * @tparam Other Scalar type convertible to @ref Type.
- *
- * @param lhs Degree value.
- * @param rhs Divisor.
- *
- * @return Scaled degree value.
- */
-template<floating_point Type, std::convertible_to<Type> Other>
-constexpr auto operator/(basic_degree<Type> lhs, const Other rhs) noexcept -> basic_degree<Type>;
-
-/**
- * @brief Clamps a degree value to a closed interval.
- *
- * @tparam Type Floating-point storage type.
- * @param value Value to clamp.
- *
- * @param min Lower bound (inclusive).
- * @param max Upper bound (inclusive).
- *
- * @return Reference to the clamped value (one of value, min, or max).
  */
 template<floating_point Type>
-constexpr auto clamp(const basic_degree<Type>& value, const basic_degree<Type>& min, const basic_degree<Type>& max) -> const basic_degree<Type>&;
+using basic_radian = basic_unit_angle<Type, angle_unit::radian>;
 
 /**
- * @brief Default degree type using @ref std::float_t.
+ * @brief Default degree type using std::float_t.
  */
 using degree = basic_degree<std::float_t>;
 
 /**
- * @brief Marks degrees as smoothable for smoothing/interpolation utilities.
- *
- * This integrates with the library's smooth-value infrastructure.
+ * @brief Default radian type using std::float_t.
  */
-template<floating_point Type>
-struct is_smoothable<basic_degree<Type>> : std::true_type { };
+using radian = basic_radian<std::float_t>;
 
 /**
- * @brief Comparison traits specialization for degree values.
- *
- * Delegates comparison semantics to the comparison traits of the underlying scalar type.
+ * @brief Equality comparison for values of the same unit.
  *
  * @tparam Type Floating-point storage type.
- */
-template<floating_point Type>
-struct comparison_traits<basic_degree<Type>> {
-
-  using base_trait = comparison_traits<Type>;
-
-  /**
-   * @brief Compares two degree values for equality using the base trait.
-   *
-   * @param lhs Left-hand side operand.
-   * @param rhs Right-hand side operand.
-   *
-   * @return True if the underlying values are considered equal by the base trait.
-   */
-  inline static constexpr auto equal(const basic_degree<Type>& lhs, const basic_degree<Type>& rhs) noexcept -> bool;
-
-}; // struct comparison_traits
-
-/**
- * @brief Linearly interpolates between two degree values.
- *
- * @tparam Type Floating-point storage type.
- *
- * @param x Start value.
- * @param y End value.
- * @param a Interpolation factor in [0, 1] (not enforced).
- *
- * @return Interpolated degree value.
- */
-template<floating_point Type>
-inline constexpr auto mix(const basic_degree<Type> x, const basic_degree<Type> y, const Type a) -> basic_degree<Type>;
-
-/**
- * @brief Strongly-typed radian value wrapper.
- *
- * This type represents an angle measured in radians. It is a thin wrapper around a floating point storage type, enabling explicit unit usage and overload selection.
- *
- * @tparam Type Floating-point storage type.
- */
-template<floating_point Type>
-class basic_radian {
-
-public:
-
-  /**
-   * @brief Underlying scalar value type.
-   */
-  using value_type = Type;
-
-  /**
-   * @brief Minimum representable canonical radian value used by this library.
-   *
-   * This value is intended for clamping and range conventions used by the library.
-   */
-  inline static constexpr basic_radian min{value_type{0}};
-
-  /**
-   * @brief Maximum representable canonical radian value used by this library.
-   *
-   * This value is intended for clamping and range conventions used by the library.
-   */
-  inline static constexpr basic_radian max{value_type{2 * std::numbers::pi_v<value_type>}};
-
-  /**
-   * @brief Constructs a radian value initialized to zero.
-   */
-  constexpr basic_radian() = default;
-
-  /**
-   * @brief Constructs a radian value from a scalar.
-   *
-   * @tparam Other Scalar input type convertible to @ref value_type.
-   *
-   * @param value Radian value to store.
-   */
-  template<scalar Other>
-  requires (std::is_convertible_v<Other, Type>)
-  constexpr basic_radian(const Other value) noexcept;
-
-  /**
-   * @brief Constructs a radian value from another radian type.
-   *
-   * @tparam Other Floating-point storage type of the source.
-   *
-   * @param other Source radian value.
-   */
-  template<floating_point Other>
-  requires (std::is_convertible_v<Other, Type>)
-  constexpr basic_radian(const basic_radian<Other>& other) noexcept;
-
-  /**
-   * @brief Destructor.
-   */
-  constexpr ~basic_radian() noexcept = default;
-
-  /**
-   * @brief Assigns from another radian type.
-   *
-   * @tparam Other Floating-point storage type of the source.
-   *
-   * @param other Source radian value.
-   *
-   * @return Reference to this instance.
-   */
-  template<floating_point Other>
-  requires (std::is_convertible_v<Other, Type>)
-  constexpr auto operator=(const basic_radian<Other>& other) noexcept -> basic_radian<Type>&;
-
-  /**
-   * @brief Adds another radian value to this value.
-   *
-   * @tparam Other Floating-point storage type of the operand.
-   *
-   * @param rhs Right-hand side operand.
-   *
-   * @return Reference to this instance.
-   */
-  template<floating_point Other>
-  requires (std::is_convertible_v<Other, Type>)
-  constexpr auto operator+=(const basic_radian<Other>& rhs) noexcept -> basic_radian<Type>&;
-
-  /**
-   * @brief Subtracts another radian value from this value.
-   *
-   * @tparam Other Floating-point storage type of the operand.
-   *
-   * @param rhs Right-hand side operand.
-   *
-   * @return Reference to this instance.
-   */
-  template<floating_point Other>
-  requires (std::is_convertible_v<Other, Type>)
-  constexpr auto operator-=(const basic_radian<Other>& rhs) noexcept -> basic_radian<Type>&;
-
-  /**
-   * @brief Scales this radian value by a floating point factor.
-   *
-   * @tparam Other Floating-point type convertible to @ref value_type.
-   *
-   * @param rhs Scale factor.
-   *
-   * @return Reference to this instance.
-   */
-  template<floating_point Other>
-  requires (std::is_convertible_v<Other, Type>)
-  constexpr auto operator*=(const Other rhs) noexcept -> basic_radian<Type>&;
-
-  /**
-   * @brief Divides this radian value by a floating point factor.
-   *
-   * @tparam Other Floating-point type convertible to @ref value_type.
-   *
-   * @param rhs Divisor.
-   *
-   * @return Reference to this instance.
-   */
-  template<floating_point Other>
-  requires (std::is_convertible_v<Other, Type>)
-  constexpr auto operator/=(const Other rhs) noexcept -> basic_radian<Type>&;
-
-  /**
-   * @brief Returns the stored radian value.
-   *
-   * @return Stored radian value.
-   */
-  constexpr auto value() const noexcept -> value_type;
-
-  /**
-   * @brief Implicit conversion to the underlying scalar value.
-   *
-   * @return Stored radian value.
-   */
-  constexpr operator value_type() const noexcept;
-
-  /**
-   * @brief Returns a pointer to the underlying stored value.
-   *
-   * @return Pointer to the stored radian value.
-   */
-  constexpr auto data() noexcept -> value_type*;
-
-private:
-
-  /**
-   * @brief Stored radian value.
-   */
-  value_type _value{};
-
-}; // class basic_radian
-
-/**
- * @brief Equality comparison for radians.
- *
- * @tparam Type Floating-point storage type.
+ * @tparam Unit The unit both values are measured in.
  *
  * @param lhs Left-hand side operand.
  * @param rhs Right-hand side operand.
  *
  * @return True if the underlying values compare equal.
  */
-template<floating_point Type>
-constexpr auto operator==(const basic_radian<Type>& lhs, const basic_radian<Type>& rhs) noexcept -> bool;
+template<floating_point Type, angle_unit Unit>
+constexpr auto operator==(const basic_unit_angle<Type, Unit>& lhs, const basic_unit_angle<Type, Unit>& rhs) noexcept -> bool;
 
 /**
- * @brief Partial ordering comparison for radians.
+ * @brief Partial ordering comparison for values of the same unit.
  *
  * @tparam Type Floating-point storage type of the left operand.
  * @tparam Other Floating-point storage type of the right operand.
+ * @tparam Unit The unit both values are measured in.
  *
  * @param lhs Left-hand side operand.
  * @param rhs Right-hand side operand.
  *
- * @return Partial ordering result of the underlying values.
+ * @return Ordering of the underlying values.
  */
-template<floating_point Type, floating_point Other>
-constexpr auto operator<=>(const basic_radian<Type>& lhs, const basic_radian<Other>& rhs) noexcept -> std::partial_ordering;
+template<floating_point Type, floating_point Other, angle_unit Unit>
+constexpr auto operator<=>(const basic_unit_angle<Type, Unit>& lhs, const basic_unit_angle<Other, Unit>& rhs) noexcept -> std::partial_ordering;
 
 /**
- * @brief Adds two radian values.
+ * @brief Adds two values of the same unit.
  *
- * @tparam Type Floating-point storage type of the left operand.
+ * @tparam Type Floating-point storage type of the left operand; also the result's.
  * @tparam Other Floating-point storage type of the right operand.
+ * @tparam Unit The unit both values are measured in.
  *
  * @param lhs Left-hand side operand.
  * @param rhs Right-hand side operand.
  *
- * @return Sum of both operands.
+ * @return The sum.
  */
-template<floating_point Type, floating_point Other>
+template<floating_point Type, floating_point Other, angle_unit Unit>
 requires (std::is_convertible_v<Other, Type>)
-constexpr auto operator+(basic_radian<Type> lhs, const basic_radian<Other>& rhs) noexcept -> basic_radian<Type>;
+constexpr auto operator+(basic_unit_angle<Type, Unit> lhs, const basic_unit_angle<Other, Unit>& rhs) noexcept -> basic_unit_angle<Type, Unit>;
 
 /**
- * @brief Subtracts two radian values.
+ * @brief Subtracts two values of the same unit.
  *
- * @tparam Type Floating-point storage type of the left operand.
+ * @tparam Type Floating-point storage type of the left operand; also the result's.
  * @tparam Other Floating-point storage type of the right operand.
+ * @tparam Unit The unit both values are measured in.
  *
  * @param lhs Left-hand side operand.
  * @param rhs Right-hand side operand.
  *
- * @return Difference of both operands.
+ * @return The difference.
  */
-template<floating_point Type, floating_point Other>
+template<floating_point Type, floating_point Other, angle_unit Unit>
 requires (std::is_convertible_v<Other, Type>)
-constexpr auto operator-(basic_radian<Type> lhs, const basic_radian<Other>& rhs) noexcept -> basic_radian<Type>;
+constexpr auto operator-(basic_unit_angle<Type, Unit> lhs, const basic_unit_angle<Other, Unit>& rhs) noexcept -> basic_unit_angle<Type, Unit>;
 
 /**
- * @brief Multiplies a radian value by a scalar factor.
+ * @brief Scales a value by a factor.
  *
  * @tparam Type Floating-point storage type.
- * @tparam Other Scalar type convertible to @ref Type.
+ * @tparam Unit The unit the value is measured in.
+ * @tparam Other Factor type convertible to Type.
  *
- * @param lhs Radian value.
+ * @param lhs The value.
  * @param rhs Scale factor.
  *
- * @return Scaled radian value.
+ * @return The scaled value.
  */
-template<floating_point Type, std::convertible_to<Type> Other>
-requires (std::is_convertible_v<Other, Type>)
-constexpr auto operator*(basic_radian<Type> lhs, const Other rhs) noexcept -> basic_radian<Type>;
+template<floating_point Type, angle_unit Unit, std::convertible_to<Type> Other>
+constexpr auto operator*(basic_unit_angle<Type, Unit> lhs, const Other rhs) noexcept -> basic_unit_angle<Type, Unit>;
 
 /**
- * @brief Divides a radian value by a scalar factor.
+ * @brief Divides a value by a factor.
  *
  * @tparam Type Floating-point storage type.
- * @tparam Other Scalar type convertible to @ref Type.
+ * @tparam Unit The unit the value is measured in.
+ * @tparam Other Divisor type convertible to Type.
  *
- * @param lhs Radian value.
+ * @param lhs The value.
  * @param rhs Divisor.
  *
- * @return Scaled radian value.
+ * @return The divided value.
  */
-template<floating_point Type, std::convertible_to<Type> Other>
-requires (std::is_convertible_v<Other, Type>)
-constexpr auto operator/(basic_radian<Type> lhs, const Other rhs) noexcept -> basic_radian<Type>;
+template<floating_point Type, angle_unit Unit, std::convertible_to<Type> Other>
+constexpr auto operator/(basic_unit_angle<Type, Unit> lhs, const Other rhs) noexcept -> basic_unit_angle<Type, Unit>;
 
 /**
- * @brief Clamps a radian value to a closed interval.
+ * @brief Clamps a value between two bounds of the same unit.
  *
  * @tparam Type Floating-point storage type.
+ * @tparam Unit The unit the values are measured in.
  *
- * @param value Value to clamp.
- * @param min Lower bound (inclusive).
- * @param max Upper bound (inclusive).
+ * @param value The value to clamp.
+ * @param min Lower bound.
+ * @param max Upper bound.
  *
- * @return Reference to the clamped value (one of value, min, or max).
+ * @return min if value is below it, max if value is above it, value otherwise.
  */
-template<floating_point Type>
-constexpr auto clamp(const basic_radian<Type>& value, const basic_radian<Type>& min, const basic_radian<Type>& max) -> const basic_radian<Type>&;
+template<floating_point Type, angle_unit Unit>
+constexpr auto clamp(const basic_unit_angle<Type, Unit>& value, const basic_unit_angle<Type, Unit>& min, const basic_unit_angle<Type, Unit>& max) -> const basic_unit_angle<Type, Unit>&;
 
 /**
- * @brief Default radian type using @ref std::float_t.
- */
-using radian = basic_radian<std::float_t>;
-
-/**
- * @brief Marks radians as smoothable for smoothing/interpolation utilities.
- *
- * This integrates with the library's smooth-value infrastructure.
- */
-template<floating_point Type>
-struct is_smoothable<basic_radian<Type>> : std::true_type { };
-
-/**
- * @brief Comparison traits specialization for radian values.
- *
- * Delegates comparison semantics to the comparison traits of the underlying scalar type.
+ * @brief Equality comparison traits for unit angles, forwarding to the underlying scalar's traits.
  *
  * @tparam Type Floating-point storage type.
+ * @tparam Unit The unit the value is measured in.
  */
-template<floating_point Type>
-struct comparison_traits<basic_radian<Type>> {
+template<floating_point Type, angle_unit Unit>
+struct comparison_traits<basic_unit_angle<Type, Unit>> {
 
   using base_trait = comparison_traits<Type>;
 
   /**
-   * @brief Compares two radian values for equality using the base trait.
+   * @brief Compares two values using the base trait.
    *
    * @param lhs Left-hand side operand.
    * @param rhs Right-hand side operand.
    *
-   * @return True if the underlying values are considered equal by the base trait.
+   * @return True if the values compare equal under the base trait.
    */
-  inline static constexpr auto equal(const basic_radian<Type>& lhs, const basic_radian<Type>& rhs) noexcept -> bool;
+  inline static constexpr auto equal(const basic_unit_angle<Type, Unit>& lhs, const basic_unit_angle<Type, Unit>& rhs) noexcept -> bool;
 
 }; // struct comparison_traits
 
 /**
- * @brief Linearly interpolates between two radian values.
+ * @brief Checks whether two values of the same unit are equal, see is_equal(Type, Type).
+ *
+ * @tparam Mode How to compare; approximate by default.
+ * @tparam Type Floating-point storage type.
+ * @tparam Unit The unit both values are measured in.
+ *
+ * @param lhs Left-hand side operand.
+ * @param rhs Right-hand side operand.
+ *
+ * @return Whether the underlying values are equal under Mode.
+ */
+template<comparison Mode = comparison::approximate, floating_point Type, angle_unit Unit>
+[[nodiscard]] constexpr auto is_equal(const basic_unit_angle<Type, Unit>& lhs, const basic_unit_angle<Type, Unit>& rhs) noexcept -> bool {
+  return is_equal<Mode>(lhs.value(), rhs.value());
+}
+
+/**
+ * @brief Linearly interpolates between two values of the same unit.
  *
  * @tparam Type Floating-point storage type.
+ * @tparam Unit The unit the values are measured in.
  *
  * @param x Start value.
  * @param y End value.
- * @param a Interpolation factor in [0, 1] (not enforced).
+ * @param a Interpolation factor.
  *
- * @return Interpolated radian value.
+ * @return Interpolated value.
  */
-template<floating_point Type>
-inline constexpr auto mix(const basic_radian<Type> x, const basic_radian<Type> y, const Type a) -> basic_radian<Type>;
+template<floating_point Type, angle_unit Unit>
+inline constexpr auto mix(const basic_unit_angle<Type, Unit> x, const basic_unit_angle<Type, Unit> y, const Type a) -> basic_unit_angle<Type, Unit>;
 
 /**
  * @brief Unified angle type stored internally in radians.
  *
- * This type provides explicit construction from degrees or radians, supports arithmetic, and provides unit conversion helpers.
+ * This type provides construction from degrees or radians, supports arithmetic, and provides unit conversion helpers.
  *
  * @tparam Type Floating-point storage type.
  */
 template<floating_point Type>
 class basic_angle {
+
+  template<floating_point Other>
+  friend class basic_angle;
 
 public:
 
@@ -697,33 +468,21 @@ public:
    */
   template<floating_point Other>
   requires (std::is_convertible_v<Other, Type>)
-  constexpr auto operator+=(const basic_angle<Other>& other) noexcept -> basic_angle<Type>&;
+  constexpr auto operator+=(const basic_angle<Other>& other) noexcept -> basic_angle&;
 
   /**
-   * @brief Adds a degree value to this angle.
+   * @brief Adds a degree or radian value to this angle.
    *
    * @tparam Other Floating-point storage type of the operand.
+   * @tparam Unit The unit the operand is measured in.
    *
-   * @param other Degree value to add.
+   * @param other Value to add.
    *
    * @return Reference to this instance.
    */
-  template<floating_point Other>
+  template<floating_point Other, angle_unit Unit>
   requires (std::is_convertible_v<Other, Type>)
-  constexpr auto operator+=(const basic_degree<Other>& other) noexcept -> basic_angle<Type>&;
-
-  /**
-   * @brief Adds a radian value to this angle.
-   *
-   * @tparam Other Floating-point storage type of the operand.
-   *
-   * @param other Radian value to add.
-   *
-   * @return Reference to this instance.
-   */
-  template<floating_point Other>
-  requires (std::is_convertible_v<Other, Type>)
-  constexpr auto operator+=(const basic_radian<Other>& other) noexcept -> basic_angle<Type>&;
+  constexpr auto operator+=(const basic_unit_angle<Other, Unit>& other) noexcept -> basic_angle&;
 
   /**
    * @brief Subtracts another angle from this angle.
@@ -736,33 +495,21 @@ public:
    */
   template<floating_point Other>
   requires (std::is_convertible_v<Other, Type>)
-  constexpr auto operator-=(const basic_angle<Other>& other) noexcept -> basic_angle<Type>&;
+  constexpr auto operator-=(const basic_angle<Other>& other) noexcept -> basic_angle&;
 
   /**
-   * @brief Subtracts a degree value from this angle.
+   * @brief Subtracts a degree or radian value from this angle.
    *
    * @tparam Other Floating-point storage type of the operand.
+   * @tparam Unit The unit the operand is measured in.
    *
-   * @param other Degree value to subtract.
+   * @param other Value to subtract.
    *
    * @return Reference to this instance.
    */
-  template<floating_point Other>
+  template<floating_point Other, angle_unit Unit>
   requires (std::is_convertible_v<Other, Type>)
-  constexpr auto operator-=(const basic_degree<Other>& other) noexcept -> basic_angle<Type>&;
-
-  /**
-   * @brief Subtracts a radian value from this angle.
-   *
-   * @tparam Other Floating-point storage type of the operand.
-   *
-   * @param other Radian value to subtract.
-   *
-   * @return Reference to this instance.
-   */
-  template<floating_point Other>
-  requires (std::is_convertible_v<Other, Type>)
-  constexpr auto operator-=(const basic_radian<Other>& other) noexcept -> basic_angle<Type>&;
+  constexpr auto operator-=(const basic_unit_angle<Other, Unit>& other) noexcept -> basic_angle&;
 
   /**
    * @brief Scales this angle by a floating point factor.
@@ -775,7 +522,7 @@ public:
    */
   template<floating_point Other>
   requires (std::is_convertible_v<Other, Type>)
-  constexpr auto operator*=(const Other other) noexcept -> basic_angle<Type>&;
+  constexpr auto operator*=(const Other other) noexcept -> basic_angle&;
 
   /**
    * @brief Divides this angle by a floating point factor.
@@ -788,30 +535,32 @@ public:
    */
   template<floating_point Other>
   requires (std::is_convertible_v<Other, Type>)
-  constexpr auto operator/=(const Other other) noexcept -> basic_angle<Type>&;
+  constexpr auto operator/=(const Other other) noexcept -> basic_angle&;
 
   /**
-   * @brief Converts this angle to degrees.
+   * @brief Returns this angle measured in degrees.
    *
-   * @return Angle expressed in degrees.
+   * @return The angle in degrees.
    */
   constexpr auto to_degrees() const noexcept -> basic_degree<value_type>;
 
   /**
-   * @brief Converts this angle to radians.
+   * @brief Returns this angle measured in radians.
    *
-   * @return Angle expressed in radians.
+   * @return The angle in radians.
    */
   constexpr auto to_radians() const noexcept -> basic_radian<value_type>;
 
 private:
 
-  /**
-   * @brief Internal radian storage.
-   */
   basic_radian<Type> _radian{};
 
 }; // class basic_angle
+
+/**
+ * @brief Default angle type using std::float_t.
+ */
+using angle = basic_angle<std::float_t>;
 
 /**
  * @brief Equality comparison for angles.
@@ -821,7 +570,7 @@ private:
  * @param lhs Left-hand side operand.
  * @param rhs Right-hand side operand.
  *
- * @return True if the angles compare equal in radians.
+ * @return True if the underlying radian values compare equal.
  */
 template<floating_point Type>
 constexpr auto operator==(const basic_angle<Type>& lhs, const basic_angle<Type>& rhs) noexcept -> bool;
@@ -835,7 +584,7 @@ constexpr auto operator==(const basic_angle<Type>& lhs, const basic_angle<Type>&
  * @param lhs Left-hand side operand.
  * @param rhs Right-hand side operand.
  *
- * @return Partial ordering result of the radian values.
+ * @return Ordering of the underlying radian values.
  */
 template<floating_point Type, floating_point Other>
 constexpr auto operator<=>(const basic_angle<Type>& lhs, const basic_angle<Other>& rhs) noexcept -> std::partial_ordering;
@@ -843,154 +592,111 @@ constexpr auto operator<=>(const basic_angle<Type>& lhs, const basic_angle<Other
 /**
  * @brief Adds two angles.
  *
- * @tparam LhsType Floating-point storage type of the left operand.
+ * @tparam LhsType Floating-point storage type of the left operand; also the result's.
  * @tparam RhsType Floating-point storage type of the right operand.
  *
  * @param lhs Left-hand side operand.
  * @param rhs Right-hand side operand.
  *
- * @return Sum of both operands.
+ * @return The sum.
  */
 template<floating_point LhsType, floating_point RhsType>
 requires (std::is_convertible_v<RhsType, LhsType>)
 constexpr auto operator+(basic_angle<LhsType> lhs, const basic_angle<RhsType>& rhs) noexcept -> basic_angle<LhsType>;
 
 /**
- * @brief Adds an angle and a degree value.
+ * @brief Adds a degree or radian value to an angle.
  *
- * @tparam LhsType Floating-point storage type of the left operand.
- * @tparam RhsType Floating-point storage type of the degree operand.
+ * @tparam LhsType Floating-point storage type of the angle; also the result's.
+ * @tparam RhsType Floating-point storage type of the value.
+ * @tparam Unit The unit the value is measured in.
  *
- * @param lhs Left-hand side angle.
- * @param rhs Degree value.
+ * @param lhs The angle.
+ * @param rhs The value to add.
  *
- * @return Sum as an angle.
+ * @return The sum.
  */
-template<floating_point LhsType, floating_point RhsType>
+template<floating_point LhsType, floating_point RhsType, angle_unit Unit>
 requires (std::is_convertible_v<RhsType, LhsType>)
-constexpr auto operator+(basic_angle<LhsType> lhs, const basic_degree<RhsType>& rhs) noexcept -> basic_angle<LhsType>;
-
-/**
- * @brief Adds an angle and a radian value.
- *
- * @tparam LhsType Floating-point storage type of the left operand.
- * @tparam RhsType Floating-point storage type of the radian operand.
- *
- * @param lhs Left-hand side angle.
- * @param rhs Radian value.
- *
- * @return Sum as an angle.
- */
-template<floating_point LhsType, floating_point RhsType>
-requires (std::is_convertible_v<RhsType, LhsType>)
-constexpr auto operator+(basic_angle<LhsType> lhs, const basic_radian<RhsType>& rhs) noexcept -> basic_angle<LhsType>;
+constexpr auto operator+(basic_angle<LhsType> lhs, const basic_unit_angle<RhsType, Unit>& rhs) noexcept -> basic_angle<LhsType>;
 
 /**
  * @brief Subtracts two angles.
  *
- * @tparam LhsType Floating-point storage type of the left operand.
+ * @tparam LhsType Floating-point storage type of the left operand; also the result's.
  * @tparam RhsType Floating-point storage type of the right operand.
  *
  * @param lhs Left-hand side operand.
  * @param rhs Right-hand side operand.
  *
- * @return Difference of both operands.
+ * @return The difference.
  */
 template<floating_point LhsType, floating_point RhsType>
 requires (std::is_convertible_v<RhsType, LhsType>)
 constexpr auto operator-(basic_angle<LhsType> lhs, const basic_angle<RhsType>& rhs) noexcept -> basic_angle<LhsType>;
 
 /**
- * @brief Subtracts a degree value from an angle.
+ * @brief Subtracts a degree or radian value from an angle.
  *
- * @tparam LhsType Floating-point storage type of the left operand.
- * @tparam RhsType Floating-point storage type of the degree operand.
+ * @tparam LhsType Floating-point storage type of the angle; also the result's.
+ * @tparam RhsType Floating-point storage type of the value.
+ * @tparam Unit The unit the value is measured in.
  *
- * @param lhs Left-hand side angle.
- * @param rhs Degree value.
+ * @param lhs The angle.
+ * @param rhs The value to subtract.
  *
- * @return Difference as an angle.
+ * @return The difference.
  */
-template<floating_point LhsType, floating_point RhsType>
+template<floating_point LhsType, floating_point RhsType, angle_unit Unit>
 requires (std::is_convertible_v<RhsType, LhsType>)
-constexpr auto operator-(basic_angle<LhsType> lhs, const basic_degree<RhsType>& rhs) noexcept -> basic_angle<LhsType>;
+constexpr auto operator-(basic_angle<LhsType> lhs, const basic_unit_angle<RhsType, Unit>& rhs) noexcept -> basic_angle<LhsType>;
 
 /**
- * @brief Subtracts a radian value from an angle.
+ * @brief Scales an angle by a floating point factor.
  *
- * @tparam LhsType Floating-point storage type of the left operand.
- * @tparam RhsType Floating-point storage type of the radian operand.
+ * @tparam LhsType Floating-point storage type of the angle; also the result's.
+ * @tparam RhsType Floating-point factor type.
  *
- * @param lhs Left-hand side angle.
- * @param rhs Radian value.
- *
- * @return Difference as an angle.
- */
-template<floating_point LhsType, floating_point RhsType>
-requires (std::is_convertible_v<RhsType, LhsType>)
-constexpr auto operator-(basic_angle<LhsType> lhs, const basic_radian<RhsType>& rhs) noexcept -> basic_angle<LhsType>;
-
-/**
- * @brief Scales an angle by a scalar factor.
- *
- * @tparam LhsType Floating-point storage type of the angle.
- * @tparam RhsType Floating-point type of the scalar factor.
- *
- * @param lhs Angle value.
+ * @param lhs The angle.
  * @param rhs Scale factor.
  *
- * @return Scaled angle.
+ * @return The scaled angle.
  */
 template<floating_point LhsType, floating_point RhsType>
 requires (std::is_convertible_v<RhsType, LhsType>)
 constexpr auto operator*(basic_angle<LhsType> lhs, const RhsType rhs) noexcept -> basic_angle<LhsType>;
 
 /**
- * @brief Divides an angle by a scalar factor.
+ * @brief Divides an angle by a floating point factor.
  *
- * @tparam LhsType Floating-point storage type of the angle.
- * @tparam RhsType Floating-point type of the scalar factor.
+ * @tparam LhsType Floating-point storage type of the angle; also the result's.
+ * @tparam RhsType Floating-point divisor type.
  *
- * @param lhs Angle value.
+ * @param lhs The angle.
  * @param rhs Divisor.
  *
- * @return Scaled angle.
+ * @return The divided angle.
  */
 template<floating_point LhsType, floating_point RhsType>
 requires (std::is_convertible_v<RhsType, LhsType>)
 constexpr auto operator/(basic_angle<LhsType> lhs, const RhsType rhs) noexcept -> basic_angle<LhsType>;
 
 /**
- * @brief Clamps an angle value to a closed interval.
+ * @brief Clamps an angle between two bounds.
  *
  * @tparam Type Floating-point storage type.
  *
- * @param value Value to clamp.
- * @param min Lower bound (inclusive).
- * @param max Upper bound (inclusive).
+ * @param value The angle to clamp.
+ * @param min Lower bound.
+ * @param max Upper bound.
  *
- * @return Reference to the clamped value (one of value, min, or max).
+ * @return min if value is below it, max if value is above it, value otherwise.
  */
 template<floating_point Type>
 constexpr auto clamp(const basic_angle<Type>& value, const basic_angle<Type>& min, const basic_angle<Type>& max) -> const basic_angle<Type>&;
 
 /**
- * @brief Default angle type using std::float_t.
- */
-using angle = basic_angle<std::float_t>;
-
-/**
- * @brief Marks angles as smoothable for smoothing/interpolation utilities.
- *
- * This integrates with the library's smooth-value infrastructure.
- */
-template<floating_point Type>
-struct is_smoothable<basic_angle<Type>> : std::true_type { };
-
-/**
- * @brief Comparison traits specialization for angle values.
- *
- * Delegates comparison semantics to the comparison traits of the underlying scalar type.
+ * @brief Equality comparison traits for angles, forwarding to the underlying scalar's traits.
  *
  * @tparam Type Floating-point storage type.
  */
@@ -1000,27 +706,43 @@ struct comparison_traits<basic_angle<Type>> {
   using base_trait = comparison_traits<Type>;
 
   /**
-   * @brief Compares two angle values for equality using the base trait.
+   * @brief Compares two angles using the base trait on their radian values.
    *
    * @param lhs Left-hand side operand.
    * @param rhs Right-hand side operand.
    *
-   * @return True if the underlying values are considered equal by the base trait.
+   * @return True if the angles compare equal under the base trait.
    */
   inline static constexpr auto equal(const basic_angle<Type>& lhs, const basic_angle<Type>& rhs) noexcept -> bool;
 
 }; // struct comparison_traits
 
 /**
- * @brief Linearly interpolates between two angle values.
+ * @brief Checks whether two angles are equal, comparing their radian values, see is_equal(Type, Type).
+ *
+ * @tparam Mode How to compare; approximate by default.
+ * @tparam Type Floating-point storage type.
+ *
+ * @param lhs Left-hand side operand.
+ * @param rhs Right-hand side operand.
+ *
+ * @return Whether the underlying radian values are equal under Mode.
+ */
+template<comparison Mode = comparison::approximate, floating_point Type>
+[[nodiscard]] constexpr auto is_equal(const basic_angle<Type>& lhs, const basic_angle<Type>& rhs) noexcept -> bool {
+  return is_equal<Mode>(lhs.to_radians().value(), rhs.to_radians().value());
+}
+
+/**
+ * @brief Linearly interpolates between two angles.
  *
  * @tparam Type Floating-point storage type.
  *
- * @param x Start value.
- * @param y End value.
- * @param a Interpolation factor in [0, 1] (not enforced).
+ * @param x Start angle.
+ * @param y End angle.
+ * @param a Interpolation factor.
  *
- * @return Interpolated angle value.
+ * @return Interpolated angle.
  */
 template<floating_point Type>
 inline constexpr auto mix(const basic_angle<Type> x, const basic_angle<Type> y, const Type a) -> basic_angle<Type>;
@@ -1030,9 +752,9 @@ inline constexpr auto mix(const basic_angle<Type> x, const basic_angle<Type> y, 
  *
  * @tparam Type Floating-point storage type.
  *
- * @param radian Radian value to convert.
+ * @param radian The value in radians.
  *
- * @return Degree equivalent.
+ * @return The value in degrees.
  */
 template<floating_point Type>
 constexpr auto to_degrees(const basic_radian<Type>& radian) noexcept -> basic_degree<Type>;
@@ -1042,9 +764,9 @@ constexpr auto to_degrees(const basic_radian<Type>& radian) noexcept -> basic_de
  *
  * @tparam Type Floating-point storage type.
  *
- * @param degree Degree value to convert.
+ * @param degree The value in degrees.
  *
- * @return Radian equivalent.
+ * @return The value in radians.
  */
 template<floating_point Type>
 constexpr auto to_radians(const basic_degree<Type>& degree) noexcept -> basic_radian<Type>;
@@ -1054,125 +776,114 @@ constexpr auto to_radians(const basic_degree<Type>& degree) noexcept -> basic_ra
  *
  * @tparam Type Floating-point storage type.
  *
- * @param angle Angle to evaluate.
+ * @param angle The angle.
  *
- * @return Sine of the angle.
+ * @return The sine.
  */
 template<floating_point Type>
 constexpr auto sin(const basic_angle<Type>& angle) noexcept -> Type;
 
 /**
- * @brief Computes the sine of a degree value.
+ * @brief Computes the sine of a degree or radian value.
  *
  * @tparam Type Floating-point storage type.
+ * @tparam Unit The unit the value is measured in.
  *
- * @param degree Degree value to evaluate.
+ * @param value The angle value.
  *
- * @return Sine of the angle.
+ * @return The sine.
  */
-template<floating_point Type>
-constexpr auto sin(const basic_degree<Type>& degree) noexcept -> Type;
-
-/**
- * @brief Computes the sine of a radian value.
- *
- * @tparam Type Floating-point storage type.
- *
- * @param radian Radian value to evaluate.
- *
- * @return Sine of the angle.
- */
-template<floating_point Type>
-constexpr auto sin(const basic_radian<Type>& radian) noexcept -> Type;
+template<floating_point Type, angle_unit Unit>
+constexpr auto sin(const basic_unit_angle<Type, Unit>& value) noexcept -> Type;
 
 /**
  * @brief Computes the cosine of an angle.
  *
  * @tparam Type Floating-point storage type.
  *
- * @param angle Angle to evaluate.
+ * @param angle The angle.
  *
- * @return Cosine of the angle.
+ * @return The cosine.
  */
 template<floating_point Type>
 constexpr auto cos(const basic_angle<Type>& angle) noexcept -> Type;
 
 /**
- * @brief Computes the cosine of a degree value.
+ * @brief Computes the cosine of a degree or radian value.
  *
  * @tparam Type Floating-point storage type.
+ * @tparam Unit The unit the value is measured in.
  *
- * @param degree Degree value to evaluate.
+ * @param value The angle value.
  *
- * @return Cosine of the angle.
+ * @return The cosine.
  */
-template<floating_point Type>
-constexpr auto cos(const basic_degree<Type>& degree) noexcept -> Type;
-
-/**
- * @brief Computes the cosine of a radian value.
- *
- * @tparam Type Floating-point storage type.
- *
- * @param radian Radian value to evaluate.
- *
- * @return Cosine of the angle.
- */
-template<floating_point Type>
-constexpr auto cos(const basic_radian<Type>& radian) noexcept -> Type;
+template<floating_point Type, angle_unit Unit>
+constexpr auto cos(const basic_unit_angle<Type, Unit>& value) noexcept -> Type;
 
 /**
  * @brief Computes the tangent of an angle.
  *
  * @tparam Type Floating-point storage type.
  *
- * @param angle Angle to evaluate.
+ * @param angle The angle.
  *
- * @return Tangent of the angle.
+ * @return The tangent.
  */
 template<floating_point Type>
 constexpr auto tan(const basic_angle<Type>& angle) noexcept -> Type;
 
 /**
- * @brief User-defined literals for degree and radian values.
+ * @brief Computes the tangent of a degree or radian value.
  *
- * These literals create values using the library's default scalar type (std::float_t).
+ * @tparam Type Floating-point storage type.
+ * @tparam Unit The unit the value is measured in.
+ *
+ * @param value The angle value.
+ *
+ * @return The tangent.
+ */
+template<floating_point Type, angle_unit Unit>
+constexpr auto tan(const basic_unit_angle<Type, Unit>& value) noexcept -> Type;
+
+/**
+ * @brief User-defined literals for degree and radian values, using std::float_t.
  */
 namespace literals {
 
 /**
- * @brief Creates a degree value from a long double literal.
+ * @brief Creates a degree value from a floating-point literal.
  *
- * @param value Degree literal.
+ * @param value Literal value in degrees.
  *
- * @return Degree value.
+ * @return The degree value.
  */
 constexpr auto operator""_deg(long double value) noexcept -> degree;
 
 /**
- * @brief Creates a degree value from an unsigned integer literal.
+ * @brief Creates a degree value from an integer literal.
  *
- * @param value Degree literal.
+ * @param value Literal value in degrees.
  *
- * @return Degree value.
+ * @return The degree value.
  */
 constexpr auto operator""_deg(unsigned long long value) noexcept -> degree;
 
 /**
- * @brief Creates a radian value from a long double literal.
+ * @brief Creates a radian value from a floating-point literal.
  *
- * @param value Radian literal.
+ * @param value Literal value in radians.
  *
- * @return Radian value.
+ * @return The radian value.
  */
 constexpr auto operator""_rad(long double value) noexcept -> radian;
 
 /**
- * @brief Creates a radian value from an unsigned integer literal.
+ * @brief Creates a radian value from an integer literal.
  *
- * @param value Radian literal.
+ * @param value Literal value in radians.
  *
- * @return Radian value.
+ * @return The radian value.
  */
 constexpr auto operator""_rad(unsigned long long value) noexcept -> radian;
 

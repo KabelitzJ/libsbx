@@ -23,6 +23,7 @@
 
 #include <libsbx/signals/connection.hpp>
 
+#include <editor/editor_preferences.hpp>
 #include <editor/editor_state.hpp>
 #include <editor/asset_watcher.hpp>
 #include <editor/panels/editor_panel.hpp>
@@ -44,7 +45,14 @@ public:
   // The Viewport window's ImGui::Begin() string, shared by build() and the dock layout.
   inline static constexpr auto viewport_window_name = ICON_MDI_GAMEPAD_VARIANT " Viewport###viewport_panel";
 
-  editor_ui_layer();
+  /**
+   * @brief Builds the panels and registers every editor action.
+   *
+   * Runs while editor_module is still being constructed, so it can't look the module up; the user's shortcut overrides come in through preferences instead.
+   *
+   * @param preferences The editor preferences, read for the shortcut overrides.
+   */
+  explicit editor_ui_layer(const editor_preferences& preferences);
 
   [[nodiscard]] auto name() const -> std::string_view override {
     return "Editor";
@@ -93,8 +101,12 @@ private:
   /** @brief Works out which parts of the editor have focus and lets the action registry run the shortcut pressed this frame. */
   auto _handle_shortcuts() -> void;
 
-  /** @brief Registers every editor action and applies the user's shortcut overrides. */
-  auto _register_actions() -> void;
+  /**
+   * @brief Registers every editor action and applies the user's shortcut overrides.
+   *
+   * @param preferences The editor preferences holding the shortcut overrides.
+   */
+  auto _register_actions(const editor_preferences& preferences) -> void;
 
   /** @brief The Ctrl+Shift+P command palette: fuzzy search over every enabled action. */
   auto _draw_command_palette() -> void;

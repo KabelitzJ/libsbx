@@ -3,6 +3,7 @@
 #ifndef LIBSBX_MATH_RANDOM_HPP_
 #define LIBSBX_MATH_RANDOM_HPP_
 
+#include <algorithm>
 #include <cmath>
 #include <random>
 #include <ranges>
@@ -17,12 +18,12 @@
 
 namespace sbx::math {
 
-/** @brief A per-thread Mersenne Twister random number generator, each seeded from std::random_device by default. */
+/** @brief A per-thread 64-bit Mersenne Twister random number generator, each seeded with 256 bits from std::random_device by default. */
 class random {
 
 public:
 
-  using generator_type = std::mt19937;
+  using generator_type = std::mt19937_64;
 
   random() = delete;
 
@@ -67,9 +68,16 @@ public:
 private:
 
   static auto _generator() -> generator_type& {
-    thread_local auto generator = generator_type{std::random_device{}()};
+    thread_local auto generator = _make_seeded_generator();
 
     return generator;
+  }
+
+  static auto _make_seeded_generator() -> generator_type {
+    auto device = std::random_device{};
+    auto sequence = std::seed_seq{device(), device(), device(), device(), device(), device(), device(), device()};
+
+    return generator_type{sequence};
   }
 
 }; // struct random
@@ -118,16 +126,17 @@ auto random_point_on_circle(const basic_vector2<Type>& center, const Type radius
   return center + basic_vector2<Type>{radius * std::cos(theta), radius * std::sin(theta)};
 }
 
-/** @return A uniformly random point within a ball of radius around center. */
+/** @return A uniformly random point within a ball of radius around center; the polar angle is drawn via its cosine, so points don't cluster at the poles. */
 template<scalar Type>
 auto random_point_in_sphere(const basic_vector3<Type>& center, const Type radius) -> basic_vector3<Type> {
   const auto r = radius * std::cbrt(random::next<Type>(Type{0}, Type{1}));
   const auto theta = random::next<Type>(Type{0}, Type{2} * std::numbers::pi_v<Type>);
-  const auto phi = random::next<Type>(Type{0}, std::numbers::pi_v<Type>);
+  const auto cos_phi = random::next<Type>(Type{-1}, Type{1});
+  const auto sin_phi = std::sqrt(std::max(Type{0}, Type{1} - cos_phi * cos_phi));
 
-  const auto x = r * std::sin(phi) * std::cos(theta);
-  const auto y = r * std::sin(phi) * std::sin(theta);
-  const auto z = r * std::cos(phi);
+  const auto x = r * sin_phi * std::cos(theta);
+  const auto y = r * sin_phi * std::sin(theta);
+  const auto z = r * cos_phi;
 
   return center + basic_vector3<Type>{x, y, z};
 }

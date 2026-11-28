@@ -2,6 +2,8 @@
 // Copyright (c) 2026 Jonas Kabelitz
 #include <libsbx/math/algorithm.hpp>
 
+#include <algorithm>
+
 namespace sbx::math {
 
 template<floating_point Type>
@@ -37,6 +39,30 @@ inline constexpr auto sqrt(const Type value) -> Type {
   }
 
   return result;
+}
+
+template<comparison Mode, scalar Type>
+inline constexpr auto is_equal(const Type lhs, const Type rhs) noexcept -> bool {
+  if constexpr (Mode == comparison::exact || !floating_point<Type>) {
+    return lhs == rhs;
+  } else {
+    if (lhs == rhs) {
+      return true;
+    }
+
+    const auto tolerance = std::max(comparison_epsilon_v<Type> * std::abs(lhs), comparison_epsilon_v<Type>);
+
+    return std::abs(lhs - rhs) < tolerance;
+  }
+}
+
+template<comparison Mode, scalar Type>
+inline constexpr auto is_zero(const Type value) noexcept -> bool {
+  if constexpr (Mode == comparison::exact || !floating_point<Type>) {
+    return value == Type{0};
+  } else {
+    return std::abs(value) < comparison_epsilon_v<Type>;
+  }
 }
 
 } // namespace sbx::math

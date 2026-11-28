@@ -85,7 +85,7 @@ static auto viewport_sampler_create_info() -> sbx::graphics::sampler::create_inf
   };
 }
 
-editor_ui_layer::editor_ui_layer()
+editor_ui_layer::editor_ui_layer(const editor_preferences& preferences)
 : _sampler{viewport_sampler_create_info()} {
   _upload_fonts();
 
@@ -95,7 +95,7 @@ editor_ui_layer::editor_ui_layer()
 
   _create_panels();
 
-  _register_actions();
+  _register_actions(preferences);
 
   auto& window = sbx::core::engine::get_module<sbx::platform::platform_module>().window();
 
@@ -137,7 +137,7 @@ auto editor_ui_layer::_handle_shortcuts() -> void {
   _state.actions.dispatch(contexts, is_playing && viewport_active);
 }
 
-auto editor_ui_layer::_register_actions() -> void {
+auto editor_ui_layer::_register_actions(const editor_preferences& preferences) -> void {
   auto& actions = _state.actions;
 
   const auto active_scene = []() -> sbx::scenes::scene& {
@@ -313,7 +313,7 @@ auto editor_ui_layer::_register_actions() -> void {
   // The user's remapped shortcuts.
   auto overrides = std::unordered_map<std::string, std::vector<ImGuiKeyChord>>{};
 
-  for (const auto& [id, names] : sbx::core::engine::get_module<editor::editor_module>().preferences().shortcut_overrides) {
+  for (const auto& [id, names] : preferences.shortcut_overrides) {
     auto chords = std::vector<ImGuiKeyChord>{};
 
     for (const auto& name : names) {

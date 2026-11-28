@@ -6,6 +6,11 @@ namespace sbx::math {
 
 template<std::size_t Size, scalar Type>
 requires (Size > 1u)
+constexpr basic_vector<Size, Type>::basic_vector() noexcept
+: _components{} { }
+
+template<std::size_t Size, scalar Type>
+requires (Size > 1u)
 template<scalar Other>
 constexpr basic_vector<Size, Type>::basic_vector(Other value) noexcept
 : _components{utility::make_array<value_type, Size>(value)} { }
@@ -15,95 +20,6 @@ requires (Size > 1u)
 template<scalar Other>
 constexpr basic_vector<Size, Type>::basic_vector(const basic_vector<Size, Other>& other) noexcept
 : _components{utility::make_array<value_type, Size>(other._components)} { }
-
-template<std::size_t Size, scalar Type>
-requires (Size > 1u)
-constexpr auto basic_vector<Size, Type>::min(const basic_vector& vector) noexcept -> value_type {
-  auto result = vector[0];
-
-  for (auto i : std::views::iota(1u, Size)) {
-    result = std::min(result, vector[i]);
-  }
-
-  return result;
-}
-
-template<std::size_t Size, scalar Type>
-requires (Size > 1u)
-template<scalar Lhs, scalar Rhs>
-constexpr auto basic_vector<Size, Type>::min(const basic_vector<Size, Lhs>& lhs, const basic_vector<Size, Rhs>& rhs) noexcept -> basic_vector {
-  auto result = lhs;
-
-  for (auto i : std::views::iota(0u, Size)) {
-    result[i] = std::min(lhs[i], rhs[i]);
-  }
-
-  return result;
-}
-
-template<std::size_t Size, scalar Type>
-requires (Size > 1u)
-constexpr auto basic_vector<Size, Type>::max(const basic_vector& vector) noexcept -> value_type {
-  auto result = vector[0];
-
-  for (auto i : std::views::iota(1u, Size)) {
-    result = std::max(result, vector[i]);
-  }
-
-  return result;
-}
-
-template<std::size_t Size, scalar Type>
-requires (Size > 1u)
-template<scalar Lhs, scalar Rhs>
-constexpr auto basic_vector<Size, Type>::max(const basic_vector<Size, Lhs>& lhs, const basic_vector<Size, Rhs>& rhs) noexcept -> basic_vector {
-  auto result = lhs;
-
-  for (auto i : std::views::iota(0u, Size)) {
-    result[i] = std::max(lhs[i], rhs[i]);
-  }
-
-  return result;
-}
-
-template<std::size_t Size, scalar Type>
-requires (Size > 1u)
-template<scalar Lhs>
-constexpr auto basic_vector<Size, Type>::abs(const basic_vector<Size, Lhs>& vector) noexcept -> basic_vector {
-  auto result = vector;
-
-  for (auto i : std::views::iota(0u, Size)) {
-    result[i] = std::abs(vector[i]);
-  }
-
-  return result;
-}
-
-template<std::size_t Size, scalar Type>
-requires (Size > 1u)
-template<typename basic_vector<Size, Type>::size_type Axis, scalar Other>
-requires (Axis < Size)
-[[nodiscard]] constexpr auto basic_vector<Size, Type>::splat(const basic_vector<Size, Other>& vector) noexcept -> basic_vector<Size, Other> {
-  auto result = basic_vector<Size, Other>{};
-
-  for (auto i : std::views::iota(0u, Size)) {
-    result[i] = vector[Axis];
-  }
-
-  return result;
-}
-
-template<std::size_t Size, scalar Type>
-requires (Size > 1u)
-[[nodiscard]] constexpr auto basic_vector<Size, Type>::lerp(const basic_vector& x, const basic_vector& y, const value_type a) noexcept -> basic_vector {
-  auto result = basic_vector{};
-
-  for (auto i : std::views::iota(0u, Size)) {
-    result[i] = math::mix(x[i], y[i], a);
-  }
-
-  return result;
-}
 
 template<std::size_t Size, scalar Type>
 requires (Size > 1u)
@@ -131,59 +47,70 @@ requires (Size > 1u)
 
 template<std::size_t Size, scalar Type>
 requires (Size > 1u)
-template<scalar Other>
-constexpr auto basic_vector<Size, Type>::operator+=(const basic_vector<Size, Other>& other) noexcept -> basic_vector& {
-  for (auto i : std::views::iota(0u, Size)) {
-    _components[i] += static_cast<value_type>(other[i]);
+template<typename Self, scalar Other>
+constexpr auto basic_vector<Size, Type>::operator+=(this Self& self, const basic_vector<Size, Other>& other) noexcept -> Self& {
+  for (auto i = std::size_t{0u}; i < Size; ++i) {
+    self[i] += static_cast<value_type>(other[i]);
   }
 
-  return *this;
+  return self;
 }
 
 template<std::size_t Size, scalar Type>
 requires (Size > 1u)
-template<scalar Other>
-constexpr auto basic_vector<Size, Type>::operator-=(const basic_vector<Size, Other>& other) noexcept -> basic_vector& {
-  for (auto i : std::views::iota(0u, Size)) {
-    _components[i] -= static_cast<value_type>(other[i]);
+template<typename Self, scalar Other>
+constexpr auto basic_vector<Size, Type>::operator-=(this Self& self, const basic_vector<Size, Other>& other) noexcept -> Self& {
+  for (auto i = std::size_t{0u}; i < Size; ++i) {
+    self[i] -= static_cast<value_type>(other[i]);
   }
 
-  return *this;
+  return self;
 }
 
 template<std::size_t Size, scalar Type>
 requires (Size > 1u)
-template<scalar Other>
-constexpr auto basic_vector<Size, Type>::operator*=(Other scalar) noexcept -> basic_vector& {
-  for (auto i : std::views::iota(0u, Size)) {
-    _components[i] *= static_cast<value_type>(scalar);
+template<typename Self, scalar Other>
+constexpr auto basic_vector<Size, Type>::operator*=(this Self& self, Other scalar) noexcept -> Self& {
+  for (auto i = std::size_t{0u}; i < Size; ++i) {
+    self[i] *= static_cast<value_type>(scalar);
   }
 
-  return *this;
+  return self;
 }
 
 template<std::size_t Size, scalar Type>
 requires (Size > 1u)
-template<scalar Other>
-constexpr auto basic_vector<Size, Type>::operator*=(const basic_vector<Size, Other>& other) noexcept -> basic_vector& {
-  for (auto i : std::views::iota(0u, Size)) {
-    _components[i] *= static_cast<value_type>(other[i]);
+template<typename Self, scalar Other>
+constexpr auto basic_vector<Size, Type>::operator*=(this Self& self, const basic_vector<Size, Other>& other) noexcept -> Self& {
+  for (auto i = std::size_t{0u}; i < Size; ++i) {
+    self[i] *= static_cast<value_type>(other[i]);
   }
 
-  return *this;
+  return self;
 }
 
 template<std::size_t Size, scalar Type>
 requires (Size > 1u)
-template<scalar Other>
-constexpr auto basic_vector<Size, Type>::operator/=(Other scalar) noexcept -> basic_vector& {
-  utility::assert_that(!comparison_traits<Other>::equal(scalar, static_cast<Other>(0)), "Division by zero");
+template<typename Self, scalar Other>
+constexpr auto basic_vector<Size, Type>::operator/=(this Self& self, Other scalar) noexcept -> Self& {
+  utility::assert_that(scalar != Other{0}, "Division by zero");
 
-  for (auto i : std::views::iota(0u, Size)) {
-    _components[i] /= static_cast<value_type>(scalar);
+  for (auto i = std::size_t{0u}; i < Size; ++i) {
+    self[i] /= static_cast<value_type>(scalar);
   }
 
-  return *this;
+  return self;
+}
+
+template<std::size_t Size, scalar Type>
+requires (Size > 1u)
+template<typename Self, scalar Other>
+constexpr auto basic_vector<Size, Type>::operator/=(this Self& self, const basic_vector<Size, Other>& other) noexcept -> Self& {
+  for (auto i = std::size_t{0u}; i < Size; ++i) {
+    self[i] /= static_cast<value_type>(other[i]);
+  }
+
+  return self;
 }
 
 template<std::size_t Size, scalar Type>
@@ -191,7 +118,7 @@ requires (Size > 1u)
 [[nodiscard]] constexpr auto basic_vector<Size, Type>::length_squared() const noexcept -> length_type {
   auto result = static_cast<length_type>(0);
 
-  for (auto i : std::views::iota(0u, Size)) {
+  for (auto i = std::size_t{0u}; i < Size; ++i) {
     result += static_cast<length_type>(_components[i] * _components[i]);
   }
 
@@ -206,14 +133,21 @@ requires (Size > 1u)
 
 template<std::size_t Size, scalar Type>
 requires (Size > 1u)
-constexpr auto basic_vector<Size, Type>::normalize() noexcept -> basic_vector& {
-  const auto length_squared = this->length_squared();
+template<typename Self>
+constexpr auto basic_vector<Size, Type>::normalize(this Self& self) noexcept -> Self& {
+  const auto length_squared = self.length_squared();
 
-  if (!comparison_traits<length_type>::equal(length_squared, static_cast<length_type>(0))) {
-    *this /= std::sqrt(length_squared);
+  if (length_squared == length_type{0}) {
+    for (auto i = std::size_t{0u}; i < Size; ++i) {
+      self[i] = value_type{0};
+    }
+
+    return self;
   }
 
-  return *this;
+  self /= std::sqrt(length_squared);
+
+  return self;
 }
 
 template<std::size_t Size, scalar Type>
@@ -244,33 +178,13 @@ template<std::size_t Index, scalar Other>
 
 template<std::size_t Size, scalar Lhs, scalar Rhs>
 [[nodiscard]] constexpr auto operator==(const basic_vector<Size, Lhs>& lhs, const basic_vector<Size, Rhs>& rhs) noexcept -> bool {
-  for (auto i : std::views::iota(0u, Size)) {
-    if (!comparison_traits<Lhs>::equal(lhs[i], rhs[i])) {
+  for (auto i = std::size_t{0u}; i < Size; ++i) {
+    if (lhs[i] != static_cast<Lhs>(rhs[i])) {
       return false;
     }
   }
 
   return true;
-}
-
-template<std::size_t Size, scalar Lhs, scalar Rhs>
-[[nodiscard]] constexpr auto operator+(basic_vector<Size, Lhs> lhs, const basic_vector<Size, Rhs>& rhs) noexcept -> basic_vector<Size, Lhs> {
-  return lhs += rhs;
-}
-
-template<std::size_t Size, scalar Lhs, scalar Rhs>
-[[nodiscard]] constexpr auto operator-(basic_vector<Size, Lhs> lhs, const basic_vector<Size, Rhs>& rhs) noexcept -> basic_vector<Size, Lhs> {
-  return lhs -= rhs;
-}
-
-template<std::size_t Size, scalar Lhs, scalar Rhs>
-[[nodiscard]] constexpr auto operator*(basic_vector<Size, Lhs> lhs, Rhs scalar) noexcept -> basic_vector<Size, Lhs> {
-  return lhs *= scalar;
-}
-
-template<std::size_t Size, scalar Lhs, scalar Rhs>
-[[nodiscard]] constexpr auto operator/(basic_vector<Size, Lhs> lhs, Rhs scalar) noexcept -> basic_vector<Size, Lhs> {
-  return lhs /= scalar;
 }
 
 } // namespace sbx::math

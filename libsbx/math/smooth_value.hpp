@@ -10,12 +10,11 @@
 
 #include <libsbx/units/units.hpp>
 
-#include <libsbx/utility/logger.hpp>
-
 #include <libsbx/math/concepts.hpp>
 #include <libsbx/math/constants.hpp>
 #include <libsbx/math/traits.hpp>
 #include <libsbx/math/algorithm.hpp>
+#include <libsbx/math/angle.hpp>
 
 namespace sbx::math {
 
@@ -37,6 +36,12 @@ template<floating_point Type>
 struct is_smoothable<Type> : std::true_type { };
 
 /** @brief A type basic_smooth_value can smooth — currently any floating-point type. */
+template<floating_point Type, angle_unit Unit>
+struct is_smoothable<basic_unit_angle<Type, Unit>> : std::true_type { };
+
+template<floating_point Type>
+struct is_smoothable<basic_angle<Type>> : std::true_type { };
+
 template<typename Type>
 concept smoothable = is_smoothable_v<Type>;
 

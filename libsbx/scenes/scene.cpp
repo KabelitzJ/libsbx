@@ -223,8 +223,10 @@ auto scene::_update_node(ecs::entity entity, ecs::entity parent, const world_tra
   const auto changed = parent_changed || world.parent != parent || !is_same_local_transform(world.local, local);
 
   if (changed) {
-    world.matrix = parent_world.matrix * local.matrix();
-    world.inverse = local.inverse_matrix() * parent_world.inverse;
+    const auto local_matrices = local.matrices();
+
+    world.matrix = parent_world.matrix * local_matrices.matrix;
+    world.inverse = local_matrices.inverse * parent_world.inverse;
     world.local = local;
     world.parent = parent;
     ++world.version;

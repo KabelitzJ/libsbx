@@ -2295,7 +2295,7 @@ auto scene_renderer_module::_gather_decals(render_packet& packet) -> void {
     const auto& matrix = transform.matrix;
 
     auto data = decal_data{};
-    data.world_to_decal = math::matrix4x4::inverted(matrix);
+    data.world_to_decal = transform.inverse;
     data.center = math::vector4{math::vector3{matrix[3]}, 1.0f};
     data.axis_x = math::vector4{math::vector3{matrix[0]} * 0.5f, std::max(decal.normal_strength, 0.0f)};
     data.axis_y = math::vector4{math::vector3{matrix[1]} * 0.5f, std::cos(std::clamp(decal.angle_fade_start, 0.0f, decal.angle_fade_end))};
@@ -2348,7 +2348,7 @@ auto scene_renderer_module::_gather_reflection_probes(render_packet& packet) -> 
     const auto extents = math::vector3{std::max(probe.box_extents.x(), 0.001f), std::max(probe.box_extents.y(), 0.001f), std::max(probe.box_extents.z(), 0.001f)};
 
     auto data = probe_data{};
-    data.world_to_box = math::matrix4x4::inverted(box);
+    data.world_to_box = math::matrix4x4::inverted_affine(box);
     data.center = math::vector4{math::vector3{box[3]}, std::max(probe.blend_distance, 0.0f)};
     data.axis_x = math::vector4{math::vector3{box[0]} * extents.x(), std::max(probe.intensity, 0.0f)};
     data.axis_y = math::vector4{math::vector3{box[1]} * extents.y(), probe.box_projection ? 1.0f : 0.0f};

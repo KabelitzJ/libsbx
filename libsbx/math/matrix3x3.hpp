@@ -26,9 +26,6 @@ class basic_matrix3x3 : public basic_matrix<3u, 3u, Type> {
 
   using base_type = basic_matrix<3u, 3u, Type>;
 
-  template<scalar Other>
-  using column_type_for = basic_vector3<Other>;
-
   inline static constexpr auto x_axis = std::size_t{0u};
   inline static constexpr auto y_axis = std::size_t{1u};
   inline static constexpr auto z_axis = std::size_t{2u};
@@ -39,7 +36,7 @@ public:
   using reference = base_type::reference;
   using const_reference = base_type::const_reference;
   using size_type = base_type::size_type;
-  using column_type = column_type_for<value_type>;
+  using column_type = base_type::column_type;
 
   inline static constexpr basic_matrix3x3 identity{base_type::identity()};
   inline static constexpr basic_matrix3x3 zero{base_type{value_type{0}}};
@@ -74,11 +71,11 @@ public:
   template<scalar Other>
   constexpr basic_matrix3x3(const Other v00, const Other v11, const Other v22) noexcept;
 
-  /** @brief Constructs a diagonal matrix with diagonal repeated on all three diagonal elements. */
+  /** @brief Constructs a diagonal matrix with diagonal repeated on all three diagonal elements. Explicit, so a scalar never silently becomes a matrix. */
   template<scalar Other>
-  constexpr basic_matrix3x3(const Other diagonal) noexcept;
+  constexpr explicit basic_matrix3x3(const Other diagonal) noexcept;
 
-  /** @return matrix's inverse, or identity if matrix is singular (determinant is zero). */
+  /** @return matrix's inverse, or identity if matrix is singular (determinant exactly zero); a tiny but nonzero determinant, e.g. from a small uniform scale, still inverts. */
   [[nodiscard]] constexpr static auto inverted(const basic_matrix3x3& matrix) -> basic_matrix3x3 {
     const auto m00 = matrix[0][0];
     const auto m01 = matrix[0][1];
@@ -94,7 +91,7 @@ public:
 
     const auto determinant = m00 * (m11 * m22 - m21 * m12) - m10 * (m01 * m22 - m21 * m02) + m20 * (m01 * m12 - m11 * m02);
 
-    if (comparison_traits<value_type>::equal(determinant, 0)) {
+    if (determinant == value_type{0}) {
       return identity;
     }
 
@@ -113,25 +110,6 @@ public:
     result[2][0] = (m10 * m21 - m20 * m11) * inv_determinant;
     result[2][1] = (m20 * m01 - m00 * m21) * inv_determinant;
     result[2][2] = (m00 * m11 - m10 * m01) * inv_determinant;
-
-    return result;
-  }
-
-  /** @return matrix, transposed. */
-  [[nodiscard]] constexpr static auto transposed(const basic_matrix3x3& matrix) noexcept -> basic_matrix3x3 {
-    auto result = basic_matrix3x3<value_type>{};
-
-    result[0][0] = matrix[0][0];
-    result[0][1] = matrix[1][0];
-    result[0][2] = matrix[2][0];
-
-    result[1][0] = matrix[0][1];
-    result[1][1] = matrix[1][1];
-    result[1][2] = matrix[2][1];
-
-    result[2][0] = matrix[0][2];
-    result[2][1] = matrix[1][2];
-    result[2][2] = matrix[2][2];
 
     return result;
   }
@@ -185,21 +163,7 @@ public:
     };
   }
 
-  /**
-   * @warning Casts the base class's basic_vector<3,Type>& to column_type (basic_vector3<Type>&), even though the stored column was never actually constructed as a basic_vector3 — this relies entirely on basic_vector3 adding no data members or virtual functions over basic_vector<3,Type>, so the cast is a same-layout reinterpretation rather than a type-safe downcast. Deliberate, not an oversight, but technically UB per the standard; do not restructure without verifying every caller (including matrix_cast.ipp, which takes the base type by reference in one specialization).
-   */
-  constexpr auto operator[](size_type index) const noexcept -> const column_type&;
-
-  /** @copydoc operator[] */
-  constexpr auto operator[](size_type index) noexcept -> column_type&;
-
 }; // class basic_matrix3x3
-
-template<scalar Lhs, scalar Rhs>
-[[nodiscard]] constexpr auto operator*(basic_matrix3x3<Lhs> lhs, const basic_vector3<Rhs>& rhs) noexcept -> basic_vector3<Lhs>;
-
-template<scalar Lhs, scalar Rhs>
-[[nodiscard]] constexpr auto operator*(basic_matrix3x3<Lhs> lhs, const basic_matrix3x3<Rhs>& rhs) noexcept -> basic_matrix3x3<Lhs>;
 
 using matrix3x3f = basic_matrix3x3<std::float_t>;
 
@@ -208,31 +172,6 @@ using matrix3x3i = basic_matrix3x3<std::int32_t>;
 using matrix3x3 = matrix3x3f;
 
 } // namespace sbx::math
-
-template<sbx::math::scalar Type>
-struct fmt::formatter<sbx::math::basic_matrix3x3<Type>> {
-
-  template<typename ParseContext>
-  constexpr auto parse(ParseContext& context) const -> decltype(context.begin()) {
-    return context.begin();
-  }
-
-  template<typename FormatContext>
-  auto format(const sbx::math::basic_matrix3x3<Type>& matrix, FormatContext& context) const -> decltype(context.out()) {
-    constexpr auto format = std::is_floating_point_v<Type> 
-      ? "\n{:.2f}, {:.2f}, {:.2f}\n{:.2f}, {:.2f}, {:.2f}\n{:.2f}, {:.2f}, {:.2f}"
-      : "\n{}, {}, {}\n{}, {}, {}\n{}, {}, {}\n{}, {}, {}";
-
-    return fmt::format_to(
-      context.out(), 
-      format, 
-      matrix[0][0], matrix[1][0], matrix[2][0],
-      matrix[0][1], matrix[1][1], matrix[2][1],
-      matrix[0][2], matrix[1][2], matrix[2][2]
-    );
-  }
-
-}; // struct fmt::formatter
 
 #include <libsbx/math/matrix3x3.ipp>
 

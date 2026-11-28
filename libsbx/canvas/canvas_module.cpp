@@ -169,7 +169,7 @@ auto canvas_module::update() -> void {
       }
 
       camera_fov_degrees = camera.fov_degrees;
-      camera_world_matrix = math::matrix4x4::inverted(camera.view);
+      camera_world_matrix = math::matrix4x4::inverted_affine(camera.view);
       view = camera.view;
       projection = math::matrix4x4::perspective(math::degree{camera.fov_degrees}, aspect, camera.near_plane, camera.far_plane);
     }
@@ -239,7 +239,7 @@ auto canvas_module::update() -> void {
 
         if (t >= 0.0f) {
           const auto world_hit = ray.point_at(t);
-          const auto local = math::matrix4x4::inverted(canvas_to_world) * math::vector4{world_hit, 1.0f};
+          const auto local = math::matrix4x4::inverted_affine(canvas_to_world) * math::vector4{world_hit, 1.0f};
 
           virtual_mouse_position = math::vector2{local.x(), local.y()};
         }

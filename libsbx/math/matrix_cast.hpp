@@ -83,7 +83,7 @@ struct decompose_result {
  *
  * @note An axis whose extracted scale is below math::epsilonf is treated as unscaled/unrotated (its rotation-matrix column falls back to the corresponding identity basis vector) rather than dividing by a near-zero value.
  *
- * @warning Doesn't handle mirrored (negative-determinant) scale: an odd number of negative scale components produces an extracted rotation matrix with determinant -1, which isn't a valid pure rotation, and the resulting quaternion is undefined for that case.
+ * @note A mirrored matrix (negative determinant) yields all three scale components negated and the rotation of the negated basis, matching Godot's Basis::get_scale()/get_rotation_quaternion(); recomposing translation * rotation * scale reproduces the matrix either way.
  */
 [[nodiscard]] auto decompose(const matrix4x4& matrix) noexcept -> decompose_result;
 

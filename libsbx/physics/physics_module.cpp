@@ -55,10 +55,9 @@ auto prune_stale_leaves(containers::dynamic_tree<scenes::node>& tree, containers
   return math::matrix4x4::translated(math::matrix4x4::identity, position) * math::matrix_cast<math::matrix4x4>(rotation);
 }
 
-// A pose's local bounds, scaled and transformed into a world AABB for the broadphase.
+// A pose's local bounds, scaled and transformed into a world AABB for the broadphase; the scale goes through the matrix so a negative (mirrored) axis can't swap min and max.
 [[nodiscard]] auto world_bounds_aabb(const transform& pose, const math::volume& local_bounds) -> math::volume {
-  const auto scaled = math::volume{local_bounds.min() * pose.scale, local_bounds.max() * pose.scale};
-  return math::volume::transformed(scaled, world_pose_matrix(pose.position, pose.rotation));
+  return math::volume::transformed(local_bounds, math::matrix4x4::scaled(world_pose_matrix(pose.position, pose.rotation), pose.scale));
 }
 
 [[nodiscard]] auto world_shape_aabb(const body_shape& shape) -> math::volume {

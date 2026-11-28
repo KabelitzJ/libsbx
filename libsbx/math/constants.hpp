@@ -47,6 +47,19 @@ inline constexpr auto epsilond = epsilon_v<std::double_t>;
 inline constexpr auto epsilon = epsilonf;
 
 /**
+ * @brief Tolerance used by is_equal() and is_zero() in comparison::approximate mode; matches Godot's CMP_EPSILON.
+ *
+ * @tparam Type Floating-point type.
+ */
+template<floating_point Type>
+inline constexpr auto comparison_epsilon_v = static_cast<Type>(0.00001);
+
+/**
+ * @brief Comparison tolerance for std::float_t.
+ */
+inline constexpr auto comparison_epsilonf = comparison_epsilon_v<std::float_t>;
+
+/**
  * @brief Pi constant for a floating-point type.
  *
  * @tparam Type Floating-point type.

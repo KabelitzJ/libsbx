@@ -360,7 +360,7 @@ auto particle_pass::_draw_billboards(render_context& context, std::uint32_t grou
   const auto& buffer = registry.get<graphics::buffer>(_billboard_buffers[context.slot]);
 
   // Camera right/up axes from the inverted view matrix, avoiding row/column convention ambiguity.
-  const auto camera_world = math::matrix4x4::inverted(context.packet->camera.view);
+  const auto camera_world = math::matrix4x4::inverted_affine(context.packet->camera.view);
   const auto camera_right = math::vector3{camera_world[0]};
   const auto camera_up = math::vector3{camera_world[1]};
 

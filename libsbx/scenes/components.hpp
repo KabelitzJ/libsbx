@@ -48,6 +48,14 @@
 namespace sbx::scenes {
 
 /**
+ * @brief A transform's matrix together with its inverse.
+ */
+struct transform_matrices {
+  math::matrix4x4 matrix;
+  math::matrix4x4 inverse;
+}; // struct transform_matrices
+
+/**
  * @brief The authored transform of a node, relative to its parent.
  *
  * Derived into world_transform each frame by @ref scene::update.
@@ -59,42 +67,34 @@ struct local_transform {
   math::vector3 scale{1.0f, 1.0f, 1.0f};
 
   [[nodiscard]] auto matrix() const -> math::matrix4x4 {
-    auto result = math::matrix_cast<math::matrix4x4>(rotation);
-
-    for (auto axis = std::size_t{0u}; axis < 3u; ++axis) {
-      result[axis] *= scale[axis];
-    }
-
-    result[3] = math::vector4{position, 1.0f};
-
-    return result;
+    return _matrix(math::matrix_cast<math::matrix4x4>(rotation));
   }
 
   /**
-   * @brief The inverse of matrix(), built from the parts (scale⁻¹ · rotationᵀ · translation⁻¹) instead of a general 4×4 inverse.
+   * @brief matrix() together with its inverse, converting the rotation to a matrix only once.
    *
-   * A zero scale axis has no inverse; it maps to zero instead of infinity.
+   * The inverse is built from the parts (scale⁻¹ · rotationᵀ · translation⁻¹) instead of a general 4×4 inverse. A zero scale axis has no inverse; it maps to zero instead of infinity.
    *
-   * @return The inverse matrix.
+   * @return The matrix and its inverse.
    */
-  [[nodiscard]] auto inverse_matrix() const -> math::matrix4x4 {
+  [[nodiscard]] auto matrices() const -> transform_matrices {
     const auto rotation_matrix = math::matrix_cast<math::matrix4x4>(rotation);
 
-    auto result = math::matrix4x4::identity;
+    auto inverse = math::matrix4x4::identity;
 
     for (auto row = std::size_t{0u}; row < 3u; ++row) {
       const auto inverse_scale = scale[row] != 0.0f ? 1.0f / scale[row] : 0.0f;
 
       for (auto column = std::size_t{0u}; column < 3u; ++column) {
-        result[column][row] = rotation_matrix[row][column] * inverse_scale;
+        inverse[column][row] = rotation_matrix[row][column] * inverse_scale;
       }
     }
 
     for (auto row = std::size_t{0u}; row < 3u; ++row) {
-      result[3][row] = -(result[0][row] * position.x() + result[1][row] * position.y() + result[2][row] * position.z());
+      inverse[3][row] = -(inverse[0][row] * position.x() + inverse[1][row] * position.y() + inverse[2][row] * position.z());
     }
 
-    return result;
+    return transform_matrices{_matrix(rotation_matrix), inverse};
   }
 
   [[nodiscard]] auto right() const -> math::vector3 {
@@ -109,12 +109,31 @@ struct local_transform {
     return rotation * math::vector3{0.0f, 0.0f, -1.0f};
   }
 
+private:
+
+  /**
+   * @brief Builds matrix() from an already converted rotation matrix: rotation columns scaled per axis, position as the translation.
+   *
+   * @param rotation_matrix The rotation as a matrix.
+   *
+   * @return The transform's matrix.
+   */
+  [[nodiscard]] auto _matrix(math::matrix4x4 rotation_matrix) const -> math::matrix4x4 {
+    for (auto axis = std::size_t{0u}; axis < 3u; ++axis) {
+      rotation_matrix[axis] *= scale[axis];
+    }
+
+    rotation_matrix[3] = math::vector4{position, 1.0f};
+
+    return rotation_matrix;
+  }
+
 }; // struct local_transform
 
 /**
- * @brief Whether two local transforms are the same, within the math types' epsilon.
+ * @brief Whether two local transforms are exactly the same.
  *
- * Callers compare against the values a result was last built from, so changes below epsilon can't accumulate unnoticed.
+ * Callers compare against the values a result was last built from, so any change at all is picked up.
  *
  * @param lhs One transform.
  * @param rhs The other transform.

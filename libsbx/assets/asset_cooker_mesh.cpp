@@ -655,7 +655,7 @@ auto asset_cooker::_cook_mesh(const std::filesystem::path& source, const math::u
   joint_positions.reserve(joints.size());
 
   for (const auto& joint : joints) {
-    joint_positions.push_back(math::vector3{math::matrix4x4::inverted(joint.inverse_bind_matrix)[3]});
+    joint_positions.push_back(math::vector3{math::matrix4x4::inverted_affine(joint.inverse_bind_matrix)[3]});
   }
 
   // The Nth primitive overall is what included_primitives indexes, so this increments once per primitive, matching inspect_mesh_source.

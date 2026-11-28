@@ -147,7 +147,7 @@ private:
   std::string _ini_file;
   editor::editor_camera _editor_camera;
   editor_preferences _preferences;
-  editor_ui_layer _ui_layer{};
+  editor_ui_layer _ui_layer{_preferences};
   play_mode_controller _play_mode{};
   sbx::math::uuid _preview_camera{sbx::math::uuid::nil()};
 

@@ -14,6 +14,11 @@
 namespace sbx::math {
 
 template<floating_point Type>
+inline constexpr basic_quaternion<Type>::basic_quaternion() noexcept
+: _complex{},
+  _scalar{value_type{0}} { }
+
+template<floating_point Type>
 template<floating_point Other>
 inline constexpr basic_quaternion<Type>::basic_quaternion(Other value) noexcept
 : _complex{value},
@@ -126,7 +131,9 @@ inline constexpr basic_quaternion<Type>::basic_quaternion(const basic_matrix4x4<
 template<floating_point Type>
 template<floating_point Other>
 inline constexpr basic_quaternion<Type>::basic_quaternion(const basic_matrix3x3<Other>& matrix) noexcept
-: basic_quaternion{_from_rotation_matrix(matrix)} { }
+: basic_quaternion{_from_rotation_matrix(matrix)} {
+  normalize();
+}
 
 template<floating_point Type>
 template<floating_point Other>
@@ -250,7 +257,7 @@ template<floating_point Type>
 inline constexpr auto basic_quaternion<Type>::normalize() noexcept -> basic_quaternion& {
   const auto length_squared = this->length_squared();
 
-  if (!comparison_traits<length_type>::equal(length_squared, static_cast<length_type>(0))) {
+  if (length_squared != length_type{0}) {
     *this /= std::sqrt(length_squared);
   }
 
@@ -259,7 +266,12 @@ inline constexpr auto basic_quaternion<Type>::normalize() noexcept -> basic_quat
 
 template<floating_point Lhs, floating_point Rhs>
 inline constexpr auto operator==(const basic_quaternion<Lhs>& lhs, const basic_quaternion<Rhs>& rhs) noexcept -> bool {
-  return lhs.complex() == rhs.complex() && comparison_traits<Lhs>::equal(lhs.scalar(), rhs.scalar());
+  return lhs.complex() == rhs.complex() && lhs.scalar() == static_cast<Lhs>(rhs.scalar());
+}
+
+template<comparison Mode, floating_point Lhs, floating_point Rhs>
+inline constexpr auto is_equal(const basic_quaternion<Lhs>& lhs, const basic_quaternion<Rhs>& rhs) noexcept -> bool {
+  return is_equal<Mode>(lhs.complex(), rhs.complex()) && is_equal<Mode>(lhs.scalar(), static_cast<Lhs>(rhs.scalar()));
 }
 
 template<floating_point Lhs, floating_point Rhs>

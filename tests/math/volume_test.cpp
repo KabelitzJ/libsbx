@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Jonas Kabelitz
 
+#include <array>
+
 #include <gtest/gtest.h>
 
 #include <libsbx/math/volume.hpp>
 #include <libsbx/math/ray.hpp>
+#include <libsbx/math/matrix4x4.hpp>
+#include <libsbx/math/angle.hpp>
 
 using namespace sbx::math;
 
@@ -85,4 +89,55 @@ TEST(volume_test, ray_starting_inside_a_box_reports_zero_not_the_exit_point) {
 
   ASSERT_TRUE(hit.has_value());
   EXPECT_FLOAT_EQ(*hit, 0.0f); // Already inside — nearest intersection is the origin itself, not the far exit face.
+}
+
+auto transformed_by_corners(const volume& box, const matrix4x4& matrix) -> volume {
+  auto result = volume{};
+
+  for (const auto& corner : box.corners()) {
+    result.include(vector3{matrix * vector4{corner, 1.0f}});
+  }
+
+  return result;
+}
+
+TEST(volume_test, transformed_matches_transforming_every_corner) {
+  const auto box = volume{vector3{-1.0f, 0.5f, -2.0f}, vector3{3.0f, 2.0f, 1.0f}};
+
+  const auto matrices = std::array{
+    matrix4x4::identity,
+    matrix4x4::translated(matrix4x4::identity, vector3{5.0f, -3.0f, 2.0f}),
+    matrix4x4::rotated(matrix4x4::translated(matrix4x4::identity, vector3{1.0f, 2.0f, 3.0f}), vector3{1.0f, 1.0f, 0.0f}, angle{degree{37.0f}}),
+    matrix4x4::scaled(matrix4x4::rotated(matrix4x4::identity, vector3::up, angle{degree{120.0f}}), vector3{2.0f, 0.5f, 3.0f}),
+    matrix4x4::scaled(matrix4x4::identity, vector3{-1.0f, 2.0f, -0.5f})
+  };
+
+  for (const auto& matrix : matrices) {
+    const auto fast = volume::transformed(box, matrix);
+    const auto reference = transformed_by_corners(box, matrix);
+
+    EXPECT_FALSE(fast.is_empty());
+    EXPECT_NEAR(fast.min().x(), reference.min().x(), 1e-4f);
+    EXPECT_NEAR(fast.min().y(), reference.min().y(), 1e-4f);
+    EXPECT_NEAR(fast.min().z(), reference.min().z(), 1e-4f);
+    EXPECT_NEAR(fast.max().x(), reference.max().x(), 1e-4f);
+    EXPECT_NEAR(fast.max().y(), reference.max().y(), 1e-4f);
+    EXPECT_NEAR(fast.max().z(), reference.max().z(), 1e-4f);
+  }
+}
+
+TEST(volume_test, transforming_an_empty_volume_keeps_it_empty) {
+  const auto transformed = volume::transformed(volume{}, matrix4x4::translated(matrix4x4::identity, vector3{1.0f, 2.0f, 3.0f}));
+
+  EXPECT_TRUE(transformed.is_empty());
+}
+
+TEST(volume_test, mirrored_scale_still_produces_a_valid_volume) {
+  const auto box = volume{vector3{0.0f, 0.0f, 0.0f}, vector3{1.0f, 2.0f, 3.0f}};
+
+  const auto mirrored = volume::transformed(box, matrix4x4::scaled(matrix4x4::identity, vector3{-2.0f, 1.0f, 1.0f}));
+
+  EXPECT_FALSE(mirrored.is_empty());
+  EXPECT_NEAR(mirrored.min().x(), -2.0f, 1e-5f);
+  EXPECT_NEAR(mirrored.max().x(), 0.0f, 1e-5f);
 }

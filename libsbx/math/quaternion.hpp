@@ -57,9 +57,18 @@ public:
 
   inline static constexpr basic_quaternion identity{vector_type::zero, value_type{1}};
 
-  /** @brief Constructs a quaternion with every component set to value. */
-  template<floating_point Other = value_type>
-  constexpr basic_quaternion(Other value = Other{0}) noexcept;
+  /** @brief Constructs the zero quaternion (all four components zero). */
+  constexpr basic_quaternion() noexcept;
+
+  /**
+   * @brief Constructs a quaternion with every component set to value. Explicit, so a scalar never silently becomes a quaternion.
+   *
+   * @tparam Other The value's type.
+   *
+   * @param value The value for all four components.
+   */
+  template<floating_point Other>
+  constexpr explicit basic_quaternion(Other value) noexcept;
 
   /**
    * @brief Constructs from an explicit complex (vector) and scalar part.
@@ -81,7 +90,7 @@ public:
    * @param euler_angles The rotation, in degrees, as (roll, pitch, yaw).
    */
   template<floating_point Other = value_type>
-  constexpr basic_quaternion(const vector_type_for<Other>& euler_angles) noexcept;
+  constexpr explicit basic_quaternion(const vector_type_for<Other>& euler_angles) noexcept;
 
   /** @brief Constructs from explicit x, y, z, w components. */
   template<floating_point Other = value_type>
@@ -99,13 +108,13 @@ public:
   template<floating_point Complex = value_type, floating_point Scalar = value_type>
   constexpr basic_quaternion(const vector_type_for<Complex>& axis, const basic_angle<Scalar>& angle) noexcept;
 
-  /** @brief Constructs the rotation matrix's equivalent quaternion, via the largest-diagonal-term (Shepperd/Day) method. */
+  /** @brief Constructs the rotation matrix's equivalent quaternion, via the largest-diagonal-term (Shepperd/Day) method. Explicit, since translation and scale are dropped. */
   template<floating_point Other = value_type>
-  constexpr basic_quaternion(const basic_matrix4x4<Other>& matrix) noexcept;
+  constexpr explicit basic_quaternion(const basic_matrix4x4<Other>& matrix) noexcept;
 
   /** @copydoc basic_quaternion(const basic_matrix4x4<Other>&) */
   template<floating_point Other = value_type>
-  constexpr basic_quaternion(const basic_matrix3x3<Other>& matrix) noexcept;
+  constexpr explicit basic_quaternion(const basic_matrix3x3<Other>& matrix) noexcept;
 
   /** @brief Constructs from explicit w, x, y, z components, in that argument order. */
   template<floating_point Other = value_type>
@@ -118,15 +127,15 @@ public:
     return basic_quaternion{-quaternion.complex(), quaternion.scalar()};
   }
 
-  /** @return quaternion's multiplicative inverse, or the identity quaternion if quaternion's squared length is below math::epsilonf. */
+  /** @return quaternion's multiplicative inverse, or the identity quaternion if quaternion's length is exactly zero. */
   [[nodiscard]] static constexpr auto inverted(const basic_quaternion& quaternion) noexcept -> basic_quaternion {
     const auto length_squared = dot(quaternion, quaternion);
 
-    if (length_squared < math::epsilonf) {
+    if (length_squared == value_type{0}) {
       return basic_quaternion::identity;
     }
 
-    const auto inverse_length_squared = 1.0f / length_squared;
+    const auto inverse_length_squared = value_type{1} / length_squared;
 
     const auto complex = vector_type{quaternion.x() * inverse_length_squared, quaternion.y() * inverse_length_squared, quaternion.z() * inverse_length_squared};
     const auto scalar = quaternion.w() * inverse_length_squared;
@@ -137,14 +146,12 @@ public:
   /**
    * @brief Normalizes quaternion to unit length.
    *
-   * @return quaternion scaled to unit length, or the identity quaternion if its length is below math::epsilon_v<value_type>.
-   *
-   * @note Uses the same epsilon-based degenerate-length threshold as inverted(), rather than an exact `length <= 0` check, so a quaternion with a tiny nonzero length doesn't get divided by a near-zero value.
+   * @return quaternion scaled to unit length, or the identity quaternion if its length is exactly zero (the zero quaternion has no direction to keep).
    */
   [[nodiscard]] static constexpr auto normalized(const basic_quaternion& quaternion) noexcept -> basic_quaternion {
     const auto length_squared = dot(quaternion, quaternion);
 
-    if (length_squared < math::epsilon_v<value_type>) {
+    if (length_squared == value_type{0}) {
       return basic_quaternion{static_cast<value_type>(0), static_cast<value_type>(0), static_cast<value_type>(0), static_cast<value_type>(1)};
     }
 
@@ -164,44 +171,35 @@ public:
   }
 
   /**
-   * @brief Spherical linear interpolation between two quaternions.
+   * @brief Spherical linear interpolation between two unit quaternions, always along the shorter arc.
    *
-   * @param start The starting quaternion.
-   * @param end The ending quaternion.
-   * @param t The interpolation factor [0.0f, 1.0f].
+   * @param x The starting quaternion.
+   * @param y The ending quaternion.
+   * @param a The interpolation factor in [0, 1].
    *
-   * @return A new quaternion that is the result of the spherical linear interpolation.
+   * @return The interpolated unit quaternion; nearly identical inputs fall back to a normalized linear interpolation, where sin(angle) would be too close to zero to divide by.
    *
-   * @throws assertion_failure If t is outside [0, 1] (debug builds only — see utility::assert_that).
+   * @throws assertion_failure If a is outside [0, 1] (debug builds only — see utility::assert_that).
    */
-  [[nodiscard]] static constexpr auto slerp(const basic_quaternion& x, basic_quaternion y, const value_type a) noexcept -> basic_quaternion {
-    utility::assert_that(a >= 0.0f && a <= 1.0f, "Interpolation factor out of bounds in quaternion slerp");
+  [[nodiscard]] static constexpr auto slerp(const basic_quaternion& x, const basic_quaternion& y, const value_type a) noexcept -> basic_quaternion {
+    utility::assert_that(a >= value_type{0} && a <= value_type{1}, "Interpolation factor out of bounds in quaternion slerp");
 
     auto z = y;
 
     auto cos_theta = dot(x, y);
 
-    // If cos_theta < 0, the interpolation will take the long way around the sphere.
-    // To fix this, one quat must be negated.
-    if (cos_theta < static_cast<value_type>(0)) {
+    if (cos_theta < value_type{0}) {
       z = -y;
       cos_theta = -cos_theta;
     }
 
-    // Perform a linear interpolation when cos_theta is close to 1 to avoid side effect of sin(angle) becoming a zero denominator
-    if (cos_theta > static_cast<value_type>(1) - math::epsilon_v<value_type>) {
-      // Linear interpolation
-      return basic_quaternion::wxyz(
-        math::mix(x.w(), z.w(), a),
-        math::mix(x.x(), z.x(), a),
-        math::mix(x.y(), z.y(), a),
-        math::mix(x.z(), z.z(), a)
-      );
-    } else {
-      // Essential Mathematics, page 467
-      const auto angle = std::acos(cos_theta);
-      return (std::sin((static_cast<value_type>(1) - a) * angle) * x + std::sin(a * angle) * z) / std::sin(angle);
+    if (cos_theta > value_type{1} - math::epsilon_v<value_type>) {
+      return normalized(basic_quaternion::wxyz(math::mix(x.w(), z.w(), a), math::mix(x.x(), z.x(), a), math::mix(x.y(), z.y(), a), math::mix(x.z(), z.z(), a)));
     }
+
+    const auto angle = std::acos(cos_theta);
+
+    return (std::sin((value_type{1} - a) * angle) * x + std::sin(a * angle) * z) / std::sin(angle);
   }
 
   /** @return quaternion's rotation, as Euler angles in degrees (roll, pitch, yaw), the inverse of the Euler-angle constructor. */
@@ -236,19 +234,22 @@ public:
    * @brief The rotation orienting an object's forward (-Z) along @p direction, with its up aligned to @p up. Works for cameras and directional/spot lights (all use -Z as forward).
    *
    * @param direction The direction to look at.
-   * @param up The up vector to align with.
+   * @param up The up vector to align with; if it is zero or (anti)parallel to direction, an arbitrary perpendicular up is used instead.
    *
-   * @return A quaternion representing the rotation to look at the given direction with the specified up vector.
+   * @return A quaternion representing the rotation to look at the given direction with the specified up vector, or identity if direction is zero.
    */
   [[nodiscard]] static auto look_at(const vector_type& direction, const vector_type& up = vector_type::up) noexcept -> basic_quaternion {
+    if (direction.length_squared() == value_type{0}) {
+      return identity;
+    }
+
     const auto forward = vector_type::normalized(direction);
-    const auto z = forward * static_cast<value_type>(-1); // the +Z basis column (forward is -Z)
+    const auto z = -forward;
 
     auto reference = vector_type::normalized(up);
 
-    // Avoid a degenerate basis when direction is (anti)parallel to up.
-    if (math::abs(vector_type::dot(forward, reference)) > static_cast<value_type>(0.9999)) {
-      reference = vector_type{value_type{0}, value_type{0}, value_type{1}};
+    if (reference.length_squared() == value_type{0} || math::abs(vector_type::dot(forward, reference)) > static_cast<value_type>(0.9999)) {
+      reference = vector_type::orthogonal(forward);
     }
 
     const auto x = vector_type::normalized(vector_type::cross(reference, z));
@@ -307,7 +308,7 @@ public:
 
   [[nodiscard]] constexpr auto length() const noexcept -> length_type;
 
-  /** @brief Normalizes this quaternion in place to unit length. Does nothing if its squared length is (near) zero. */
+  /** @brief Normalizes this quaternion in place to unit length. Does nothing if its length is exactly zero. */
   constexpr auto normalize() noexcept -> basic_quaternion&;
 
 private:
@@ -329,8 +330,34 @@ private:
 
 }; // class basic_quaternion
 
+/**
+ * @brief Exact component-wise equality; q and -q describe the same rotation but compare unequal. Use is_equal() to compare with a tolerance.
+ *
+ * @tparam Lhs Left-hand component type.
+ * @tparam Rhs Right-hand component type.
+ *
+ * @param lhs Left-hand side quaternion.
+ * @param rhs Right-hand side quaternion.
+ *
+ * @return Whether all four components are exactly equal.
+ */
 template<floating_point Lhs, floating_point Rhs>
 [[nodiscard]] constexpr auto operator==(const basic_quaternion<Lhs>& lhs, const basic_quaternion<Rhs>& rhs) noexcept -> bool;
+
+/**
+ * @brief Checks whether two quaternions are equal, component by component, like Godot's Quaternion::is_equal_approx() in comparison::approximate mode. q and -q describe the same rotation but compare unequal.
+ *
+ * @tparam Mode How to compare components; approximate by default.
+ * @tparam Lhs Left-hand component type.
+ * @tparam Rhs Right-hand component type.
+ *
+ * @param lhs Left-hand side quaternion.
+ * @param rhs Right-hand side quaternion.
+ *
+ * @return Whether every pair of components satisfies is_equal<Mode>().
+ */
+template<comparison Mode = comparison::approximate, floating_point Lhs, floating_point Rhs>
+[[nodiscard]] constexpr auto is_equal(const basic_quaternion<Lhs>& lhs, const basic_quaternion<Rhs>& rhs) noexcept -> bool;
 
 template<floating_point Lhs, floating_point Rhs>
 [[nodiscard]] constexpr auto operator+(basic_quaternion<Lhs> lhs, const basic_quaternion<Rhs>& rhs) noexcept -> basic_quaternion<Lhs>;

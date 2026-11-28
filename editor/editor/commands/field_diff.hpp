@@ -18,13 +18,6 @@ namespace editor {
 
 namespace detail {
 
-// Declaration only: deduces a basic_vector base's size in unevaluated contexts.
-template<std::size_t Size, typename Type>
-auto math_vector_size(const sbx::math::basic_vector<Size, Type>&) -> std::integral_constant<std::size_t, Size>;
-
-template<typename Type>
-concept math_vector = requires(const Type& value) { detail::math_vector_size(value); };
-
 template<typename Type>
 inline constexpr auto is_variant_v = false;
 
@@ -84,8 +77,8 @@ consteval auto is_deeply_equality_comparable() -> bool {
  */
 template<typename Type>
 auto apply_changed_fields(const Type& before, const Type& after, Type& target) -> void {
-  if constexpr (detail::math_vector<Type>) {
-    constexpr auto size = decltype(detail::math_vector_size(before))::value;
+  if constexpr (sbx::math::vector<Type>) {
+    constexpr auto size = Type::size;
 
     for (auto index = std::size_t{0u}; index < size; ++index) {
       if (before[index] != after[index]) {

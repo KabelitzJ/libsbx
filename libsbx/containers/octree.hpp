@@ -31,7 +31,6 @@
 #include <libsbx/math/vector3.hpp>
 #include <libsbx/math/uuid.hpp>
 #include <libsbx/math/volume.hpp>
-#include <libsbx/math/box.hpp>
 
 #include <libsbx/containers/static_vector.hpp>
 
@@ -163,11 +162,6 @@ public:
     value_type second;
   }; // struct intersection
 
-  struct inside_result {
-    value_type value;
-    const math::volume& bounds;
-  }; // struct inside_result
-
   /**
    * @brief Constructs an empty tree.
    *
@@ -201,15 +195,6 @@ public:
     intersections.shrink_to_fit();
 
     return intersections;
-  }
-
-  /** @return Every value whose bounds intersect box. */
-  auto inside(const math::box& box) -> std::vector<inside_result> {
-    auto inside = std::vector<inside_result>{};
-
-    _inside(_root, _bounds, box, inside);
-
-    return inside;
   }
 
   /** @brief Removes every value, resetting the tree back to a single empty root node. */
@@ -330,27 +315,6 @@ private:
         const auto child_volume = node::child_bounds(bounds, i);
 
         _for_each_volume(child_id, child_volume, std::forward<Fn>(fn));
-      }
-    }
-  }
-
-  auto _inside(node::id node_id, const math::volume& bounds, const math::box& box, std::vector<inside_result>& inside) -> void {
-    if (!box.intersects(bounds)) {
-      return;
-    }
-
-    for (const auto& [value, value_bounds] : _nodes[node_id].values) {
-      if (box.intersects(value_bounds)) {
-        inside.push_back({value, value_bounds});
-      }
-    }
-
-    if (!_nodes[node_id].is_leaf()) {
-      for (auto i : std::views::iota(0u, _nodes[node_id].children.size())) {
-        auto child_id = _nodes[node_id].child_at(i);
-        auto child_bounds = node::child_bounds(bounds, i);
-
-        _inside(child_id, child_bounds, box, inside);
       }
     }
   }

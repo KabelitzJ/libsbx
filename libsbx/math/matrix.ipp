@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Jonas Kabelitz
 #include <libsbx/math/matrix.hpp>
 
+#include <algorithm>
 #include <bit>
 
 #include <libsbx/utility/make_array.hpp>
@@ -11,7 +12,7 @@ namespace sbx::math {
 template<std::size_t Columns, std::size_t Rows, scalar Type>
 requires (Columns > 1u && Rows > 1u)
 inline constexpr basic_matrix<Columns, Rows, Type>::basic_matrix() noexcept
-: _columns{utility::make_array<column_type, Columns>(static_cast<value_type>(0))} { }
+: _columns{} { }
 
 template<std::size_t Columns, std::size_t Rows, scalar Type>
 requires (Columns > 1u && Rows > 1u)
@@ -39,58 +40,58 @@ inline constexpr auto basic_matrix<Columns, Rows, Type>::operator[](size_type in
 
 template<std::size_t Columns, std::size_t Rows, scalar Type>
 requires (Columns > 1u && Rows > 1u)
-template<scalar Other>
-inline constexpr auto basic_matrix<Columns, Rows, Type>::operator+=(const basic_matrix<Columns, Rows, Other>& other) noexcept -> basic_matrix& {
-  for (auto i : std::views::iota(0u, Columns)) {
-    _columns[i] += other[i];
+template<typename Self, scalar Other>
+inline constexpr auto basic_matrix<Columns, Rows, Type>::operator+=(this Self& self, const basic_matrix<Columns, Rows, Other>& other) noexcept -> Self& {
+  for (auto i = std::size_t{0u}; i < Columns; ++i) {
+    self[i] += other[i];
   }
 
-  return *this;
+  return self;
 }
 
 template<std::size_t Columns, std::size_t Rows, scalar Type>
 requires (Columns > 1u && Rows > 1u)
-template<scalar Other>
-inline constexpr auto basic_matrix<Columns, Rows, Type>::operator-=(const basic_matrix<Columns, Rows, Other>& other) noexcept -> basic_matrix& {
-  for (auto i : std::views::iota(0u, Columns)) {
-    _columns[i] -= other[i];
+template<typename Self, scalar Other>
+inline constexpr auto basic_matrix<Columns, Rows, Type>::operator-=(this Self& self, const basic_matrix<Columns, Rows, Other>& other) noexcept -> Self& {
+  for (auto i = std::size_t{0u}; i < Columns; ++i) {
+    self[i] -= other[i];
   }
 
-  return *this;
+  return self;
 }
 
 template<std::size_t Columns, std::size_t Rows, scalar Type>
 requires (Columns > 1u && Rows > 1u)
-template<scalar Other>
-inline constexpr auto basic_matrix<Columns, Rows, Type>::operator*=(Other scalar) noexcept -> basic_matrix& {
-  for (auto i : std::views::iota(0u, Columns)) {
-    _columns[i] *= scalar;
+template<typename Self, scalar Other>
+inline constexpr auto basic_matrix<Columns, Rows, Type>::operator*=(this Self& self, Other scalar) noexcept -> Self& {
+  for (auto i = std::size_t{0u}; i < Columns; ++i) {
+    self[i] *= scalar;
   }
 
-  return *this;
+  return self;
 }
 
 template<std::size_t Columns, std::size_t Rows, scalar Type>
 requires (Columns > 1u && Rows > 1u)
-template<scalar Other>
-inline constexpr auto basic_matrix<Columns, Rows, Type>::operator/=(Other scalar) noexcept -> basic_matrix& {
-  for (auto i : std::views::iota(0u, Columns)) {
-    _columns[i] /= scalar;
+template<typename Self, scalar Other>
+inline constexpr auto basic_matrix<Columns, Rows, Type>::operator/=(this Self& self, Other scalar) noexcept -> Self& {
+  for (auto i = std::size_t{0u}; i < Columns; ++i) {
+    self[i] /= scalar;
   }
 
-  return *this;
+  return self;
 }
 
 template<std::size_t Columns, std::size_t Rows, scalar Type>
 requires (Columns > 1u && Rows > 1u)
-inline constexpr auto basic_matrix<Columns, Rows, Type>::row(const size_type row) const noexcept -> basic_vector<Columns, value_type> {
-  auto vector = basic_vector<Columns, value_type>{};
+inline constexpr auto basic_matrix<Columns, Rows, Type>::row(const size_type row) const noexcept -> row_type {
+  auto result = row_type{};
 
-  for (auto i : std::views::iota(0u, Columns)) {
-    vector[i] = _columns[i][row];
+  for (auto i = std::size_t{0u}; i < Columns; ++i) {
+    result[i] = _columns[i][row];
   }
 
-  return vector;
+  return result;
 }
 
 template<std::size_t Columns, std::size_t Rows, scalar Type>
@@ -107,16 +108,10 @@ inline constexpr auto basic_matrix<Columns, Rows, Type>::data() const noexcept -
 
 template<std::size_t Columns, std::size_t Rows, scalar Type>
 requires (Columns > 1u && Rows > 1u)
-template<typename... Args>
-inline constexpr basic_matrix<Columns, Rows, Type>::basic_matrix(Args&&... args) noexcept
-: _columns{utility::make_array<column_type, Columns>(std::forward<Args>(args)...)} { }
-
-template<std::size_t Columns, std::size_t Rows, scalar Type>
-requires (Columns > 1u && Rows > 1u)
 inline constexpr auto basic_matrix<Columns, Rows, Type>::identity(const value_type value) noexcept -> basic_matrix {
   auto matrix = basic_matrix{};
 
-  for (auto i : std::views::iota(0u, Columns)) {
+  for (auto i = std::size_t{0u}; i < std::min(Columns, Rows); ++i) {
     matrix[i][i] = value;
   }
 
@@ -125,33 +120,13 @@ inline constexpr auto basic_matrix<Columns, Rows, Type>::identity(const value_ty
 
 template<std::size_t Columns, std::size_t Rows, scalar Lhs, scalar Rhs>
 inline constexpr auto operator==(const basic_matrix<Columns, Rows, Lhs>& lhs, const basic_matrix<Columns, Rows, Rhs>& rhs) noexcept -> bool {
-  for (auto i : std::views::iota(0u, Columns)) {
+  for (auto i = std::size_t{0u}; i < Columns; ++i) {
     if (lhs[i] != rhs[i]) {
       return false;
     }
   }
 
   return true;
-}
-
-template<std::size_t Columns, std::size_t Rows, scalar Lhs, scalar Rhs>
-inline constexpr auto operator+(basic_matrix<Columns, Rows, Lhs> lhs, const basic_matrix<Columns, Rows, Rhs>& rhs) noexcept -> basic_matrix<Columns, Rows, Lhs> {
-  return lhs += rhs;
-}
-
-template<std::size_t Columns, std::size_t Rows, scalar Lhs, scalar Rhs>
-inline constexpr auto operator-(basic_matrix<Columns, Rows, Lhs> lhs, const basic_matrix<Columns, Rows, Rhs>& rhs) noexcept -> basic_matrix<Columns, Rows, Lhs> {
-  return lhs -= rhs;
-}
-
-template<std::size_t Columns, std::size_t Rows, scalar Lhs, scalar Rhs>
-inline constexpr auto operator*(basic_matrix<Columns, Rows, Lhs> lhs, Rhs rhs) noexcept -> basic_matrix<Columns, Rows, Lhs> {
-  return lhs *= rhs;
-}
-
-template<std::size_t Columns, std::size_t Rows, scalar Lhs, scalar Rhs>
-inline constexpr auto operator*(Lhs lhs, basic_matrix<Columns, Rows, Rhs> rhs) noexcept -> basic_matrix<Columns, Rows, Rhs> {
-  return rhs *= lhs;
 }
 
 template<typename Matrix>

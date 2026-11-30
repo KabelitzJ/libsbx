@@ -3,6 +3,7 @@
 #include <libsbx/assets/assets_module.hpp>
 
 #include <array>
+#include <filesystem>
 #include <fstream>
 #include <string>
 #include <system_error>
@@ -16,6 +17,8 @@
 
 #include <libsbx/core/engine.hpp>
 #include <libsbx/core/project.hpp>
+
+#include <libsbx/assets/primitive_meshes.hpp>
 
 namespace sbx::assets {
 
@@ -239,6 +242,15 @@ auto assets_module::release_mesh(const mesh_handle& mesh) -> void {
 }
 
 auto assets_module::resolve_mesh_collision_data(const math::uuid& id) -> std::optional<cooked_mesh_data> {
+  // Built-in primitives have no source file in the manifest, only their generated cooked blob.
+  if (const auto kind = primitive_mesh_kind_of(id); kind.has_value()) {
+    ensure_primitive_mesh_cooked(*kind);
+
+    auto did_cook = false;
+
+    return asset_cooker::resolve_mesh(std::filesystem::path{}, id, asset_cooker::cooked_path(id, ".sbxmsh"), mesh_import_options{}, false, did_cook);
+  }
+
   const auto source = _manifest.path_of(id);
 
   if (source.empty()) {

@@ -108,17 +108,19 @@ auto draw_view_gizmo(const ImVec2& viewport_origin, const ImVec2& viewport_size)
   const auto camera_position = camera.transform().position;
   const auto length = std::max(camera_position.length(), 1.0f);
 
-  constexpr auto padding = 8.0f;
-  constexpr auto widget_extent = 90.0f;
+  // Sized in unscaled pixels, then by the interface scale (preference and monitor DPI) like the rest of the UI.
+  const auto scale = ImGui::GetStyle().FontScaleMain;
+  const auto padding = 8.0f * scale;
+  const auto widget_extent = 90.0f * scale;
   const auto center = ImVec2{
     viewport_origin.x + viewport_size.x - widget_extent * 0.5f - padding,
     viewport_origin.y + widget_extent * 0.5f + padding
   };
 
-  constexpr auto radius = 32.0f;
-  constexpr auto handle_radius = 8.0f;
-  constexpr auto handle_radius_negative = 5.0f;
-  constexpr auto label_size = 13.0f;
+  const auto radius = 32.0f * scale;
+  const auto handle_radius = 8.0f * scale;
+  const auto handle_radius_negative = 5.0f * scale;
+  const auto label_size = 13.0f * scale;
 
   struct axis_definition {
     sbx::math::vector3 direction;

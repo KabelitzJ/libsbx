@@ -261,12 +261,13 @@ auto draw_gizmo_toolbar(editor_state& state, const ImVec2& viewport_origin) -> b
   auto& editor_module = sbx::core::engine::get_module<editor::editor_module>();
   auto& preferences = editor_module.preferences();
 
-  constexpr auto padding = 8.0f;
-  const auto button_size = ImVec2{28.0f, 28.0f};
+  // Everything is sized from the font, which the interface scale (preference and monitor DPI) already scaled; fixed pixel sizes clipped the icons above 1x.
+  const auto unit = ImGui::GetFontSize() * 0.5f;
+  const auto popup_field_width = unit * 15.0f;
 
-  ImGui::SetCursorScreenPos(ImVec2{viewport_origin.x + padding, viewport_origin.y + padding});
+  ImGui::SetCursorScreenPos(ImVec2{viewport_origin.x + unit, viewport_origin.y + unit});
 
-  ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2{2.0f, 4.0f});
+  ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2{unit * 0.25f, unit * 0.5f});
   ImGui::BeginGroup();
 
   auto is_over_toolbar = false;
@@ -286,11 +287,13 @@ auto draw_gizmo_toolbar(editor_state& state, const ImVec2& viewport_origin) -> b
     }
 
     ImGui::BeginDisabled(!actions.is_enabled(*action));
+    ImGui::PushID(id.data(), id.data() + id.size());
 
-    if (ImGui::Button(action->icon, button_size)) {
+    if (ImGui::Button(action->icon)) {
       actions.run(id);
     }
 
+    ImGui::PopID();
     ImGui::EndDisabled();
 
     if (is_on) {
@@ -304,7 +307,7 @@ auto draw_gizmo_toolbar(editor_state& state, const ImVec2& viewport_origin) -> b
   };
 
   const auto separator = [&] {
-    ImGui::SameLine(0.0f, 8.0f);
+    ImGui::SameLine(0.0f, unit);
   };
 
   action_button("gizmo.select");
@@ -318,7 +321,7 @@ auto draw_gizmo_toolbar(editor_state& state, const ImVec2& viewport_origin) -> b
   action_button("gizmo.snap");
 
   // The snap steps, next to the toggle, like Godot's Configure Snap.
-  if (ImGui::Button(ICON_MDI_CHEVRON_DOWN, ImVec2{16.0f, button_size.y})) {
+  if (ImGui::Button(ICON_MDI_CHEVRON_DOWN "##snap_steps_button")) {
     ImGui::OpenPopup("##snap_steps");
   }
 
@@ -331,13 +334,13 @@ auto draw_gizmo_toolbar(editor_state& state, const ImVec2& viewport_origin) -> b
   if (ImGui::BeginPopup("##snap_steps")) {
     auto changed = false;
 
-    ImGui::SetNextItemWidth(120.0f);
+    ImGui::SetNextItemWidth(popup_field_width);
     ImGui::DragFloat("Move Step", &preferences.translate_snap, 0.01f, 0.001f, 100.0f, "%.3f");
     changed |= ImGui::IsItemDeactivatedAfterEdit();
-    ImGui::SetNextItemWidth(120.0f);
+    ImGui::SetNextItemWidth(popup_field_width);
     ImGui::DragFloat("Rotate Step", &preferences.rotate_snap, 0.5f, 0.1f, 180.0f, "%.1f deg");
     changed |= ImGui::IsItemDeactivatedAfterEdit();
-    ImGui::SetNextItemWidth(120.0f);
+    ImGui::SetNextItemWidth(popup_field_width);
     ImGui::DragFloat("Scale Step", &preferences.scale_snap, 0.005f, 0.001f, 10.0f, "%.3f");
     changed |= ImGui::IsItemDeactivatedAfterEdit();
 
@@ -359,7 +362,7 @@ auto draw_gizmo_toolbar(editor_state& state, const ImVec2& viewport_origin) -> b
   separator();
 
   // The Viewport's display options.
-  if (ImGui::Button(ICON_MDI_EYE_OUTLINE " View", ImVec2{0.0f, button_size.y})) {
+  if (ImGui::Button(ICON_MDI_EYE_OUTLINE " View")) {
     ImGui::OpenPopup("##viewport_view_menu");
   }
 

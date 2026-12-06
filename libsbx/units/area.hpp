@@ -3,6 +3,9 @@
 #ifndef LIBSBX_UNITS_AREA_HPP_
 #define LIBSBX_UNITS_AREA_HPP_
 
+#include <cmath>
+#include <ratio>
+
 #include <libsbx/units/quantity.hpp>
 
 namespace sbx::units {
@@ -18,11 +21,11 @@ struct unit_formatter<area_dimension, std::ratio<1>> {
 /** @brief Literal suffix for constructing area quantities directly, e.g. `10.0_m2`. */
 namespace literals {
 
-constexpr auto operator""_m2(long double value) -> square_meters {
+consteval auto operator""_m2(long double value) -> square_meters {
   return square_meters{static_cast<typename square_meters::representation_type>(value)};
 }
 
-constexpr auto operator""_m2(unsigned long long int value) -> square_meters {
+consteval auto operator""_m2(unsigned long long int value) -> square_meters {
   return square_meters{static_cast<typename square_meters::representation_type>(value)};
 }
 

@@ -19,11 +19,31 @@ class LibsbxConan(ConanFile):
     options = {
         "shared": [True, False],
         "fPIC": [True, False],
+        "runtime": [True, False],
+        "editor": [True, False],
+        "launcher": [True, False],
+        "tests": [True, False],
+        "profiling": ["auto", True, False],
+        "track_memory": [True, False],
+        "prefer_cpu_device": [True, False],
     }
     default_options = {
         "shared": False,
         "fPIC": True,
+        "runtime": True,
+        "editor": True,
+        "launcher": True,
+        "tests": True,
+        "profiling": "auto",
+        "track_memory": False,
+        "prefer_cpu_device": False,
     }
+
+    def _profiling(self):
+        if self.options.profiling == "auto":
+            return self.settings.build_type == "Debug"
+
+        return self.options.profiling == True
 
     def config_options(self):
         if self.settings.os == "Windows":
@@ -55,25 +75,36 @@ class LibsbxConan(ConanFile):
         self.requires("fastgltf/0.9.0")
         self.requires("fmt/12.1.0", transitive_headers=True)
         self.requires("glfw/3.3.8", transitive_headers=True)
-        self.requires("gtest/1.17.0")
         self.requires("imgui-node-editor/0.9.2-docking")
         self.requires("imgui/1.92.9b-docking", transitive_headers=True)
         self.requires("imguizmo/1.10-docking", transitive_headers=True)
         self.requires("implot/0.17-docking", transitive_headers=True)
         self.requires("lz4/1.10.0")
         self.requires("meshoptimizer/1.0")
-        self.requires("nlohmann_json/3.11.3", transitive_headers=True)
         self.requires("openal-soft/1.24.3")
         self.requires("spdlog/1.17.0", transitive_headers=True)
         self.requires("stb/cci.20240531")
-        self.requires("tracy/0.14.1", transitive_headers=True)
         self.requires("vulkan-memory-allocator/3.3.0", transitive_headers=True)
         self.requires("yaml-cpp/0.7.0", transitive_headers=True)
         self.requires("zstd/1.5.7")
 
+        if self._profiling():
+            self.requires("tracy/0.14.1", transitive_headers=True)
+
+    def build_requirements(self):
+        if self.options.tests:
+            self.test_requires("gtest/1.17.0")
+
     def generate(self):
         toolchain = CMakeToolchain(self)
         toolchain.presets_prefix = ""
+        toolchain.cache_variables["SBX_BUILD_RUNTIME"] = bool(self.options.runtime)
+        toolchain.cache_variables["SBX_BUILD_EDITOR"] = bool(self.options.editor)
+        toolchain.cache_variables["SBX_BUILD_LAUNCHER"] = bool(self.options.launcher)
+        toolchain.cache_variables["SBX_BUILD_TESTS"] = bool(self.options.tests)
+        toolchain.cache_variables["SBX_ENABLE_PROFILING"] = self._profiling()
+        toolchain.cache_variables["SBX_TRACK_MEMORY"] = bool(self.options.track_memory)
+        toolchain.cache_variables["SBX_PREFER_CPU_DEVICE"] = bool(self.options.prefer_cpu_device)
         toolchain.generate()
 
         deps = CMakeDeps(self)

@@ -3,6 +3,9 @@
 #ifndef LIBSBX_UNITS_VOLUME_HPP_
 #define LIBSBX_UNITS_VOLUME_HPP_
 
+#include <cmath>
+#include <ratio>
+
 #include <libsbx/units/quantity.hpp>
 
 namespace sbx::units {
@@ -18,11 +21,11 @@ struct unit_formatter<volume_dimension, std::ratio<1>> {
 /** @brief Literal suffix for constructing volume quantities directly, e.g. `2.0_m3`. */
 namespace literals {
 
-constexpr auto operator""_m3(long double value) -> cubic_meters {
+consteval auto operator""_m3(long double value) -> cubic_meters {
   return cubic_meters{static_cast<typename cubic_meters::representation_type>(value)};
 }
 
-constexpr auto operator""_m3(unsigned long long int value) -> cubic_meters {
+consteval auto operator""_m3(unsigned long long int value) -> cubic_meters {
   return cubic_meters{static_cast<typename cubic_meters::representation_type>(value)};
 }
 

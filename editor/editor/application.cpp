@@ -78,7 +78,7 @@ application::~application() {
 auto application::update() -> void {
   using namespace sbx::units::literals;
 
-  _rotation += sbx::math::degree{90.0f} * sbx::core::engine::delta_time();
+  _rotation += sbx::math::degree{90.0f} * sbx::core::engine::delta_time().value();
 
   auto& editor_module = sbx::core::engine::get_module<editor::editor_module>();
 

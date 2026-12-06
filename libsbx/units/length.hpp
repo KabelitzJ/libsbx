@@ -3,6 +3,7 @@
 #ifndef LIBSBX_UNITS_LENGTH_HPP_
 #define LIBSBX_UNITS_LENGTH_HPP_
 
+#include <cmath>
 #include <ratio>
 
 #include <libsbx/units/quantity.hpp>
@@ -38,27 +39,35 @@ struct unit_formatter<length_dimension, std::kilo> {
 /** @brief Literal suffixes for constructing length quantities directly, e.g. `5.0_m`, `12_km`. */
 namespace literals {
 
-constexpr auto operator""_m(long double value) -> meters {
+consteval auto operator""_mm(long double value) -> millimeters {
+  return millimeters{static_cast<typename millimeters::representation_type>(value)};
+}
+
+consteval auto operator""_mm(unsigned long long int value) -> millimeters {
+  return millimeters{static_cast<typename millimeters::representation_type>(value)};
+}
+
+consteval auto operator""_m(long double value) -> meters {
   return meters{static_cast<typename meters::representation_type>(value)};
 }
 
-constexpr auto operator""_m(unsigned long long int value) -> meters {
+consteval auto operator""_m(unsigned long long int value) -> meters {
   return meters{static_cast<typename meters::representation_type>(value)};
 }
 
-constexpr auto operator""_km(long double value) -> kilometers {
+consteval auto operator""_km(long double value) -> kilometers {
   return kilometers{static_cast<typename kilometers::representation_type>(value)};
 }
 
-constexpr auto operator""_km(unsigned long long int value) -> kilometers {
+consteval auto operator""_km(unsigned long long int value) -> kilometers {
   return kilometers{static_cast<typename kilometers::representation_type>(value)};
 }
 
-constexpr auto operator""_cm(long double value) -> centimeters {
+consteval auto operator""_cm(long double value) -> centimeters {
   return centimeters{static_cast<typename centimeters::representation_type>(value)};
 }
 
-constexpr auto operator""_cm(unsigned long long int value) -> centimeters {
+consteval auto operator""_cm(unsigned long long int value) -> centimeters {
   return centimeters{static_cast<typename centimeters::representation_type>(value)};
 }
 

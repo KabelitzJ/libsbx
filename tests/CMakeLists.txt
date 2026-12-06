@@ -55,6 +55,7 @@ target_sources(
     "${PROJECT_SOURCE_DIR}/utility/compression_test.cpp"
     "${PROJECT_SOURCE_DIR}/utility/base64_test.cpp"
 
+    "${PROJECT_SOURCE_DIR}/units/quantity_test.cpp"
     "${PROJECT_SOURCE_DIR}/units/length_test.cpp"
     "${PROJECT_SOURCE_DIR}/units/time_test.cpp"
     "${PROJECT_SOURCE_DIR}/units/velocity_test.cpp"
@@ -67,34 +68,7 @@ target_link_libraries(
     GTest::gtest_main
 )
 
-set_target_properties(
-  ${PROJECT_NAME}
-  PROPERTIES
-    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin
-    POSITION_INDEPENDENT_CODE ON
-)
-
-target_compile_options(
-  ${PROJECT_NAME}
-  PRIVATE
-    -Wall
-    -Wextra
-    -Wnon-virtual-dtor
-    -Wold-style-cast
-    -Wcast-align
-    -Wunused
-    -Woverloaded-virtual
-    -Wpedantic
-    -Wconversion
-    -Wsign-conversion
-    -Wnull-dereference
-    -Wdouble-promotion
-    -Wformat=2
-    -Wduplicated-cond
-    -Wduplicated-branches
-    -Wlogical-op
-    -Wuseless-cast
-)
+sbx_target_warnings(${PROJECT_NAME})
 
 include(GoogleTest)
 gtest_discover_tests(${PROJECT_NAME})

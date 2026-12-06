@@ -1,15 +1,15 @@
 cmake_minimum_required(VERSION 3.25)
 
-if(NOT CMAKE_BUILD_TYPE)
-  set(CMAKE_BUILD_TYPE "Debug")
-endif()
-
 project(libsbx VERSION 0.3.0 LANGUAGES CXX)
+
+get_property(SBX_IS_MULTI_CONFIG GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+
+if(NOT SBX_IS_MULTI_CONFIG AND NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE "Debug" CACHE STRING "Build type" FORCE)
+endif()
 
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
-
-set(CMAKE_PROJECT_NAME_UPPER "SBX" CACHE STRING "CMAKE_PROJECT_NAME_UPPER" FORCE)
 
 set(CMAKE_CXX_STANDARD 26)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -21,14 +21,19 @@ set(CMAKE_C_EXTENSIONS OFF)
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+
+set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/lib)
+set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/lib)
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/bin)
+
 if(APPLE)
   set(CMAKE_INSTALL_RPATH "@loader_path")
 elseif(UNIX)
   set(CMAKE_INSTALL_RPATH "$ORIGIN")
 endif()
 
-list(APPEND CMAKE_MODULE_PATH "${CMAKE_BINARY_DIR}" "${CMAKE_BINARY_DIR}/dependencies" "${CMAKE_SOURCE_DIR}/cmake" "${CMAKE_SOURCE_DIR}/cmake/modules")
-list(APPEND CMAKE_PREFIX_PATH "${CMAKE_BINARY_DIR}" "${CMAKE_BINARY_DIR}/dependencies")
+list(APPEND CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/cmake/modules")
 
 # Build type
 
@@ -78,7 +83,7 @@ option(SBX_BUILD_RUNTIME "Build runtime" ON)
 option(SBX_BUILD_EDITOR "Build editor" ON)
 option(SBX_BUILD_LAUNCHER "Build launcher" ON)
 option(SBX_BUILD_TESTS "Build tests" ON)
-option(SBX_BUILD_SHARED "Build shared library" OFF)
+option(BUILD_SHARED_LIBS "Build shared library" OFF)
 option(SBX_ENABLE_PROFILING "Enable tracy profiling" ${_SBX_ENABLE_PROFILING_DEFAULT})
 option(SBX_TRACK_MEMORY "Track global new/delete allocation statistics" OFF)
 option(SBX_PREFER_CPU_DEVICE "Prefer CPU device" OFF)
@@ -87,46 +92,31 @@ message(STATUS "SBX_BUILD_RUNTIME: ${SBX_BUILD_RUNTIME}")
 message(STATUS "SBX_BUILD_EDITOR: ${SBX_BUILD_EDITOR}")
 message(STATUS "SBX_BUILD_LAUNCHER: ${SBX_BUILD_LAUNCHER}")
 message(STATUS "SBX_BUILD_TESTS: ${SBX_BUILD_TESTS}")
-message(STATUS "SBX_BUILD_SHARED: ${SBX_BUILD_SHARED}")
+message(STATUS "BUILD_SHARED_LIBS: ${BUILD_SHARED_LIBS}")
 message(STATUS "SBX_ENABLE_PROFILING: ${SBX_ENABLE_PROFILING}")
 message(STATUS "SBX_TRACK_MEMORY: ${SBX_TRACK_MEMORY}")
 message(STATUS "SBX_PREFER_CPU_DEVICE: ${SBX_PREFER_CPU_DEVICE}")
 
 # Build metadata
 
-string(TIMESTAMP COMPILE_TIMESTAMP %Y%m%d-%H%M%S)
-set(SBX_COMPILE_TIMESTAMP "${COMPILE_TIMESTAMP}" CACHE STRING "Compile timestamp" FORCE)
+set(SBX_COMMIT_HASH "unknown")
 
 find_package(Git QUIET)
-if(GIT_FOUND AND EXISTS "${CMAKE_SOURCE_DIR}/.git")
+
+if(GIT_FOUND AND EXISTS "${PROJECT_SOURCE_DIR}/.git")
   execute_process(
     COMMAND ${GIT_EXECUTABLE} rev-parse --short HEAD
-    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
     OUTPUT_VARIABLE SBX_COMMIT_HASH
     OUTPUT_STRIP_TRAILING_WHITESPACE
   )
-  execute_process(
-    COMMAND ${GIT_EXECUTABLE} rev-parse --abbrev-ref HEAD
-    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
-    OUTPUT_VARIABLE SBX_BRANCH
-    OUTPUT_STRIP_TRAILING_WHITESPACE
-  )
-else()
-  set(SBX_COMMIT_HASH "unknown")
-  set(SBX_BRANCH "unknown")
 endif()
 
-add_compile_definitions(
-  SBX_COMMIT_HASH="${SBX_COMMIT_HASH}"
-  SBX_BRANCH="${SBX_BRANCH}"
-)
-
-message(STATUS "Git branch: ${SBX_BRANCH}")
 message(STATUS "Git commit: ${SBX_COMMIT_HASH}")
 
-set(SBX_DATA_OUT_DIR ${CMAKE_BINARY_DIR}/share/${PROJECT_NAME})
+set(SBX_DATA_OUT_DIR ${PROJECT_BINARY_DIR}/share/${PROJECT_NAME})
 
-set(SBX_SHADER_SRC_DIR ${CMAKE_SOURCE_DIR}/shaders)
+set(SBX_SHADER_SRC_DIR ${PROJECT_SOURCE_DIR}/shaders)
 set(SBX_SHADER_OUT_DIR ${SBX_DATA_OUT_DIR}/shaders)
 
 set(SBX_DOTNET_OUT_DIR ${SBX_DATA_OUT_DIR}/dotnet)
@@ -166,14 +156,16 @@ find_package(imguizmo CONFIG REQUIRED)
 find_package(implot CONFIG REQUIRED)
 find_package(lz4 CONFIG REQUIRED)
 find_package(meshoptimizer CONFIG REQUIRED)
-find_package(nlohmann_json CONFIG REQUIRED)
 find_package(OpenAL CONFIG REQUIRED)
 find_package(spdlog CONFIG REQUIRED)
 find_package(stb CONFIG REQUIRED)
-find_package(Tracy CONFIG REQUIRED)
 find_package(VulkanMemoryAllocator CONFIG REQUIRED)
 find_package(yaml-cpp CONFIG REQUIRED)
 find_package(zstd CONFIG REQUIRED)
+
+if(SBX_ENABLE_PROFILING)
+  find_package(Tracy CONFIG REQUIRED)
+endif()
 
 if(SBX_BUILD_TESTS)
   find_package(GTest CONFIG REQUIRED)
@@ -181,659 +173,645 @@ endif()
 
 # Configure version header
 
-configure_file("${CMAKE_SOURCE_DIR}/libsbx/version.hpp.in" "${CMAKE_BINARY_DIR}/generated/libsbx/version.hpp" @ONLY)
+configure_file("${PROJECT_SOURCE_DIR}/libsbx/version.hpp.in" "${PROJECT_BINARY_DIR}/generated/libsbx/version.hpp" @ONLY)
 
 # Library target
 
-if(SBX_BUILD_SHARED)
-  add_library(libsbx SHARED)
-else()
-  add_library(libsbx STATIC)
-endif()
+add_library(libsbx)
 
 add_library(libsbx::libsbx ALIAS libsbx)
-
-find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
 target_sources(
   libsbx
   PRIVATE
-    "${CMAKE_SOURCE_DIR}/libsbx/animation/animation_module.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/animation/pose_evaluation.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/animation/animation_module.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/animation/pose_evaluation.cpp"
 
-    "${CMAKE_SOURCE_DIR}/libsbx/audio/audio_module.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/audio/audio_module.cpp"
 
-    "${CMAKE_SOURCE_DIR}/libsbx/assets/asset_cooker.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/assets/asset_cooker_texture.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/assets/asset_cooker_font.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/assets/asset_cooker_audio.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/assets/asset_cooker_mesh.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/assets/asset_cooker_material.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/assets/asset_cooker_skeletal.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/assets/asset_cooker_particle_effect.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/assets/asset_cooker_animation_graph.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/assets/asset_cooker_shader_graph.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/assets/shader_graph_codegen.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/assets/shader_reflection.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/assets/asset_loader.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/assets/asset_manifest.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/assets/asset_type.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/assets/import_settings.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/assets/asset_residency.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/assets/assets_module.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/assets/ibl_baker.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/assets/particle_effect.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/assets/primitive_meshes.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/assets/asset_cooker.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/assets/asset_cooker_texture.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/assets/asset_cooker_font.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/assets/asset_cooker_audio.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/assets/asset_cooker_mesh.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/assets/asset_cooker_material.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/assets/asset_cooker_skeletal.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/assets/asset_cooker_particle_effect.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/assets/asset_cooker_animation_graph.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/assets/asset_cooker_shader_graph.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/assets/shader_graph_codegen.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/assets/shader_reflection.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/assets/asset_loader.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/assets/asset_manifest.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/assets/asset_type.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/assets/import_settings.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/assets/asset_residency.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/assets/assets_module.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/assets/ibl_baker.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/assets/particle_effect.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/assets/primitive_meshes.cpp"
 
-    "${CMAKE_SOURCE_DIR}/libsbx/async/async_module.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/async/worker_pool.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/async/async_module.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/async/worker_pool.cpp"
 
-    "${CMAKE_SOURCE_DIR}/libsbx/canvas/canvas_draw_list.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/canvas/canvas_module.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/canvas/layout_resolve.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/canvas/text_layout.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/canvas/canvas_draw_list.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/canvas/canvas_module.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/canvas/layout_resolve.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/canvas/text_layout.cpp"
 
-    "${CMAKE_SOURCE_DIR}/libsbx/core/core.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/core/engine.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/core/project.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/core/projects_module.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/core/user_data_directory.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/core/core.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/core/engine.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/core/project.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/core/projects_module.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/core/user_data_directory.cpp"
 
-    "${CMAKE_SOURCE_DIR}/libsbx/ecs/ecs.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/ecs/ecs.cpp"
 
-    "${CMAKE_SOURCE_DIR}/libsbx/filesystem/filesystem_module.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/filesystem/filesystem_module.cpp"
 
-    "${CMAKE_SOURCE_DIR}/libsbx/graphics/commands/command_buffer.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/graphics/commands/command_pool.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/graphics/commands/fence.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/graphics/commands/mip_chain.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/graphics/commands/semaphore.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/graphics/devices/allocator.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/graphics/devices/debug_messenger.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/graphics/devices/extensions.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/graphics/devices/features.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/graphics/devices/instance.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/graphics/devices/layers.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/graphics/devices/logical_device.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/graphics/devices/physical_device.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/graphics/devices/query_pool.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/graphics/devices/surface.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/graphics/devices/swapchain.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/graphics/pipeline/async_shader_compiler.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/graphics/pipeline/compute_pipeline.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/graphics/pipeline/compute_pipeline_cache.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/graphics/pipeline/graphics_pipeline.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/graphics/pipeline/pipeline_binary_cache.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/graphics/pipeline/pipeline_cache.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/graphics/pipeline/shader_cache.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/graphics/pipeline/shader_compiler.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/graphics/pipeline/shader_disk_cache.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/graphics/pipeline/shader.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/graphics/resources/buffer.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/graphics/resources/image.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/graphics/resources/sampler.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/graphics/bindless_table.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/graphics/frame_context.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/graphics/graphics_module.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/graphics/profiler.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/graphics/upload_context.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/graphics/validate.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/graphics/commands/command_buffer.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/graphics/commands/command_pool.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/graphics/commands/fence.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/graphics/commands/mip_chain.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/graphics/commands/semaphore.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/graphics/devices/allocator.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/graphics/devices/debug_messenger.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/graphics/devices/extensions.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/graphics/devices/features.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/graphics/devices/instance.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/graphics/devices/layers.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/graphics/devices/logical_device.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/graphics/devices/physical_device.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/graphics/devices/query_pool.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/graphics/devices/surface.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/graphics/devices/swapchain.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/graphics/pipeline/async_shader_compiler.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/graphics/pipeline/compute_pipeline.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/graphics/pipeline/compute_pipeline_cache.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/graphics/pipeline/graphics_pipeline.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/graphics/pipeline/pipeline_binary_cache.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/graphics/pipeline/pipeline_cache.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/graphics/pipeline/shader_cache.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/graphics/pipeline/shader_compiler.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/graphics/pipeline/shader_disk_cache.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/graphics/pipeline/shader.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/graphics/resources/buffer.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/graphics/resources/image.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/graphics/resources/sampler.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/graphics/bindless_table.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/graphics/frame_context.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/graphics/graphics_module.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/graphics/profiler.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/graphics/upload_context.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/graphics/validate.cpp"
 
-    "${CMAKE_SOURCE_DIR}/libsbx/math/color.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/math/math.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/math/matrix_cast.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/math/random.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/math/ray.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/math/uuid.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/math/color.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/math/math.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/math/matrix_cast.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/math/random.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/math/ray.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/math/uuid.cpp"
 
-    "${CMAKE_SOURCE_DIR}/libsbx/memory/memory.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/memory/memory.cpp"
 
-    "${CMAKE_SOURCE_DIR}/libsbx/particles/particles_module.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/particles/spawn.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/particles/particles_module.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/particles/spawn.cpp"
 
-    "${CMAKE_SOURCE_DIR}/libsbx/physics/collision_cache_io.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/physics/convex_hull_cache.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/physics/epa.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/physics/gjk.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/physics/mesh_collision_cache.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/physics/narrowphase.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/physics/nav/bake_arena.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/physics/nav/compact_heightfield.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/physics/nav/contour.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/physics/nav/crowd.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/physics/nav/heightfield.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/physics/nav/local_boundary.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/physics/nav/nav_settings.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/physics/nav/navmesh.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/physics/nav/navmesh_builder.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/physics/nav/navmesh_query.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/physics/nav/obstacle_avoidance.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/physics/nav/path_corridor.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/physics/nav/poly_mesh.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/physics/nav/poly_mesh_detail.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/physics/nav/proximity_grid.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/physics/physics_debug.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/physics/physics_module.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/physics/quickhull.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/physics/raycast.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/physics/shape_cast.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/physics/solver.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/physics/collision_cache_io.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/physics/convex_hull_cache.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/physics/epa.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/physics/gjk.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/physics/mesh_collision_cache.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/physics/narrowphase.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/physics/nav/bake_arena.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/physics/nav/compact_heightfield.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/physics/nav/contour.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/physics/nav/crowd.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/physics/nav/heightfield.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/physics/nav/local_boundary.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/physics/nav/nav_settings.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/physics/nav/navmesh.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/physics/nav/navmesh_builder.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/physics/nav/navmesh_query.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/physics/nav/obstacle_avoidance.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/physics/nav/path_corridor.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/physics/nav/poly_mesh.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/physics/nav/poly_mesh_detail.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/physics/nav/proximity_grid.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/physics/physics_debug.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/physics/physics_module.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/physics/quickhull.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/physics/raycast.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/physics/shape_cast.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/physics/solver.cpp"
 
-    "${CMAKE_SOURCE_DIR}/libsbx/platform/input.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/platform/platform_module.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/platform/process.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/platform/directory_watcher.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/platform/window.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/platform/input.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/platform/platform_module.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/platform/process.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/platform/directory_watcher.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/platform/window.cpp"
 
-    "${CMAKE_SOURCE_DIR}/libsbx/reflection/reflection.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/reflection/reflection.cpp"
 
-    "${CMAKE_SOURCE_DIR}/libsbx/render/debug/debug_draw.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/render/debug/debug_draw.cpp"
 
-    "${CMAKE_SOURCE_DIR}/libsbx/render/particles/particle_pool.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/render/particles/particle_simulate_pass.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/render/particles/particle_pool.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/render/particles/particle_simulate_pass.cpp"
 
-    "${CMAKE_SOURCE_DIR}/libsbx/render/skinning/skin_pass.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/render/skinning/skin_pass.cpp"
 
-    "${CMAKE_SOURCE_DIR}/libsbx/render/passes/ambient_occlusion_pass.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/render/passes/bloom_pass.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/render/passes/canvas_pass.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/render/passes/canvas_world_pass.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/render/passes/debug_draw_pass.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/render/passes/depth_pre_pass.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/render/passes/frustum_cull_pass.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/render/passes/grid_pass.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/render/passes/hiz_pass.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/render/passes/light_culling_pass.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/render/passes/opaque_pass.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/render/passes/particle_pass.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/render/passes/selection_outline_pass.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/render/passes/skybox_pass.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/render/passes/tonemap_pass.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/render/passes/fxaa_pass.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/render/passes/transparent_accumulate_pass.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/render/passes/transparent_resolve_pass.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/render/compositor.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/render/presentation_module.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/render/render_graph.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/render/render_pass.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/render/render_thread.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/render/scene_blit_compositor.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/render/scene_renderer_module.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/render/shadow/cascade.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/render/shadow/shadow_pass.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/render/shadow/local_shadow_pass.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/render/probes/cubemap_capture.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/render/ui/ui_draw_data.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/render/ui/ui_module.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/render/ui/ui_system.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/render/ui/backends/v1.92.9-docking/imgui_impl_glfw.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/render/ui/backends/v1.92.9-docking/imgui_impl_vulkan.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/render/ui/fonts/embedded_fonts.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/render/ui/widgets/file_dialog.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/render/ui/widgets/asset_tile.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/render/ui/widgets/asset_picker.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/render/ui/widgets/animation_parameter_widgets.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/render/passes/ambient_occlusion_pass.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/render/passes/bloom_pass.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/render/passes/canvas_pass.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/render/passes/canvas_world_pass.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/render/passes/debug_draw_pass.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/render/passes/depth_pre_pass.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/render/passes/frustum_cull_pass.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/render/passes/grid_pass.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/render/passes/hiz_pass.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/render/passes/light_culling_pass.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/render/passes/opaque_pass.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/render/passes/particle_pass.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/render/passes/selection_outline_pass.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/render/passes/skybox_pass.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/render/passes/tonemap_pass.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/render/passes/fxaa_pass.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/render/passes/transparent_accumulate_pass.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/render/passes/transparent_resolve_pass.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/render/compositor.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/render/presentation_module.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/render/render_graph.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/render/render_pass.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/render/render_thread.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/render/scene_blit_compositor.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/render/scene_renderer_module.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/render/shadow/cascade.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/render/shadow/shadow_pass.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/render/shadow/local_shadow_pass.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/render/probes/cubemap_capture.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/render/ui/ui_draw_data.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/render/ui/ui_module.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/render/ui/ui_system.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/render/ui/backends/v1.92.9-docking/imgui_impl_glfw.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/render/ui/backends/v1.92.9-docking/imgui_impl_vulkan.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/render/ui/fonts/embedded_fonts.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/render/ui/widgets/file_dialog.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/render/ui/widgets/asset_tile.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/render/ui/widgets/asset_picker.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/render/ui/widgets/animation_parameter_widgets.cpp"
 
-    "${CMAKE_SOURCE_DIR}/libsbx/scenes/instance_buffer.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/scenes/instance_populate.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/scenes/prefab_prototype.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/scenes/scene_serializer.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/scenes/scene.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/scenes/scenes_module.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/scenes/instance_buffer.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/scenes/instance_populate.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/scenes/prefab_prototype.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/scenes/scene_serializer.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/scenes/scene.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/scenes/scenes_module.cpp"
 
-    "${CMAKE_SOURCE_DIR}/libsbx/scripting/interop.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/scripting/interop_audio.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/scripting/interop_canvas.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/scripting/interop_compute.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/scripting/interop_input_camera.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/scripting/interop_rendering.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/scripting/interop_world.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/scripting/script_resources.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/scripting/scripting.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/scripting/scripting_module.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/scripting/script_compiler.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/scripting/managed/assembly.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/scripting/managed/attribute.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/scripting/managed/detail/type_cache.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/scripting/managed/field_info.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/scripting/managed/garbage_collection.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/scripting/managed/memory.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/scripting/managed/method_info.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/scripting/managed/object.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/scripting/managed/property_info.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/scripting/managed/runtime.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/scripting/managed/string.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/scripting/managed/type.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/scripting/interop.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/scripting/interop_audio.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/scripting/interop_canvas.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/scripting/interop_compute.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/scripting/interop_input_camera.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/scripting/interop_rendering.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/scripting/interop_world.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/scripting/script_resources.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/scripting/scripting.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/scripting/scripting_module.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/scripting/script_compiler.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/scripting/managed/assembly.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/scripting/managed/attribute.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/scripting/managed/detail/type_cache.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/scripting/managed/field_info.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/scripting/managed/garbage_collection.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/scripting/managed/memory.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/scripting/managed/method_info.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/scripting/managed/object.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/scripting/managed/property_info.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/scripting/managed/runtime.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/scripting/managed/string.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/scripting/managed/type.cpp"
 
-    "${CMAKE_SOURCE_DIR}/libsbx/signals/signals.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/signals/signals.cpp"
 
-    "${CMAKE_SOURCE_DIR}/libsbx/terrain/terrain_module.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/terrain/terrain_module.cpp"
 
-    "${CMAKE_SOURCE_DIR}/libsbx/utility/base64.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/utility/compression.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/utility/crc32.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/utility/hash.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/utility/stats_registry.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/utility/timer.cpp"
-    "${CMAKE_SOURCE_DIR}/libsbx/utility/utility.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/utility/base64.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/utility/compression.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/utility/crc32.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/utility/hash.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/utility/stats_registry.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/utility/timer.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/utility/utility.cpp"
 
   PUBLIC
     FILE_SET headers TYPE HEADERS
-    BASE_DIRS "${CMAKE_SOURCE_DIR}"
+    BASE_DIRS "${PROJECT_SOURCE_DIR}"
     FILES
-      "${CMAKE_SOURCE_DIR}/libsbx/audio/audio_module.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/audio/audio_module.hpp"
 
-      "${CMAKE_SOURCE_DIR}/libsbx/assets/asset_cooker.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/assets/asset_handle.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/assets/asset_loader.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/assets/asset_manifest.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/assets/asset_residency.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/assets/assets_module.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/assets/environment_map.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/assets/font.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/assets/audio_clip.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/assets/ibl_baker.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/animation/animation_module.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/animation/pose_evaluation.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/assets/animation_clip.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/assets/animation_event.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/assets/animation_graph.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/assets/shader_graph.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/assets/shader_graph_codegen.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/assets/loadable.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/assets/material.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/assets/mesh.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/assets/particle_effect.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/assets/prefab.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/assets/primitive_meshes.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/assets/scene.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/assets/skeleton.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/assets/texture2d.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/assets/texture2d_array.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/assets/asset_cooker.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/assets/asset_handle.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/assets/asset_loader.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/assets/asset_manifest.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/assets/asset_residency.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/assets/assets_module.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/assets/environment_map.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/assets/font.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/assets/audio_clip.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/assets/ibl_baker.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/animation/animation_module.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/animation/pose_evaluation.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/assets/animation_clip.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/assets/animation_event.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/assets/animation_graph.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/assets/shader_graph.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/assets/shader_graph_codegen.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/assets/loadable.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/assets/material.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/assets/mesh.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/assets/particle_effect.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/assets/prefab.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/assets/primitive_meshes.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/assets/scene.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/assets/skeleton.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/assets/texture2d.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/assets/texture2d_array.hpp"
 
-      "${CMAKE_SOURCE_DIR}/libsbx/canvas/canvas_draw_list.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/canvas/canvas_module.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/canvas/components.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/canvas/layout_resolve.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/canvas/rect_resolve.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/canvas/text_layout.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/canvas/canvas_draw_list.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/canvas/canvas_module.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/canvas/components.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/canvas/layout_resolve.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/canvas/rect_resolve.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/canvas/text_layout.hpp"
 
-      "${CMAKE_SOURCE_DIR}/libsbx/async/async_module.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/async/job.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/async/work_stealing_deque.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/async/worker_pool.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/async/async_module.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/async/job.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/async/work_stealing_deque.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/async/worker_pool.hpp"
 
-      "${CMAKE_SOURCE_DIR}/libsbx/containers/compressed_pair.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/containers/containers.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/containers/dense_map.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/containers/dynamic_tree.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/containers/octree.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/containers/ring_buffer.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/containers/stable_vector.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/containers/static_vector.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/containers/compressed_pair.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/containers/containers.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/containers/dense_map.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/containers/dynamic_tree.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/containers/octree.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/containers/ring_buffer.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/containers/stable_vector.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/containers/static_vector.hpp"
 
-      "${CMAKE_SOURCE_DIR}/libsbx/core/application.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/core/concepts.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/core/core.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/core/delegate.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/core/engine.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/core/engine.ipp"
-      "${CMAKE_SOURCE_DIR}/libsbx/core/engine_config.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/core/exit.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/core/module.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/core/project.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/core/projects_module.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/core/threading_policy.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/core/user_data_directory.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/core/application.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/core/concepts.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/core/core.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/core/delegate.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/core/engine.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/core/engine.ipp"
+      "${PROJECT_SOURCE_DIR}/libsbx/core/engine_config.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/core/exit.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/core/module.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/core/project.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/core/projects_module.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/core/threading_policy.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/core/user_data_directory.hpp"
 
-      "${CMAKE_SOURCE_DIR}/libsbx/ecs/component.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/ecs/ecs.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/ecs/entity.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/ecs/entity.ipp"
-      "${CMAKE_SOURCE_DIR}/libsbx/ecs/meta.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/ecs/range.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/ecs/registry.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/ecs/sparse_set.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/ecs/sparse_set.ipp"
-      "${CMAKE_SOURCE_DIR}/libsbx/ecs/storage.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/ecs/storage.ipp"
-      "${CMAKE_SOURCE_DIR}/libsbx/ecs/view.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/ecs/detail/registry_storage_iterator.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/ecs/detail/sparse_set_iterator.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/ecs/detail/storage_iterator.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/ecs/detail/view_iterator.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/ecs/component.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/ecs/ecs.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/ecs/entity.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/ecs/entity.ipp"
+      "${PROJECT_SOURCE_DIR}/libsbx/ecs/meta.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/ecs/range.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/ecs/registry.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/ecs/sparse_set.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/ecs/sparse_set.ipp"
+      "${PROJECT_SOURCE_DIR}/libsbx/ecs/storage.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/ecs/storage.ipp"
+      "${PROJECT_SOURCE_DIR}/libsbx/ecs/view.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/ecs/detail/registry_storage_iterator.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/ecs/detail/sparse_set_iterator.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/ecs/detail/storage_iterator.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/ecs/detail/view_iterator.hpp"
 
-      "${CMAKE_SOURCE_DIR}/libsbx/filesystem/alias.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/filesystem/file_base.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/filesystem/file_info.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/filesystem/filesystem.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/filesystem/filesystem_base.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/filesystem/filesystem_module.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/filesystem/memory_file.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/filesystem/memory_filesystem.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/filesystem/native_file.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/filesystem/native_filesystem.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/filesystem/virtual_filesystem.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/filesystem/alias.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/filesystem/file_base.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/filesystem/file_info.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/filesystem/filesystem.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/filesystem/filesystem_base.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/filesystem/filesystem_module.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/filesystem/memory_file.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/filesystem/memory_filesystem.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/filesystem/native_file.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/filesystem/native_filesystem.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/filesystem/virtual_filesystem.hpp"
 
-      "${CMAKE_SOURCE_DIR}/libsbx/graphics/commands/command_buffer.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/graphics/commands/command_pool.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/graphics/commands/fence.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/graphics/commands/mip_chain.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/graphics/commands/semaphore.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/graphics/devices/allocator.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/graphics/devices/debug_messenger.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/graphics/devices/extensions.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/graphics/devices/features.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/graphics/devices/instance.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/graphics/devices/layers.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/graphics/devices/logical_device.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/graphics/devices/object_type.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/graphics/devices/physical_device.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/graphics/devices/query_pool.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/graphics/devices/surface.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/graphics/devices/swapchain.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/graphics/pipeline/async_shader_compiler.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/graphics/pipeline/graphics_pipeline.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/graphics/pipeline/pipeline_binary_cache.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/graphics/pipeline/pipeline_cache.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/graphics/pipeline/shader_cache.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/graphics/pipeline/shader_compiler.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/graphics/pipeline/shader_disk_cache.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/graphics/pipeline/shader.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/graphics/resources/buffer.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/graphics/resources/image.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/graphics/resources/resource_handle.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/graphics/resources/resource_pool.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/graphics/resources/resource_registry.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/graphics/resources/sampler.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/graphics/bindless_table.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/graphics/frame_context.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/graphics/graphics_module.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/graphics/graphics.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/graphics/profiler.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/graphics/types.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/graphics/upload_context.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/graphics/validate.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/graphics/commands/command_buffer.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/graphics/commands/command_pool.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/graphics/commands/fence.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/graphics/commands/mip_chain.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/graphics/commands/semaphore.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/graphics/devices/allocator.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/graphics/devices/debug_messenger.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/graphics/devices/extensions.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/graphics/devices/features.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/graphics/devices/instance.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/graphics/devices/layers.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/graphics/devices/logical_device.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/graphics/devices/object_type.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/graphics/devices/physical_device.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/graphics/devices/query_pool.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/graphics/devices/surface.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/graphics/devices/swapchain.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/graphics/pipeline/async_shader_compiler.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/graphics/pipeline/graphics_pipeline.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/graphics/pipeline/pipeline_binary_cache.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/graphics/pipeline/pipeline_cache.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/graphics/pipeline/shader_cache.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/graphics/pipeline/shader_compiler.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/graphics/pipeline/shader_disk_cache.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/graphics/pipeline/shader.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/graphics/resources/buffer.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/graphics/resources/image.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/graphics/resources/resource_handle.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/graphics/resources/resource_pool.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/graphics/resources/resource_registry.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/graphics/resources/sampler.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/graphics/bindless_table.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/graphics/frame_context.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/graphics/graphics_module.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/graphics/graphics.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/graphics/profiler.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/graphics/types.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/graphics/upload_context.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/graphics/validate.hpp"
 
-      "${CMAKE_SOURCE_DIR}/libsbx/math/algorithm.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/math/algorithm.ipp"
-      "${CMAKE_SOURCE_DIR}/libsbx/math/angle.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/math/angle.ipp"
-      "${CMAKE_SOURCE_DIR}/libsbx/math/color.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/math/concepts.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/math/constants.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/math/frustum.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/math/math.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/math/matrix.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/math/matrix.ipp"
-      "${CMAKE_SOURCE_DIR}/libsbx/math/matrix3x3.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/math/matrix3x3.ipp"
-      "${CMAKE_SOURCE_DIR}/libsbx/math/matrix4x4.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/math/matrix4x4.ipp"
-      "${CMAKE_SOURCE_DIR}/libsbx/math/matrix_cast.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/math/matrix_cast.ipp"
-      "${CMAKE_SOURCE_DIR}/libsbx/math/noise.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/math/plane.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/math/quaternion.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/math/quaternion.ipp"
-      "${CMAKE_SOURCE_DIR}/libsbx/math/random.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/math/ray.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/math/smooth_value.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/math/traits.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/math/uuid.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/math/vector.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/math/vector.ipp"
-      "${CMAKE_SOURCE_DIR}/libsbx/math/vector2.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/math/vector2.ipp"
-      "${CMAKE_SOURCE_DIR}/libsbx/math/vector3.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/math/vector3.ipp"
-      "${CMAKE_SOURCE_DIR}/libsbx/math/vector4.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/math/vector4.ipp"
-      "${CMAKE_SOURCE_DIR}/libsbx/math/volume.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/math/algorithm.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/math/algorithm.ipp"
+      "${PROJECT_SOURCE_DIR}/libsbx/math/angle.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/math/angle.ipp"
+      "${PROJECT_SOURCE_DIR}/libsbx/math/color.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/math/concepts.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/math/constants.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/math/frustum.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/math/math.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/math/matrix.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/math/matrix.ipp"
+      "${PROJECT_SOURCE_DIR}/libsbx/math/matrix3x3.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/math/matrix3x3.ipp"
+      "${PROJECT_SOURCE_DIR}/libsbx/math/matrix4x4.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/math/matrix4x4.ipp"
+      "${PROJECT_SOURCE_DIR}/libsbx/math/matrix_cast.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/math/matrix_cast.ipp"
+      "${PROJECT_SOURCE_DIR}/libsbx/math/noise.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/math/plane.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/math/quaternion.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/math/quaternion.ipp"
+      "${PROJECT_SOURCE_DIR}/libsbx/math/random.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/math/ray.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/math/smooth_value.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/math/traits.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/math/uuid.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/math/vector.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/math/vector.ipp"
+      "${PROJECT_SOURCE_DIR}/libsbx/math/vector2.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/math/vector2.ipp"
+      "${PROJECT_SOURCE_DIR}/libsbx/math/vector3.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/math/vector3.ipp"
+      "${PROJECT_SOURCE_DIR}/libsbx/math/vector4.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/math/vector4.ipp"
+      "${PROJECT_SOURCE_DIR}/libsbx/math/volume.hpp"
 
-      "${CMAKE_SOURCE_DIR}/libsbx/memory/aligned_storage.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/memory/bytes.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/memory/cache.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/memory/concepts.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/memory/iterable_adaptor.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/memory/memory.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/memory/observer_ptr.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/memory/aligned_storage.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/memory/bytes.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/memory/cache.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/memory/concepts.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/memory/iterable_adaptor.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/memory/memory.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/memory/observer_ptr.hpp"
 
-      "${CMAKE_SOURCE_DIR}/libsbx/particles/particle.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/particles/particles_module.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/particles/spawn.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/particles/particle.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/particles/particles_module.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/particles/spawn.hpp"
 
-      "${CMAKE_SOURCE_DIR}/libsbx/physics/character_controller.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/physics/collider.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/physics/collision_cache_io.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/physics/contact.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/physics/convex_hull_cache.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/physics/epa.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/physics/gjk.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/physics/mesh_collision_cache.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/physics/narrowphase.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/physics/nav/bake_arena.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/physics/nav/compact_heightfield.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/physics/nav/contour.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/physics/nav/crowd.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/physics/nav/heightfield.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/physics/nav/local_boundary.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/physics/nav/nav_agent.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/physics/nav/nav_settings.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/physics/nav/navmesh.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/physics/nav/navmesh_builder.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/physics/nav/navmesh_query.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/physics/nav/obstacle_avoidance.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/physics/nav/path_corridor.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/physics/nav/poly_mesh.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/physics/nav/poly_mesh_detail.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/physics/nav/proximity_grid.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/physics/physics_debug.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/physics/physics_module.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/physics/quickhull.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/physics/raycast.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/physics/rigidbody.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/physics/shapes.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/physics/shape_cast.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/physics/solver.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/physics/character_controller.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/physics/collider.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/physics/collision_cache_io.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/physics/contact.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/physics/convex_hull_cache.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/physics/epa.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/physics/gjk.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/physics/mesh_collision_cache.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/physics/narrowphase.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/physics/nav/bake_arena.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/physics/nav/compact_heightfield.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/physics/nav/contour.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/physics/nav/crowd.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/physics/nav/heightfield.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/physics/nav/local_boundary.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/physics/nav/nav_agent.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/physics/nav/nav_settings.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/physics/nav/navmesh.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/physics/nav/navmesh_builder.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/physics/nav/navmesh_query.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/physics/nav/obstacle_avoidance.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/physics/nav/path_corridor.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/physics/nav/poly_mesh.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/physics/nav/poly_mesh_detail.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/physics/nav/proximity_grid.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/physics/physics_debug.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/physics/physics_module.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/physics/quickhull.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/physics/raycast.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/physics/rigidbody.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/physics/shapes.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/physics/shape_cast.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/physics/solver.hpp"
 
-      "${CMAKE_SOURCE_DIR}/libsbx/platform/events.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/platform/input.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/platform/input_action.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/platform/input_mod.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/platform/key.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/platform/mouse_button.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/platform/platform_module.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/platform/process.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/platform/window.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/platform/events.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/platform/input.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/platform/input_action.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/platform/input_mod.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/platform/key.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/platform/mouse_button.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/platform/platform_module.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/platform/process.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/platform/window.hpp"
 
-      "${CMAKE_SOURCE_DIR}/libsbx/reflection/enum.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/reflection/reflection.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/reflection/enum.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/reflection/reflection.hpp"
 
-      "${CMAKE_SOURCE_DIR}/libsbx/render/debug/debug_draw.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/render/debug/debug_draw.hpp"
 
-      "${CMAKE_SOURCE_DIR}/libsbx/render/particles/particle_data.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/render/particles/particle_pool.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/render/particles/particle_simulate_pass.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/render/particles/particle_data.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/render/particles/particle_pool.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/render/particles/particle_simulate_pass.hpp"
 
-      "${CMAKE_SOURCE_DIR}/libsbx/render/skinning/skin_pass.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/render/skinning/skin_pass.hpp"
 
-      "${CMAKE_SOURCE_DIR}/libsbx/render/passes/ambient_occlusion_pass.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/render/passes/bloom_pass.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/render/passes/canvas_pass.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/render/passes/canvas_world_pass.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/render/passes/debug_draw_pass.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/render/passes/depth_pre_pass.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/render/passes/frustum_cull_pass.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/render/passes/hiz_pass.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/render/passes/light_culling_pass.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/render/passes/opaque_pass.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/render/passes/particle_pass.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/render/passes/skybox_pass.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/render/passes/tonemap_pass.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/render/passes/transparent_accumulate_pass.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/render/passes/transparent_resolve_pass.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/render/compositor.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/render/presentation_module.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/render/render_graph.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/render/render_packet.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/render/render_pass.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/render/render_thread.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/render/scene_blit_compositor.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/render/scene_renderer.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/render/scene_renderer_module.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/render/ui_renderer.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/render/ui/ui_draw_data.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/render/ui/ui_layer.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/render/ui/ui_module.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/render/ui/fonts/material_design_icons.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/render/ui/ui_system.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/render/ui/widgets/file_dialog.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/render/ui/widgets/asset_tile.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/render/ui/widgets/asset_picker.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/render/ui/widgets/animation_parameter_widgets.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/render/passes/ambient_occlusion_pass.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/render/passes/bloom_pass.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/render/passes/canvas_pass.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/render/passes/canvas_world_pass.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/render/passes/debug_draw_pass.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/render/passes/depth_pre_pass.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/render/passes/frustum_cull_pass.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/render/passes/hiz_pass.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/render/passes/light_culling_pass.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/render/passes/opaque_pass.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/render/passes/particle_pass.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/render/passes/skybox_pass.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/render/passes/tonemap_pass.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/render/passes/transparent_accumulate_pass.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/render/passes/transparent_resolve_pass.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/render/compositor.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/render/presentation_module.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/render/render_graph.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/render/render_packet.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/render/render_pass.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/render/render_thread.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/render/scene_blit_compositor.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/render/scene_renderer.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/render/scene_renderer_module.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/render/ui_renderer.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/render/ui/ui_draw_data.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/render/ui/ui_layer.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/render/ui/ui_module.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/render/ui/fonts/material_design_icons.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/render/ui/ui_system.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/render/ui/widgets/file_dialog.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/render/ui/widgets/asset_tile.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/render/ui/widgets/asset_picker.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/render/ui/widgets/animation_parameter_widgets.hpp"
 
-      "${CMAKE_SOURCE_DIR}/libsbx/scenes/components.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/scenes/instance_buffer.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/scenes/post_process.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/scenes/instance_populate.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/scenes/prefab_prototype.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/scenes/scene_serializer.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/scenes/scene.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/scenes/scenes_module.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/scenes/components.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/scenes/instance_buffer.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/scenes/post_process.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/scenes/instance_populate.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/scenes/prefab_prototype.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/scenes/scene_serializer.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/scenes/scene.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/scenes/scenes_module.hpp"
 
-      "${CMAKE_SOURCE_DIR}/libsbx/scripting/interop.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/scripting/scripting.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/scripting/scripting_module.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/scripting/script_compiler.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/scripting/managed/assembly.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/scripting/managed/attribute.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/scripting/managed/core.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/scripting/managed/field_info.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/scripting/managed/fwd.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/scripting/managed/garbage_collection.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/scripting/managed/memory.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/scripting/managed/message_type.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/scripting/managed/method_info.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/scripting/managed/object.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/scripting/managed/platform.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/scripting/managed/property_info.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/scripting/managed/runtime.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/scripting/managed/string.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/scripting/managed/type.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/scripting/managed/detail/backend.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/scripting/managed/detail/type_cache.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/scripting/interop.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/scripting/scripting.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/scripting/scripting_module.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/scripting/script_compiler.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/scripting/managed/assembly.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/scripting/managed/attribute.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/scripting/managed/core.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/scripting/managed/field_info.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/scripting/managed/fwd.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/scripting/managed/garbage_collection.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/scripting/managed/memory.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/scripting/managed/message_type.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/scripting/managed/method_info.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/scripting/managed/object.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/scripting/managed/platform.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/scripting/managed/property_info.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/scripting/managed/runtime.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/scripting/managed/string.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/scripting/managed/type.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/scripting/managed/detail/backend.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/scripting/managed/detail/type_cache.hpp"
 
-      "${CMAKE_SOURCE_DIR}/libsbx/signals/cleanable.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/signals/connection.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/signals/copy_on_write.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/signals/function_traits.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/signals/object_ptr.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/signals/observer.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/signals/signal.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/signals/signals.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/signals/slot.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/signals/slot_state.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/signals/to_weak.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/signals/cleanable.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/signals/connection.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/signals/copy_on_write.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/signals/function_traits.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/signals/object_ptr.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/signals/observer.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/signals/signal.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/signals/signals.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/signals/slot.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/signals/slot_state.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/signals/to_weak.hpp"
 
-      "${CMAKE_SOURCE_DIR}/libsbx/terrain/heightmap.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/terrain/heightmap_generator.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/terrain/terrain_chunking.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/terrain/terrain_module.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/terrain/heightmap.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/terrain/heightmap_generator.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/terrain/terrain_chunking.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/terrain/terrain_module.hpp"
 
-      "${CMAKE_SOURCE_DIR}/libsbx/units/area.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/units/dimension.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/units/length.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/units/mass.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/units/quantity.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/units/time.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/units/units.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/units/velocity.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/units/volume.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/units/area.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/units/dimension.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/units/length.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/units/mass.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/units/quantity.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/units/time.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/units/units.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/units/velocity.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/units/volume.hpp"
 
-      "${CMAKE_SOURCE_DIR}/libsbx/utility/algorithm.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/utility/assert.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/utility/bit.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/utility/cast.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/utility/base64.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/utility/compression.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/utility/concepts.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/utility/crc32.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/utility/exception.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/utility/fast_mod.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/utility/fourcc.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/utility/hashed_string.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/utility/hash.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/utility/iterator.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/utility/lockable.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/utility/logger.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/utility/make_array.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/utility/noncopyable.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/utility/overload.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/utility/profiler.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/utility/static_string.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/utility/stats_registry.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/utility/string_literal.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/utility/target.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/utility/timer.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/utility/type_id.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/utility/type_list.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/utility/type_name.hpp"
-      "${CMAKE_SOURCE_DIR}/libsbx/utility/utility.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/utility/algorithm.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/utility/assert.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/utility/bit.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/utility/cast.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/utility/base64.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/utility/compression.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/utility/concepts.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/utility/crc32.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/utility/exception.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/utility/fast_mod.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/utility/fourcc.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/utility/hashed_string.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/utility/hash.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/utility/iterator.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/utility/lockable.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/utility/logger.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/utility/make_array.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/utility/noncopyable.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/utility/overload.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/utility/profiler.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/utility/static_string.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/utility/stats_registry.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/utility/string_literal.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/utility/target.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/utility/timer.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/utility/type_id.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/utility/type_list.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/utility/type_name.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/utility/utility.hpp"
 
   FILE_SET generated TYPE HEADERS
-    BASE_DIRS "${CMAKE_BINARY_DIR}/generated"
+    BASE_DIRS "${PROJECT_BINARY_DIR}/generated"
     FILES
-      "${CMAKE_BINARY_DIR}/generated/libsbx/version.hpp"
+      "${PROJECT_BINARY_DIR}/generated/libsbx/version.hpp"
 )
 
 target_include_directories(
   libsbx
   PUBLIC
-    "$<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}>"
-    "$<BUILD_INTERFACE:${CMAKE_BINARY_DIR}/generated>"
+    "$<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}>"
+    "$<BUILD_INTERFACE:${PROJECT_BINARY_DIR}/generated>"
     "$<INSTALL_INTERFACE:include>"
 )
 
 target_link_libraries(
   libsbx
   PUBLIC
-    dr_libs::dr_libs
-    fastgltf::fastgltf
     fmt::fmt
     glfw
     GPUOpen::VulkanMemoryAllocator
-    imgui-node-editor::imgui-node-editor
     imgui::imgui
+    OpenAL::OpenAL
+    slang::slang
+    spdlog::spdlog
+    stb::stb
+    Vulkan::Headers
+    Vulkan::Vulkan
+    yaml-cpp::yaml-cpp
+  PRIVATE
+    dr_libs::dr_libs
+    fastgltf::fastgltf
+    imgui-node-editor::imgui-node-editor
     imguizmo::imguizmo
     implot::implot
     lz4::lz4
     meshoptimizer::meshoptimizer
     Nethost::nethost
-    OpenAL::OpenAL
-    slang::slang
-    spdlog::spdlog
-    stb::stb
-    Tracy::TracyClient
-    Vulkan::Headers
-    Vulkan::Vulkan
-    yaml-cpp::yaml-cpp
     zstd::libzstd
 )
 
 if(SBX_ENABLE_PROFILING)
-  target_link_libraries(libsbx PUBLIC TracyClient)
+  target_link_libraries(libsbx PUBLIC Tracy::TracyClient)
 endif()
 
-set_target_properties(
-  libsbx
-  PROPERTIES
-    ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib
-    LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib
-    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin
-    POSITION_INDEPENDENT_CODE ON
-    OUTPUT_NAME sbx
-)
+set_target_properties(libsbx PROPERTIES OUTPUT_NAME sbx)
 
 if(MSVC)
   set_target_properties(libsbx PROPERTIES PREFIX "lib")
@@ -842,121 +820,129 @@ endif()
 target_compile_definitions(
   libsbx
   PUBLIC
-    SBX_COMPILE_TIMESTAMP="${SBX_COMPILE_TIMESTAMP}"
-    SBX_COMMIT_HASH="${SBX_COMMIT_HASH}"
-    SBX_BRANCH="${SBX_BRANCH}"
     SBX_PLATFORM_${SBX_PLATFORM}
     SBX_COMPILER_${SBX_COMPILER}
     SBX_BUILD_TYPE_${SBX_BUILD_TYPE}
     $<$<BOOL:${SBX_ENABLE_PROFILING}>:SBX_ENABLE_PROFILING>
     $<$<BOOL:${SBX_TRACK_MEMORY}>:SBX_TRACK_MEMORY>
     $<$<BOOL:${SBX_PREFER_CPU_DEVICE}>:SBX_PREFER_CPU_DEVICE>
-  PRIVATE
-    $<$<BOOL:${SBX_ENABLE_PROFILING}>:TRACY_ENABLE>
 )
 
-set(_sbx_warning_options_gnu_clang
-  -Wall
-  -Wextra
-  -Wpedantic
-  -Wcast-align
-  -Wconversion
-  -Wdouble-promotion
-  -Wformat=2
-  -Wnon-virtual-dtor
-  -Wnull-dereference
-  -Wold-style-cast
-  -Woverloaded-virtual
-  -Wsign-conversion
-  -Wunused
-)
+function(sbx_target_warnings target)
+  set(warning_options_gnu_clang
+    -Wall
+    -Wextra
+    -Wpedantic
+    -Wcast-align
+    -Wconversion
+    -Wdouble-promotion
+    -Wformat=2
+    -Wnon-virtual-dtor
+    -Wnull-dereference
+    -Wold-style-cast
+    -Woverloaded-virtual
+    -Wsign-conversion
+    -Wunused
+  )
 
-set(_sbx_warning_options_gnu
-  -Wduplicated-branches
-  -Wduplicated-cond
-  -Wlogical-op
-  -Wuseless-cast
-)
+  set(warning_options_gnu
+    -Wduplicated-branches
+    -Wduplicated-cond
+    -Wlogical-op
+    -Wuseless-cast
+    -Winvalid-pch
+  )
 
-set(_sbx_warning_options_msvc
-  /W4
-  /permissive-
-)
+  set(warning_options_msvc
+    /W4
+    /permissive-
+  )
 
-target_compile_options(
+  target_compile_options(
+    ${target}
+    PRIVATE
+      "$<$<COMPILE_LANG_AND_ID:CXX,GNU,Clang,AppleClang>:${warning_options_gnu_clang}>"
+      "$<$<COMPILE_LANG_AND_ID:CXX,GNU>:${warning_options_gnu}>"
+      "$<$<COMPILE_LANG_AND_ID:CXX,MSVC>:${warning_options_msvc}>"
+  )
+endfunction()
+
+sbx_target_warnings(libsbx)
+
+target_compile_options(libsbx PUBLIC $<$<COMPILE_LANG_AND_ID:CXX,GNU>:-freflection>)
+
+target_precompile_headers(
   libsbx
-  PUBLIC
-    $<$<COMPILE_LANG_AND_ID:CXX,GNU>:-freflection>
   PRIVATE
-    "$<$<COMPILE_LANG_AND_ID:CXX,GNU,Clang,AppleClang>:${_sbx_warning_options_gnu_clang}>"
-    "$<$<COMPILE_LANG_AND_ID:CXX,GNU>:${_sbx_warning_options_gnu}>"
-    "$<$<COMPILE_LANG_AND_ID:CXX,MSVC>:${_sbx_warning_options_msvc}>"
+    <algorithm>
+    <array>
+    <atomic>
+    <cmath>
+    <concepts>
+    <cstddef>
+    <cstdint>
+    <cstring>
+    <filesystem>
+    <fstream>
+    <functional>
+    <limits>
+    <memory>
+    <mutex>
+    <optional>
+    <ranges>
+    <span>
+    <string>
+    <string_view>
+    <type_traits>
+    <unordered_map>
+    <utility>
+    <variant>
+    <vector>
+    <vulkan/vulkan.h>
+    <yaml-cpp/yaml.h>
 )
-
-set(_sbx_link_options)
 
 if(MINGW)
-  list(APPEND _sbx_link_options -Wl,--disable-dynamicbase,--default-image-base-low)
+  target_link_options(libsbx PUBLIC -Wl,--disable-dynamicbase,--default-image-base-low)
 endif()
-
-target_link_options(libsbx PUBLIC ${_sbx_link_options})
 
 add_dependencies(libsbx sbx_stage_shaders)
 
-# Scripting: dotnet build targets
+# Scripting: dotnet assemblies
 
-set(SBX_MANAGED_DIR ${CMAKE_SOURCE_DIR}/dotnet/Sbx.Managed)
-set(SBX_MANAGED_PROJECT ${SBX_MANAGED_DIR}/Sbx.Managed.csproj)
+set(SBX_DOTNET_SRC_DIR ${PROJECT_SOURCE_DIR}/dotnet)
+set(SBX_DOTNET_STAMP ${PROJECT_BINARY_DIR}/dotnet.stamp)
 
-add_custom_target(
-  sbx_scripting_managed ALL
+file(GLOB_RECURSE SBX_DOTNET_FILES CONFIGURE_DEPENDS "${SBX_DOTNET_SRC_DIR}/*.cs" "${SBX_DOTNET_SRC_DIR}/*.csproj")
+list(FILTER SBX_DOTNET_FILES EXCLUDE REGEX "/(bin|obj)/")
+
+set(SBX_DOTNET_PUBLISH_COMMANDS)
+
+foreach(project IN ITEMS Sbx.Managed Sbx.Core Sbx.Compiler)
+  list(APPEND SBX_DOTNET_PUBLISH_COMMANDS
+    COMMAND ${CMAKE_COMMAND} -E env --unset=CustomAfterMicrosoftCommonTargets --unset=CustomAfterMicrosoftCommonCrossTargetingTargets
+      dotnet publish ${SBX_DOTNET_SRC_DIR}/${project}/${project}.csproj
+      -c $<CONFIG>
+      --self-contained false
+      -p:UseAppHost=false
+      -o ${SBX_DOTNET_OUT_DIR}
+  )
+endforeach()
+
+add_custom_command(
+  OUTPUT ${SBX_DOTNET_STAMP}
   COMMAND ${CMAKE_COMMAND} -E make_directory ${SBX_DOTNET_OUT_DIR}
-  COMMAND dotnet publish ${SBX_MANAGED_PROJECT}
-    -c $<CONFIG>
-    --self-contained false
-    -p:UseAppHost=false
-    -o ${SBX_DOTNET_OUT_DIR}
-  WORKING_DIRECTORY ${SBX_MANAGED_DIR}
-  COMMENT "Publishing Sbx.Managed assembly (framework-dependent)"
+  ${SBX_DOTNET_PUBLISH_COMMANDS}
+  COMMAND ${CMAKE_COMMAND} -E touch ${SBX_DOTNET_STAMP}
+  DEPENDS ${SBX_DOTNET_FILES}
+  WORKING_DIRECTORY ${SBX_DOTNET_SRC_DIR}
+  COMMENT "Publishing Sbx.Managed, Sbx.Core and Sbx.Compiler assemblies (framework-dependent)"
+  VERBATIM
 )
 
-add_dependencies(libsbx sbx_scripting_managed)
+add_custom_target(sbx_scripting ALL DEPENDS ${SBX_DOTNET_STAMP})
 
-set(SBX_CORE_DIR ${CMAKE_SOURCE_DIR}/dotnet/Sbx.Core)
-set(SBX_CORE_PROJECT ${SBX_CORE_DIR}/Sbx.Core.csproj)
-
-add_custom_target(
-  sbx_scripting_core ALL
-  COMMAND ${CMAKE_COMMAND} -E make_directory ${SBX_DOTNET_OUT_DIR}
-  COMMAND dotnet publish ${SBX_CORE_PROJECT}
-    -c $<CONFIG>
-    --self-contained false
-    -p:UseAppHost=false
-    -o ${SBX_DOTNET_OUT_DIR}
-  WORKING_DIRECTORY ${SBX_CORE_DIR}
-  COMMENT "Publishing Sbx.Core assembly (self-contained ${SBX_DOTNET_RID})"
-)
-
-add_dependencies(sbx_scripting_core sbx_scripting_managed)
-add_dependencies(libsbx sbx_scripting_core)
-
-set(SBX_COMPILER_DIR ${CMAKE_SOURCE_DIR}/dotnet/Sbx.Compiler)
-set(SBX_COMPILER_PROJECT ${SBX_COMPILER_DIR}/Sbx.Compiler.csproj)
-
-add_custom_target(
-  sbx_scripting_compiler ALL
-  COMMAND ${CMAKE_COMMAND} -E make_directory ${SBX_DOTNET_OUT_DIR}
-  COMMAND dotnet publish ${SBX_COMPILER_PROJECT}
-    -c $<CONFIG>
-    --self-contained false
-    -p:UseAppHost=false
-    -o ${SBX_DOTNET_OUT_DIR}
-  WORKING_DIRECTORY ${SBX_COMPILER_DIR}
-  COMMENT "Publishing Sbx.Compiler assembly (framework-dependent)"
-)
-
-add_dependencies(sbx_scripting_compiler sbx_scripting_managed sbx_scripting_core)
-add_dependencies(libsbx sbx_scripting_compiler)
+add_dependencies(libsbx sbx_scripting)
 
 # Install
 
@@ -983,21 +969,21 @@ write_basic_package_version_file(
 )
 
 configure_package_config_file(
-  ${CMAKE_SOURCE_DIR}/cmake/config/libsbxConfig.cmake.in
-  ${CMAKE_BINARY_DIR}/libsbxConfig.cmake
+  ${PROJECT_SOURCE_DIR}/cmake/config/libsbxConfig.cmake.in
+  ${PROJECT_BINARY_DIR}/libsbxConfig.cmake
   INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/libsbx
 )
 
 install(
   FILES
-    ${CMAKE_BINARY_DIR}/libsbxConfig.cmake
-    ${CMAKE_BINARY_DIR}/libsbxConfigVersion.cmake
+    ${PROJECT_BINARY_DIR}/libsbxConfig.cmake
+    ${PROJECT_BINARY_DIR}/libsbxConfigVersion.cmake
   DESTINATION
     ${CMAKE_INSTALL_LIBDIR}/cmake/libsbx
 )
 
 install(
-  DIRECTORY ${CMAKE_SOURCE_DIR}/cmake/modules/
+  DIRECTORY ${PROJECT_SOURCE_DIR}/cmake/modules/
   DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/libsbx/modules
   FILES_MATCHING PATTERN "Find*.cmake"
 )
@@ -1032,21 +1018,21 @@ install(
 
 # Demo
 
-if(SBX_BUILD_RUNTIME AND EXISTS "${CMAKE_SOURCE_DIR}/runtime")
+if(SBX_BUILD_RUNTIME AND EXISTS "${PROJECT_SOURCE_DIR}/runtime")
   add_subdirectory(runtime)
 endif()
 
-if (SBX_BUILD_EDITOR AND EXISTS "${CMAKE_SOURCE_DIR}/editor")
+if (SBX_BUILD_EDITOR AND EXISTS "${PROJECT_SOURCE_DIR}/editor")
   add_subdirectory(editor)
 endif()
 
-if (SBX_BUILD_LAUNCHER AND EXISTS "${CMAKE_SOURCE_DIR}/launcher")
+if (SBX_BUILD_LAUNCHER AND EXISTS "${PROJECT_SOURCE_DIR}/launcher")
   add_subdirectory(launcher)
 endif()
 
 # Tests
 
-if(SBX_BUILD_TESTS AND EXISTS "${CMAKE_SOURCE_DIR}/tests")
+if(SBX_BUILD_TESTS AND EXISTS "${PROJECT_SOURCE_DIR}/tests")
   enable_testing()
   add_subdirectory(tests)
 endif()

@@ -3,6 +3,7 @@
 #ifndef LIBSBX_UNITS_TIME_HPP_
 #define LIBSBX_UNITS_TIME_HPP_
 
+#include <cmath>
 #include <ratio>
 
 #include <libsbx/units/quantity.hpp>
@@ -38,35 +39,35 @@ struct unit_formatter<time_dimension, std::ratio<3600>> {
 /** @brief Literal suffixes for constructing duration quantities directly, e.g. `250.0_ms`, `1.5_h`. */
 namespace literals {
 
-constexpr auto operator""_ms(long double value) -> milliseconds {
+consteval auto operator""_ms(long double value) -> milliseconds {
   return milliseconds{static_cast<typename milliseconds::representation_type>(value)};
 }
 
-constexpr auto operator""_ms(unsigned long long int value) -> milliseconds {
+consteval auto operator""_ms(unsigned long long int value) -> milliseconds {
   return milliseconds{static_cast<typename milliseconds::representation_type>(value)};
 }
 
-constexpr auto operator""_s(long double value) -> seconds {
+consteval auto operator""_s(long double value) -> seconds {
   return seconds{static_cast<typename seconds::representation_type>(value)};
 }
 
-constexpr auto operator""_s(unsigned long long int value) -> seconds {
+consteval auto operator""_s(unsigned long long int value) -> seconds {
   return seconds{static_cast<typename seconds::representation_type>(value)};
 }
 
-constexpr auto operator""_min(long double value) -> minutes {
+consteval auto operator""_min(long double value) -> minutes {
   return minutes{static_cast<typename minutes::representation_type>(value)};
 }
 
-constexpr auto operator""_min(unsigned long long int value) -> minutes {
+consteval auto operator""_min(unsigned long long int value) -> minutes {
   return minutes{static_cast<typename minutes::representation_type>(value)};
 }
 
-constexpr auto operator""_h(long double value) -> hours {
+consteval auto operator""_h(long double value) -> hours {
   return hours{static_cast<typename hours::representation_type>(value)};
 }
 
-constexpr auto operator""_h(unsigned long long int value) -> hours {
+consteval auto operator""_h(unsigned long long int value) -> hours {
   return hours{static_cast<typename hours::representation_type>(value)};
 }
 

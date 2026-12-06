@@ -182,10 +182,10 @@ private:
   constexpr auto _compute_step(const value_type difference, const value_type base_speed, const units::seconds& delta_time) const -> value_type {
     switch (mode) {
       case smoothing_mode::linear: {
-        return (difference > 0 ? 1 : -1) * base_speed * delta_time;
+        return (difference > 0 ? 1 : -1) * base_speed * delta_time.value();
       }
       case smoothing_mode::proportional: {
-        return difference * base_speed * delta_time;
+        return difference * base_speed * delta_time.value();
       }
       default: {
         return {};

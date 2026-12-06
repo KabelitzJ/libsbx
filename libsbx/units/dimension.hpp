@@ -3,155 +3,217 @@
 #ifndef LIBSBX_UNITS_DIMENSION_HPP_
 #define LIBSBX_UNITS_DIMENSION_HPP_
 
-#include <ratio>
+#include <concepts>
+#include <cstdint>
+#include <cstdlib>
+#include <numeric>
 #include <type_traits>
-#include <compare>
 
 namespace sbx::units {
 
 /**
- * @brief An SI dimension: the exponent of each of the seven SI base units, as std::ratio.
+ * @brief A rational exponent of an SI base unit, always stored reduced with the sign in the numerator.
  *
- * @tparam Length The length (metre) exponent.
- * @tparam Mass The mass (kilogram) exponent.
- * @tparam Time The time (second) exponent.
- * @tparam Current The electric current (ampere) exponent.
- * @tparam Temperature The thermodynamic temperature (kelvin) exponent.
- * @tparam Amount The amount of substance (mole) exponent.
- * @tparam Luminosity The luminous intensity (candela) exponent.
+ * @note Reduction is what makes exponent (and dimension) equality meaningful: exponent{2, 4} == exponent{1, 2}.
  */
-template <typename Length, typename Mass, typename Time, typename Current, typename Temperature, typename Amount, typename Luminosity>
+struct exponent {
+
+  std::int32_t num;
+  std::int32_t den;
+
+  /**
+   * @brief Constructs the reduced exponent numerator/denominator.
+   *
+   * @param numerator The exponent's numerator.
+   * @param denominator The exponent's denominator, must not be zero.
+   */
+  consteval exponent(const std::int32_t numerator = 0, const std::int32_t denominator = 1)
+  : num{(denominator < 0 ? -numerator : numerator) / std::gcd(numerator, denominator)},
+    den{std::abs(denominator) / std::gcd(numerator, denominator)} { }
+
+  /**
+   * @brief Compares two exponents for equality.
+   *
+   * @param other The exponent to compare with.
+   *
+   * @return Whether both exponents are equal.
+   */
+  constexpr auto operator==(const exponent& other) const noexcept -> bool = default;
+
+  /**
+   * @brief Adds two exponents.
+   *
+   * @param lhs The left-hand exponent.
+   * @param rhs The right-hand exponent.
+   *
+   * @return The reduced sum.
+   */
+  friend consteval auto operator+(const exponent& lhs, const exponent& rhs) -> exponent {
+    return exponent{lhs.num * rhs.den + rhs.num * lhs.den, lhs.den * rhs.den};
+  }
+
+  /**
+   * @brief Subtracts two exponents.
+   *
+   * @param lhs The left-hand exponent.
+   * @param rhs The right-hand exponent.
+   *
+   * @return The reduced difference.
+   */
+  friend consteval auto operator-(const exponent& lhs, const exponent& rhs) -> exponent {
+    return exponent{lhs.num * rhs.den - rhs.num * lhs.den, lhs.den * rhs.den};
+  }
+
+}; // struct exponent
+
+/** @brief An SI dimension: the exponent of each of the seven SI base units. */
 struct dimension {
-  using length = Length;
-  using mass = Mass;
-  using time = Time;
-  using current = Current;
-  using temperature = Temperature;
-  using amount = Amount;
-  using luminosity = Luminosity;
+
+  exponent length{};
+  exponent mass{};
+  exponent time{};
+  exponent current{};
+  exponent temperature{};
+  exponent amount{};
+  exponent luminosity{};
+
+  /**
+   * @brief Compares two dimensions for equality.
+   *
+   * @param other The dimension to compare with.
+   *
+   * @return Whether every exponent of both dimensions is equal.
+   */
+  constexpr auto operator==(const dimension& other) const noexcept -> bool = default;
+
+  /**
+   * @brief The dimension of a product of two quantities.
+   *
+   * @param lhs The left-hand dimension.
+   * @param rhs The right-hand dimension.
+   *
+   * @return Each exponent of lhs and rhs added together.
+   */
+  friend consteval auto operator*(const dimension& lhs, const dimension& rhs) -> dimension {
+    return dimension{lhs.length + rhs.length, lhs.mass + rhs.mass, lhs.time + rhs.time, lhs.current + rhs.current, lhs.temperature + rhs.temperature, lhs.amount + rhs.amount, lhs.luminosity + rhs.luminosity};
+  }
+
+  /**
+   * @brief The dimension of a quotient of two quantities.
+   *
+   * @param lhs The left-hand (numerator) dimension.
+   * @param rhs The right-hand (denominator) dimension.
+   *
+   * @return Each exponent of rhs subtracted from lhs.
+   */
+  friend consteval auto operator/(const dimension& lhs, const dimension& rhs) -> dimension {
+    return dimension{lhs.length - rhs.length, lhs.mass - rhs.mass, lhs.time - rhs.time, lhs.current - rhs.current, lhs.temperature - rhs.temperature, lhs.amount - rhs.amount, lhs.luminosity - rhs.luminosity};
+  }
+
 }; // struct dimension
 
 /**
- * @brief The dimension of a product of two quantities: each exponent of Lhs and Rhs added together.
+ * @brief A dimension tag type: names a dimension value so that compiler diagnostics and debuggers show e.g. "length_dimension" instead of raw exponents.
  *
- * @tparam Lhs The left-hand dimension.
- * @tparam Rhs The right-hand dimension.
+ * @tparam Type The type to check.
  */
-template<typename Lhs, typename Rhs>
-struct dimension_multiply : dimension<
-  std::ratio_add<typename Lhs::length, typename Rhs::length>,
-  std::ratio_add<typename Lhs::mass, typename Rhs::mass>,
-  std::ratio_add<typename Lhs::time, typename Rhs::time>,
-  std::ratio_add<typename Lhs::current, typename Rhs::current>,
-  std::ratio_add<typename Lhs::temperature, typename Rhs::temperature>,
-  std::ratio_add<typename Lhs::amount, typename Rhs::amount>,
-  std::ratio_add<typename Lhs::luminosity, typename Rhs::luminosity>
-> { }; // struct dimension_multiply
+template<typename Type>
+concept dimension_tag = requires { { Type::value } -> std::same_as<const dimension&>; };
+
+/** @brief The dimension of a pure number. */
+struct dimensionless {
+  static constexpr auto value = dimension{};
+}; // struct dimensionless
+
+/** @brief The length dimension (metre). */
+struct length_dimension {
+  static constexpr auto value = dimension{.length = 1};
+}; // struct length_dimension
+
+/** @brief The mass dimension (kilogram). */
+struct mass_dimension {
+  static constexpr auto value = dimension{.mass = 1};
+}; // struct mass_dimension
+
+/** @brief The time dimension (second). */
+struct time_dimension {
+  static constexpr auto value = dimension{.time = 1};
+}; // struct time_dimension
+
+/** @brief The electric current dimension (ampere). */
+struct current_dimension {
+  static constexpr auto value = dimension{.current = 1};
+}; // struct current_dimension
+
+/** @brief The thermodynamic temperature dimension (kelvin). */
+struct temperature_dimension {
+  static constexpr auto value = dimension{.temperature = 1};
+}; // struct temperature_dimension
+
+/** @brief The area dimension (square metre). */
+struct area_dimension {
+  static constexpr auto value = length_dimension::value * length_dimension::value;
+}; // struct area_dimension
+
+/** @brief The volume dimension (cubic metre). */
+struct volume_dimension {
+  static constexpr auto value = area_dimension::value * length_dimension::value;
+}; // struct volume_dimension
+
+/** @brief The velocity dimension (metre per second). */
+struct velocity_dimension {
+  static constexpr auto value = length_dimension::value / time_dimension::value;
+}; // struct velocity_dimension
+
+/** @brief The acceleration dimension (metre per second squared). */
+struct acceleration_dimension {
+  static constexpr auto value = velocity_dimension::value / time_dimension::value;
+}; // struct acceleration_dimension
 
 /**
- * @brief The dimension of a quotient of two quantities: each exponent of Rhs subtracted from Lhs.
+ * @brief The tag of a dimension that has no named tag. Only produced by canonical_dimension_t.
  *
- * @tparam Lhs The left-hand (numerator) dimension.
- * @tparam Rhs The right-hand (denominator) dimension.
+ * @tparam Value The dimension's exponents.
  */
-template<typename Lhs, typename Rhs>
-struct dimension_division : dimension<
-  std::ratio_subtract<typename Lhs::length, typename Rhs::length>,
-  std::ratio_subtract<typename Lhs::mass, typename Rhs::mass>,
-  std::ratio_subtract<typename Lhs::time, typename Rhs::time>,
-  std::ratio_subtract<typename Lhs::current, typename Rhs::current>,
-  std::ratio_subtract<typename Lhs::temperature, typename Rhs::temperature>,
-  std::ratio_subtract<typename Lhs::amount, typename Rhs::amount>,
-  std::ratio_subtract<typename Lhs::luminosity, typename Rhs::luminosity>
-> { }; // struct dimension_division
+template<dimension Value>
+struct derived_dimension {
+  static constexpr auto value = Value;
+}; // struct derived_dimension
+
+namespace detail {
 
 /**
- * @brief Reduces a dimension_multiply/dimension_division result to its named dimension, where one is known (e.g. length * length to area_dimension). Falls through to the unreduced type when no named dimension matches.
+ * @brief Finds the first of Named whose value equals Value, falling back to derived_dimension<Value>.
  *
- * @tparam Dimension The dimension to reduce.
- *
- * @note This is a lookup table of known reductions, not general canonicalization: named dimensions (length_dimension, area_dimension, ...) are distinct types from the dimension_multiply/dimension_division that produced them (so that compiler diagnostics and debuggers show "area_dimension" instead of a raw ratio-exponent soup), so each reduction needs its own specialization below rather than falling out automatically. A product/quotient with no specialization here stays an unreduced dimension_multiply<...>/dimension_division<...> type — still dimensionally correct, just without a friendly name.
+ * @tparam Value The dimension to find.
+ * @tparam Named The named dimension tags to search.
  */
-template<typename Dimension>
-struct simplify_dimension {
-  using type = Dimension;
-}; // struct simplify_dimension
+template<dimension Value, dimension_tag... Named>
+struct find_dimension {
+  using type = derived_dimension<Value>;
+}; // struct find_dimension
 
-/** @brief See simplify_dimension. */
-template<typename Dimension>
-using simplify_dimension_t = typename simplify_dimension<Dimension>::type;
+/**
+ * @brief See find_dimension.
+ *
+ * @tparam Value The dimension to find.
+ * @tparam First The named dimension tag checked first.
+ * @tparam Rest The remaining named dimension tags.
+ */
+template<dimension Value, dimension_tag First, dimension_tag... Rest>
+struct find_dimension<Value, First, Rest...> : std::conditional_t<First::value == Value, std::type_identity<First>, find_dimension<Value, Rest...>> { }; // struct find_dimension
 
-struct dimensionless : dimension<std::ratio<0>, std::ratio<0>, std::ratio<0>, std::ratio<0>, std::ratio<0>, std::ratio<0>, std::ratio<0>> { };
-struct length_dimension : dimension<std::ratio<1>, std::ratio<0>, std::ratio<0>, std::ratio<0>, std::ratio<0>, std::ratio<0>, std::ratio<0>> { };
-struct mass_dimension : dimension<std::ratio<0>, std::ratio<1>, std::ratio<0>, std::ratio<0>, std::ratio<0>, std::ratio<0>, std::ratio<0>> { };
-struct time_dimension : dimension<std::ratio<0>, std::ratio<0>, std::ratio<1>, std::ratio<0>, std::ratio<0>, std::ratio<0>, std::ratio<0>> { };
-struct current_dimension : dimension<std::ratio<0>, std::ratio<0>, std::ratio<0>, std::ratio<1>, std::ratio<0>, std::ratio<0>, std::ratio<0>> { };
-struct temperature_dimension : dimension<std::ratio<0>, std::ratio<0>, std::ratio<0>, std::ratio<0>, std::ratio<1>, std::ratio<0>, std::ratio<0>> { };
+} // namespace detail
 
-struct area_dimension : dimension_multiply<length_dimension, length_dimension> { };
-struct volume_dimension : dimension_multiply<area_dimension, length_dimension> { };
-struct velocity_dimension : dimension_division<length_dimension, time_dimension> { };
-struct acceleration_dimension : dimension_division<velocity_dimension, time_dimension> { };
-
-template<>
-struct simplify_dimension<dimension_multiply<length_dimension, length_dimension>> {
-  using type = area_dimension;
-}; // struct simplify_dimension
-
-template<>
-struct simplify_dimension<dimension_multiply<area_dimension, length_dimension>> {
-  using type = volume_dimension;
-}; // struct simplify_dimension
-
-template<>
-struct simplify_dimension<dimension_division<area_dimension, length_dimension>> {
-  using type = length_dimension;
-}; // struct simplify_dimension
-
-template<>
-struct simplify_dimension<dimension_division<volume_dimension, length_dimension>> {
-  using type = area_dimension;
-}; // struct simplify_dimension
-
-template<>
-struct simplify_dimension<dimension_division<length_dimension, time_dimension>> {
-  using type = velocity_dimension;
-}; // struct simplify_dimension
-
-template<>
-struct simplify_dimension<dimension_division<velocity_dimension, time_dimension>> {
-  using type = acceleration_dimension;
-}; // struct simplify_dimension
-
-template<>
-struct simplify_dimension<dimension_division<length_dimension, length_dimension>> {
-  using type = dimensionless;
-}; // struct simplify_dimension
-
-template<>
-struct simplify_dimension<dimension_division<mass_dimension, mass_dimension>> {
-  using type = dimensionless;
-}; // struct simplify_dimension
-
-template<>
-struct simplify_dimension<dimension_division<time_dimension, time_dimension>> {
-  using type = dimensionless;
-}; // struct simplify_dimension
-
-template<>
-struct simplify_dimension<dimension_division<area_dimension, area_dimension>> {
-  using type = dimensionless;
-}; // struct simplify_dimension
-
-template<>
-struct simplify_dimension<dimension_division<volume_dimension, volume_dimension>> {
-  using type = dimensionless;
-}; // struct simplify_dimension
-
-template<>
-struct simplify_dimension<dimension_division<velocity_dimension, velocity_dimension>> {
-  using type = dimensionless;
-}; // struct simplify_dimension
+/**
+ * @brief The one tag type for a dimension value: its named tag (length_dimension, velocity_dimension, ...) if one exists, otherwise derived_dimension<Value>.
+ *
+ * @tparam Value The dimension's exponents.
+ *
+ * @note Every quantity operation goes through this alias, so the same physical dimension always resolves to the same type regardless of operand order (velocity * time is exactly length_dimension). A new named dimension needs a tag struct above and an entry in this list.
+ */
+template<dimension Value>
+using canonical_dimension_t = typename detail::find_dimension<Value, dimensionless, length_dimension, mass_dimension, time_dimension, current_dimension, temperature_dimension, area_dimension, volume_dimension, velocity_dimension, acceleration_dimension>::type;
 
 } // namespace sbx::units
 

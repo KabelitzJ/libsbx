@@ -218,7 +218,7 @@ auto statistics_panel::_draw_renderer_tab() -> void {
 
 auto statistics_panel::_draw_performance_tab() -> void {
   const auto delta_time = sbx::core::engine::delta_time();
-  const auto frame_time_ms = static_cast<std::float_t>(delta_time) * 1000.0f;
+  const auto frame_time_ms = sbx::units::milliseconds{delta_time}.value();
 
   _smoothed_frame_time_ms = frame_time_ms;
   _smoothed_frame_time_ms.update(delta_time, 10.0f);

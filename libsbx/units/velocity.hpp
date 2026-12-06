@@ -3,6 +3,9 @@
 #ifndef LIBSBX_UNITS_VELOCITY_HPP_
 #define LIBSBX_UNITS_VELOCITY_HPP_
 
+#include <cmath>
+#include <ratio>
+
 #include <libsbx/units/quantity.hpp>
 
 namespace sbx::units {

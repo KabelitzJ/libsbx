@@ -3,6 +3,8 @@
 
 #include <gtest/gtest.h>
 
+#include <concepts>
+
 #include <libsbx/units/time.hpp>
 
 using namespace sbx::units;
@@ -14,10 +16,11 @@ TEST(time_test, converting_between_scales_preserves_the_physical_duration) {
   EXPECT_FLOAT_EQ(milliseconds{seconds{1.0f}}.value(), 1000.0f);
 }
 
-TEST(time_test, addition_across_scales_converts_to_the_left_hand_scale) {
+TEST(time_test, addition_across_scales_yields_the_finer_scale) {
   const auto sum = minutes{1.0f} + seconds{30.0f};
 
-  EXPECT_FLOAT_EQ(sum.value(), 1.5f);
+  static_assert(std::same_as<decltype(sum), const seconds>);
+  EXPECT_FLOAT_EQ(sum.value(), 90.0f);
 }
 
 TEST(time_test, comparison_works_across_scales) {

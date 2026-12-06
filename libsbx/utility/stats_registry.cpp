@@ -13,7 +13,7 @@ auto record_scope(std::string_view name, const units::seconds& elapsed) -> void 
   auto lock = std::lock_guard{_scope_stats_mutex};
   auto& entry = _scope_stats[std::string{name}];
 
-  entry.last_milliseconds = static_cast<std::float_t>(elapsed) * 1000.0f;
+  entry.last_milliseconds = units::milliseconds{elapsed}.value();
   ++entry.sample_count;
 }
 

@@ -10,54 +10,12 @@ target_sources(
     "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/runtime.cpp"
     "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/application.cpp"
     "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/memory.cpp"
-  PUBLIC
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/application.hpp"
 )
 
-target_include_directories(
-  ${PROJECT_NAME}
-  PUBLIC
-    $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}>
-    $<INSTALL_INTERFACE:include>
-)
+target_include_directories(${PROJECT_NAME} PRIVATE ${PROJECT_SOURCE_DIR})
 
-target_link_libraries(
-  ${PROJECT_NAME}
-  PUBLIC
-    
-  PRIVATE
-    libsbx::libsbx
-)
+target_link_libraries(${PROJECT_NAME} PRIVATE libsbx::libsbx)
 
-set_target_properties(
-  ${PROJECT_NAME}
-  PROPERTIES
-    ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib
-    LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib
-    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin
-    POSITION_INDEPENDENT_CODE ON
-)
-
-target_compile_options(
-  ${PROJECT_NAME}
-  PRIVATE
-    -Wall 
-    -Wextra
-    -Wnon-virtual-dtor
-    -Wold-style-cast
-    -Wcast-align
-    -Wunused
-    -Woverloaded-virtual
-    -Wpedantic
-    -Wconversion
-    -Wsign-conversion
-    -Wnull-dereference
-    -Wdouble-promotion
-    -Wformat=2
-    -Wduplicated-cond
-    -Wduplicated-branches
-    -Wlogical-op
-    -Wuseless-cast
-)
+sbx_target_warnings(${PROJECT_NAME})
 
 install(TARGETS ${PROJECT_NAME} RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})

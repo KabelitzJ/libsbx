@@ -65,107 +65,19 @@ target_sources(
     "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/probe_baking.cpp"
     "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/widgets/vector_fields.cpp"
     "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/widgets/layer_fields.cpp"
-  PUBLIC
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/application.hpp"
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/editor_camera.hpp"
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/editor_ui_layer.hpp"
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/editor_state.hpp"
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/node_actions.hpp"
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/editor_actions.hpp"
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/surface_raycast.hpp"
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/viewport_placement.hpp"
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/editor_preferences.hpp"
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/play_mode_controller.hpp"
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/commands/command.hpp"
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/commands/scene_access.hpp"
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/commands/command_stack.hpp"
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/commands/composite_command.hpp"
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/commands/component_commands.hpp"
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/commands/field_diff.hpp"
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/commands/prefab_override.hpp"
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/commands/scene_commands.hpp"
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/commands/script_commands.hpp"
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/panels/editor_panel.hpp"
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/panels/hierarchy_panel.hpp"
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/panels/hierarchy_prefab_menu.hpp"
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/panels/inspector_panel.hpp"
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/panels/inspector_asset_pickers.hpp"
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/panels/inspector_component_sections.hpp"
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/panels/inspector_component_registry.hpp"
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/panels/inspector_script_section.hpp"
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/panels/asset_metadata.hpp"
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/panels/asset_browser_panel.hpp"
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/panels/logger_panel.hpp"
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/panels/history_panel.hpp"
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/panels/animation_graph_panel.hpp"
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/panels/shader_graph_panel.hpp"
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/panels/shader_graph_preview.hpp"
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/panels/shader_graph_preview_renderer.hpp"
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/panels/shader_graph_node_preview_manager.hpp"
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/panels/navigation_panel.hpp"
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/panels/project_settings_panel.hpp"
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/panels/preferences_panel.hpp"
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/viewport_window.hpp"
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/viewport_camera.hpp"
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/viewport_transform_gizmo.hpp"
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/viewport_view_gizmo.hpp"
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/viewport_overlays.hpp"
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/viewport_picking.hpp"
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/widgets/text_field.hpp"
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/widgets/dialog.hpp"
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/widgets/inline_rename.hpp"
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/widgets/vector_fields.hpp"
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/widgets/property_row.hpp"
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/widgets/prefab_override_menu.hpp"
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/widgets/layer_fields.hpp"
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/widgets/drag_session.hpp"
-    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/widgets/asset_path.hpp"
 )
 
-target_include_directories(
-  ${PROJECT_NAME}
-  PUBLIC
-    $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}>
-    $<INSTALL_INTERFACE:include>
-)
+target_include_directories(${PROJECT_NAME} PRIVATE ${PROJECT_SOURCE_DIR})
 
 target_link_libraries(
   ${PROJECT_NAME}
-  PUBLIC
-    libsbx::libsbx
-)
-
-set_target_properties(
-  ${PROJECT_NAME}
-  PROPERTIES
-    ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib
-    LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib
-    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin
-    POSITION_INDEPENDENT_CODE ON
-)
-
-target_compile_options(
-  ${PROJECT_NAME}
   PRIVATE
-    -Wall 
-    -Wextra
-    -Wnon-virtual-dtor
-    -Wold-style-cast
-    -Wcast-align
-    -Wunused
-    -Woverloaded-virtual
-    -Wpedantic
-    -Wconversion
-    -Wsign-conversion
-    -Wnull-dereference
-    -Wdouble-promotion
-    -Wformat=2
-    -Wduplicated-cond
-    -Wduplicated-branches
-    -Wlogical-op
-    -Wuseless-cast
+    libsbx::libsbx
+    imgui-node-editor::imgui-node-editor
+    imguizmo::imguizmo
+    implot::implot
 )
 
-add_dependencies(${PROJECT_NAME} sbx_scripting_managed sbx_scripting_core)
+sbx_target_warnings(${PROJECT_NAME})
 
 install(TARGETS ${PROJECT_NAME} RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})

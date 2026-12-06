@@ -3,6 +3,7 @@
 #ifndef LIBSBX_UNITS_MASS_HPP_
 #define LIBSBX_UNITS_MASS_HPP_
 
+#include <cmath>
 #include <ratio>
 
 #include <libsbx/units/quantity.hpp>
@@ -23,14 +24,22 @@ struct unit_formatter<mass_dimension, std::ratio<1>> {
   static constexpr auto symbol = "kg";
 }; // struct unit_formatter
 
-/** @brief Literal suffix for constructing mass quantities directly, e.g. `2.5_kg`. */
+/** @brief Literal suffixes for constructing mass quantities directly, e.g. `250.0_g`, `2.5_kg`. */
 namespace literals {
 
-constexpr auto operator""_kg(long double value) -> kilograms {
+consteval auto operator""_g(long double value) -> grams {
+  return grams{static_cast<typename grams::representation_type>(value)};
+}
+
+consteval auto operator""_g(unsigned long long int value) -> grams {
+  return grams{static_cast<typename grams::representation_type>(value)};
+}
+
+consteval auto operator""_kg(long double value) -> kilograms {
   return kilograms{static_cast<typename kilograms::representation_type>(value)};
 }
 
-constexpr auto operator""_kg(unsigned long long int value) -> kilograms {
+consteval auto operator""_kg(unsigned long long int value) -> kilograms {
   return kilograms{static_cast<typename kilograms::representation_type>(value)};
 }
 

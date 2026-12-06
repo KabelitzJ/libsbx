@@ -23,8 +23,6 @@
 
 #include <libsbx/assets/assets_module.hpp>
 
-#include <libsbx/render/scene_renderer_module.hpp>
-
 namespace sbx::canvas {
 
 auto canvas_module::update() -> void {
@@ -33,7 +31,7 @@ auto canvas_module::update() -> void {
   auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
   auto& scene = scenes_module.active_scene();
   auto& assets_module = core::engine::get_module<assets::assets_module>();
-  auto& scene_renderer_module = core::engine::get_module<render::scene_renderer_module>();
+  const auto& scene_view = scenes_module.view();
 
   // See _text_shape_cache's doc comment: a scene swap (e.g. exiting play mode) means every cached
   // uuid names a node in a registry that may no longer even exist, so drop them all rather than
@@ -54,9 +52,8 @@ auto canvas_module::update() -> void {
     }
   }
 
-  const auto target_extent = scene_renderer_module.target_extent();
-  const auto screen_size = math::vector2{static_cast<std::float_t>(target_extent.x()), static_cast<std::float_t>(target_extent.y())};
-  const auto mouse_position = platform::input::mouse_position() - scene_renderer_module.viewport_offset();
+  const auto screen_size = math::vector2{static_cast<std::float_t>(scene_view.target_extent.x()), static_cast<std::float_t>(scene_view.target_extent.y())};
+  const auto mouse_position = platform::input::mouse_position() - scene_view.viewport_offset;
   const auto white_texture_index = assets_module.white_texture()->index();
 
   _draw_list.clear();
@@ -162,7 +159,7 @@ auto canvas_module::update() -> void {
       // *actually* rendering this frame -- the editor's own fly-camera while play_state is "edit",
       // the scene's own active camera otherwise -- not just scene.active_camera() unconditionally,
       // or a world-space canvas would only ever line up correctly once you press Play.
-      const auto camera = scene_renderer_module.effective_camera();
+      const auto camera = scenes_module.effective_camera();
 
       if (!camera.is_active) {
         continue;

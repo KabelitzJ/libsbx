@@ -38,7 +38,6 @@
 #include <libsbx/render/presentation_module.hpp>
 #include <libsbx/render/scene_renderer.hpp>
 #include <libsbx/render/compositor.hpp>
-#include <libsbx/render/debug/debug_draw.hpp>
 #include <libsbx/render/particles/particle_pool.hpp>
 #include <libsbx/render/probes/cubemap_capture.hpp>
 
@@ -64,37 +63,6 @@ public:
   auto record(graphics::command_buffer& command_buffer, math::vector2u extent) -> void override;
 
   /**
-   * @brief Overrides the render extent, e.g. with the editor's Viewport panel size.
-   *
-   * @param extent The extent, or {0, 0} for the swapchain extent.
-   */
-  auto set_viewport_extent(math::vector2u extent) -> void;
-
-  /**
-   * @brief The extent rendered at this frame: the override if set, otherwise the swapchain extent.
-   *
-   * @return The render extent.
-   */
-  [[nodiscard]] auto target_extent() const noexcept -> math::vector2u {
-    return _target_extent;
-  }
-
-  auto set_viewport_offset(math::vector2 offset) -> void;
-
-  [[nodiscard]] auto viewport_offset() const noexcept -> math::vector2 {
-    return _viewport_offset;
-  }
-
-  /**
-   * @brief Overrides the camera rendered with, e.g. the editor's fly camera. The environment and skybox still come from the scene's active camera.
-   *
-   * @param override The camera, or nullopt for the scene's active camera.
-   */
-  auto set_camera_override(std::optional<camera_data> override) -> void {
-    _camera_override = override;
-  }
-
-  /**
    * @brief Queues a cubemap capture of the scene from @p position, rendered one face per frame in place of the normal view, without the grid, debug draw or selection outline.
    *
    * The scene keeps simulating meanwhile, and the viewport shows the faces while they render.
@@ -111,13 +79,6 @@ public:
   [[nodiscard]] auto is_capturing() const noexcept -> bool {
     return !_capture_jobs.empty();
   }
-
-  /**
-   * @brief The camera this frame renders with: the override if set, otherwise the scene's active camera. World-space canvases follow it.
-   *
-   * @return The effective camera.
-   */
-  [[nodiscard]] auto effective_camera() -> camera_data;
 
   /**
    * @brief The final tonemapped image; the editor samples it for its Viewport panel.
@@ -244,15 +205,6 @@ public:
 
   auto shadow_cascade_debug_enabled() const -> bool;
 
-  /**
-   * @brief The shared immediate-mode line accumulator; debug_draw_pass draws and clears it every frame.
-   *
-   * @return The accumulator.
-   */
-  [[nodiscard]] auto debug_draw() noexcept -> render::debug_draw& {
-    return _debug_draw;
-  }
-
   /** @brief Discards every live GPU-path particle immediately, e.g. when play mode stops. */
   auto reset_particles() -> void;
 
@@ -375,13 +327,6 @@ private:
 
   [[nodiscard]] auto _build_packet() -> render_packet;
 
-  /**
-   * @brief The override camera if set, otherwise derived from the scene's active camera.
-   *
-   * @return The camera.
-   */
-  [[nodiscard]] auto _resolve_camera_data() -> camera_data;
-
   // GPU-path emitters: claims or keeps alive the emitter's pool slot and appends a snapshot if it is playing. Runs at render cadence.
   auto _extract_gpu_particle_emitter(render_packet& packet, const assets::particle_emitter& config, scenes::particle_emitter& runtime, const scenes::particle_effect& instance, const math::matrix4x4& world, std::float_t delta_time) -> void;
 
@@ -452,7 +397,6 @@ private:
 
   render_packet _work_packet{};
   bool _has_rendered{false};
-  std::optional<camera_data> _camera_override{};
 
   struct capture_job {
     math::vector3 position;
@@ -533,11 +477,10 @@ private:
   std::array<graphics::image_handle, 2u> _jump_flood_images{};
   std::array<std::uint32_t, 2u> _jump_flood_indices{};
 
+  // The extent the render targets were last sized to. Render thread only; the main thread reads scenes_module::view().target_extent.
   math::vector2u _target_extent{};
   graphics::samples _sample_count{graphics::samples::count_1};
   graphics::samples _target_sample_count{graphics::samples::count_1};
-  math::vector2u _viewport_extent{0u, 0u};
-  math::vector2 _viewport_offset{0.0f, 0.0f};
 
   render_graph _graph{};
 
@@ -653,8 +596,6 @@ private:
 
   // Written on the render thread, read by the editor on the main thread.
   std::array<std::atomic<std::uint64_t>, max_lod_levels> _lod_triangles{};
-
-  render::debug_draw _debug_draw{};
 
   // GPU-path particle pools, one per blend mode. unique_ptr because they are built after _ensure_resources() and passes keep references to them.
   std::unique_ptr<particle_pool> _particle_pool_additive{};

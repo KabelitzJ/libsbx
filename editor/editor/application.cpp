@@ -105,12 +105,12 @@ auto application::update() -> void {
   }
 
   // The editor camera while editing, otherwise the scene's own camera.
-  auto& scene_renderer_module = sbx::core::engine::get_module<sbx::render::scene_renderer_module>();
+  auto& view = sbx::core::engine::get_module<sbx::scenes::scenes_module>().view();
 
   if (editor_module.play_state() == editor::play_state::edit) {
-    scene_renderer_module.set_camera_override(editor_module.edit_camera_data(scene));
+    view.camera_override = editor_module.edit_camera_data(scene);
   } else {
-    scene_renderer_module.set_camera_override(std::nullopt);
+    view.camera_override = std::nullopt;
   }
 }
 

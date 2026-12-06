@@ -83,8 +83,8 @@ auto editor_camera::update() -> void {
   _transform.rotation = rotation;
 }
 
-auto editor_camera::to_camera_data() const -> sbx::render::camera_data {
-  auto data = sbx::render::camera_data{};
+auto editor_camera::to_camera_data() const -> sbx::scenes::camera_data {
+  auto data = sbx::scenes::camera_data{};
 
   data.view = sbx::math::matrix4x4::inverted(world_matrix());
   data.position = _transform.position;

@@ -21,8 +21,7 @@
 
 #include <libsbx/utility/profiler.hpp>
 
-#include <libsbx/render/scene_renderer_module.hpp>
-#include <libsbx/render/debug/debug_draw.hpp>
+#include <libsbx/scenes/debug_draw.hpp>
 
 #include <libsbx/physics/narrowphase.hpp>
 #include <libsbx/physics/epa.hpp>
@@ -1311,8 +1310,7 @@ auto physics_module::late_update() -> void {
 }
 
 auto physics_module::_submit_debug_draw(scenes::scene& scene) -> void {
-  auto& scene_renderer_module = core::engine::get_module<render::scene_renderer_module>();
-  auto& debug_draw = scene_renderer_module.debug_draw();
+  auto& debug_draw = core::engine::get_module<scenes::scenes_module>().debug_draw();
 
   if (_debug_draw_flags.colliders) {
     auto& assets_module = core::engine::get_module<assets::assets_module>();

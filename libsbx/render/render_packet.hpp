@@ -18,13 +18,16 @@
 #include <libsbx/assets/material.hpp>
 #include <libsbx/assets/mesh.hpp>
 
-#include <libsbx/scenes/post_process.hpp>
 #include <libsbx/scenes/instance_buffer.hpp>
+#include <libsbx/scenes/debug_draw.hpp>
+#include <libsbx/scenes/view.hpp>
 #include <libsbx/assets/texture2d.hpp>
 #include <libsbx/assets/environment_map.hpp>
 #include <libsbx/assets/particle_effect.hpp>
 
 #include <libsbx/utility/hash.hpp>
+
+#include <libsbx/canvas/canvas_draw_list.hpp>
 
 #include <libsbx/render/particles/particle_data.hpp>
 
@@ -150,16 +153,6 @@ struct skin_dispatch {
   std::uint32_t vertex_count{0u};
 }; // struct skin_dispatch
 
-struct camera_data {
-  math::matrix4x4 view{math::matrix4x4::identity};
-  math::vector3 position{0.0f, 0.0f, 0.0f};
-  std::float_t fov_degrees{60.0f};
-  std::float_t near_plane{0.1f};
-  std::float_t far_plane{1000.0f};
-  scenes::post_process_settings post_process{};
-  bool is_active{false};
-}; // struct camera_data
-
 enum class light_type : std::uint32_t {
   directional = 0u,
   point = 1u,
@@ -275,7 +268,15 @@ struct particle_emitter_snapshot {
 }; // struct particle_emitter_snapshot
 
 struct render_packet {
-  camera_data camera{};
+  scenes::camera_data camera{};
+
+  // The editor's Viewport panel size, or {0, 0} for the swapchain extent record() is given.
+  math::vector2u viewport_extent{0u, 0u};
+
+  // This frame's debug lines and canvas geometry, swapped out of scenes_module and canvas_module in prepare().
+  scenes::debug_draw debug_draw{};
+  canvas::canvas_draw_list canvas{};
+
   std::vector<draw_command> opaque_commands{};
   std::vector<draw_command> transparent_commands{};
   std::vector<draw_command> shadow_caster_commands{};

@@ -62,7 +62,7 @@ auto scene_renderer_panel::draw(editor_state& state) -> void {
   auto& scene_renderer_module = sbx::core::engine::get_module<sbx::render::scene_renderer_module>();
   auto& frame_context = graphics_module.frame_context();
 
-  const auto extent = scene_renderer_module.target_extent();
+  const auto extent = sbx::core::engine::get_module<sbx::scenes::scenes_module>().view().target_extent;
 
   if (ImGui::BeginTable("##scene_renderer_header_table", 2, table_flags)) {
     _setup_label_value_columns();

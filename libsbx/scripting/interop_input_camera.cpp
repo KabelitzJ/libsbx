@@ -59,8 +59,7 @@ auto interop::camera_get_viewport(math::vector2* viewport) -> void {
     return;
   }
 
-  auto& scene_renderer_module = core::engine::get_module<render::scene_renderer_module>();
-  const auto extent = scene_renderer_module.target_extent();
+  const auto extent = core::engine::get_module<scenes::scenes_module>().view().target_extent;
 
   *viewport = math::vector2{static_cast<std::float_t>(extent.x()), static_cast<std::float_t>(extent.y())};
 }
@@ -73,9 +72,7 @@ auto interop::camera_get_viewport_offset(math::vector2* offset) -> void {
     return;
   }
 
-  auto& scene_renderer_module = core::engine::get_module<render::scene_renderer_module>();
-
-  *offset = scene_renderer_module.viewport_offset();
+  *offset = core::engine::get_module<scenes::scenes_module>().view().viewport_offset;
 }
 
 auto interop::render_settings_set_wireframe_enabled(bool enabled) -> void {
@@ -111,9 +108,8 @@ auto interop::camera_screen_point_to_ray(math::ray* ray, math::vector2* position
 
   const auto& camera = node.get_component<scenes::camera>();
 
-  auto& scene_renderer_module = core::engine::get_module<render::scene_renderer_module>();
-  const auto extent = scene_renderer_module.target_extent();
-  const auto offset = scene_renderer_module.viewport_offset();
+  const auto extent = scenes_module.view().target_extent;
+  const auto offset = scenes_module.view().viewport_offset;
 
   const auto aspect = (extent.y() > 0u) ? (static_cast<std::float_t>(extent.x()) / static_cast<std::float_t>(extent.y())) : 1.0f;
 
@@ -156,9 +152,8 @@ auto interop::camera_world_to_screen_point(math::vector3* world_position, math::
 
   const auto& camera = node.get_component<scenes::camera>();
 
-  auto& scene_renderer_module = core::engine::get_module<render::scene_renderer_module>();
-  const auto extent = scene_renderer_module.target_extent();
-  const auto offset = scene_renderer_module.viewport_offset();
+  const auto extent = scenes_module.view().target_extent;
+  const auto offset = scenes_module.view().viewport_offset;
 
   const auto aspect = (extent.y() > 0u) ? (static_cast<std::float_t>(extent.x()) / static_cast<std::float_t>(extent.y())) : 1.0f;
 

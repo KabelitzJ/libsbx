@@ -2,15 +2,15 @@
 // Copyright (c) 2026 Jonas Kabelitz
 
 /**
- * @file libsbx/render/debug/debug_draw.hpp
+ * @file libsbx/scenes/debug_draw.hpp
  *
- * @brief An immediate-mode line accumulator, owned by scene_renderer_module and drawn by debug_draw_pass.
+ * @brief An immediate-mode line accumulator, owned by scenes_module and drawn by the renderer.
  *
- * @ingroup libsbx-render
+ * @ingroup libsbx-scenes
  */
 
-#ifndef LIBSBX_RENDER_DEBUG_DEBUG_DRAW_HPP_
-#define LIBSBX_RENDER_DEBUG_DEBUG_DRAW_HPP_
+#ifndef LIBSBX_SCENES_DEBUG_DRAW_HPP_
+#define LIBSBX_SCENES_DEBUG_DRAW_HPP_
 
 #include <cstdint>
 #include <vector>
@@ -21,7 +21,7 @@
 #include <libsbx/math/volume.hpp>
 #include <libsbx/math/color.hpp>
 
-namespace sbx::render {
+namespace sbx::scenes {
 
 /** @brief One vertex of debug_draw_pass's vertex-pulled buffer; matches debug_draw.slang's `debug_vertex`. */
 struct debug_vertex {
@@ -29,7 +29,11 @@ struct debug_vertex {
   math::color color;
 }; // struct debug_vertex
 
-/** @brief Immediate-mode line accumulator: call add_*() every frame the geometry should show; debug_draw_pass draws and clears it. */
+/**
+ * @brief Immediate-mode line accumulator: call add_*() every frame the geometry should show.
+ *
+ * The renderer swaps the lines into its render packet once per frame, which leaves this empty; scenes_module clears it at the start of every frame in case no frame was rendered.
+ */
 class debug_draw final {
 
 public:
@@ -116,6 +120,6 @@ private:
 
 }; // class debug_draw
 
-} // namespace sbx::render
+} // namespace sbx::scenes
 
-#endif // LIBSBX_RENDER_DEBUG_DEBUG_DRAW_HPP_
+#endif // LIBSBX_SCENES_DEBUG_DRAW_HPP_

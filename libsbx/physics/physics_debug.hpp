@@ -4,7 +4,7 @@
 /**
  * @file libsbx/physics/physics_debug.hpp
  *
- * @brief Physics debug wireframes submitted to render::debug_draw; physics_module::late_update() is the only caller.
+ * @brief Physics debug wireframes submitted to scenes::debug_draw; physics_module::late_update() is the only caller.
  *
  * @ingroup libsbx-physics
  */
@@ -16,7 +16,7 @@
 #include <libsbx/math/vector3.hpp>
 #include <libsbx/math/color.hpp>
 
-#include <libsbx/render/debug/debug_draw.hpp>
+#include <libsbx/scenes/debug_draw.hpp>
 
 #include <span>
 
@@ -59,7 +59,7 @@ struct debug_draw_flags {
  * @param scale The pose's per-axis scale.
  * @param color The line color.
  */
-auto draw_convex_shape(render::debug_draw& debug_draw, const convex_shape& shape, const math::matrix4x4& matrix, const math::vector3& scale, const math::color& color) -> void;
+auto draw_convex_shape(scenes::debug_draw& debug_draw, const convex_shape& shape, const math::matrix4x4& matrix, const math::vector3& scale, const math::color& color) -> void;
 
 /**
  * @brief Draws every polygon edge, with unlinked edges (walls or failed links) in @p boundary_color so seams that look continuous but aren't pathable stand out.
@@ -69,11 +69,11 @@ auto draw_convex_shape(render::debug_draw& debug_draw, const convex_shape& shape
  * @param color The edge color.
  * @param boundary_color The unlinked edge color.
  */
-auto draw_navmesh(render::debug_draw& debug_draw, const navmesh& mesh, const math::color& color, const math::color& boundary_color) -> void;
+auto draw_navmesh(scenes::debug_draw& debug_draw, const navmesh& mesh, const math::color& color, const math::color& boundary_color) -> void;
 
-auto draw_nav_path(render::debug_draw& debug_draw, std::span<const straight_path_point> path, const math::color& color) -> void;
+auto draw_nav_path(scenes::debug_draw& debug_draw, std::span<const straight_path_point> path, const math::color& color) -> void;
 
-auto draw_nav_agent(render::debug_draw& debug_draw, const nav_agent& agent, const math::vector3& position, const math::color& color) -> void;
+auto draw_nav_agent(scenes::debug_draw& debug_draw, const nav_agent& agent, const math::vector3& position, const math::color& color) -> void;
 
 } // namespace sbx::physics
 

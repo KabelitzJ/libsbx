@@ -42,19 +42,17 @@ editor_module::~editor_module() {
 auto editor_module::enter_play_mode() -> void {
   _play_mode.enter_play_mode();
 
-  auto& scene_renderer_module = sbx::core::engine::get_module<sbx::render::scene_renderer_module>();
-
-  scene_renderer_module.set_camera_override(std::nullopt);
-  scene_renderer_module.set_grid_enabled(false);
+  sbx::core::engine::get_module<sbx::scenes::scenes_module>().view().camera_override = std::nullopt;
+  sbx::core::engine::get_module<sbx::render::scene_renderer_module>().set_grid_enabled(false);
 }
 
 auto editor_module::exit_play_mode() -> void {
   _play_mode.exit_play_mode();
 
-  auto& scene_renderer_module = sbx::core::engine::get_module<sbx::render::scene_renderer_module>();
+  auto& scenes_module = sbx::core::engine::get_module<sbx::scenes::scenes_module>();
 
-  scene_renderer_module.set_camera_override(edit_camera_data(sbx::core::engine::get_module<sbx::scenes::scenes_module>().active_scene()));
-  scene_renderer_module.set_grid_enabled(true);
+  scenes_module.view().camera_override = edit_camera_data(scenes_module.active_scene());
+  sbx::core::engine::get_module<sbx::render::scene_renderer_module>().set_grid_enabled(true);
 
   // The reload above rebuilds the whole registry, so any command pushed during the play session
   // now references stale entities/state — drop them. Entering Play does not clear (@ref
@@ -72,7 +70,7 @@ auto editor_module::preview_camera_node(sbx::scenes::scene& scene) const -> sbx:
   return node.is_valid() && node.has_component<sbx::scenes::camera>() ? node : sbx::scenes::node{};
 }
 
-auto editor_module::edit_camera_data(sbx::scenes::scene& scene) const -> sbx::render::camera_data {
+auto editor_module::edit_camera_data(sbx::scenes::scene& scene) const -> sbx::scenes::camera_data {
   auto node = preview_camera_node(scene);
 
   if (!node.is_valid()) {
@@ -83,7 +81,7 @@ auto editor_module::edit_camera_data(sbx::scenes::scene& scene) const -> sbx::re
   const auto& camera = node.get_component<sbx::scenes::camera>();
   const auto& world = node.get_component<sbx::scenes::world_transform>();
 
-  auto data = sbx::render::camera_data{};
+  auto data = sbx::scenes::camera_data{};
   data.view = world.inverse;
   data.position = sbx::math::vector3{world.matrix[3]};
   data.fov_degrees = camera.fov_degrees;

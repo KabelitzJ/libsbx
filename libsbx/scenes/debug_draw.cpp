@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Jonas Kabelitz
-#include <libsbx/render/debug/debug_draw.hpp>
+#include <libsbx/scenes/debug_draw.hpp>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <numbers>
 
-namespace sbx::render {
+namespace sbx::scenes {
 
 auto debug_draw::add_line(const math::vector3& start, const math::vector3& end, const math::color& color) -> void {
   _vertices.push_back(debug_vertex{math::vector4{start, 1.0f}, color});
@@ -154,4 +154,4 @@ auto debug_draw::add_wire_circle(const math::vector3& center, const math::vector
   _add_arc(center, axis_a, axis_b, radius, 0.0f, tau, color, segments);
 }
 
-} // namespace sbx::render
+} // namespace sbx::scenes

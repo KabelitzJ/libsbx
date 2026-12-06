@@ -818,7 +818,7 @@ auto interop::debug_draw_line(math::vector3* start, math::vector3* end, math::co
     return;
   }
 
-  core::engine::get_module<render::scene_renderer_module>().debug_draw().add_line(*start, *end, *color);
+  core::engine::get_module<scenes::scenes_module>().debug_draw().add_line(*start, *end, *color);
 }
 
 auto interop::debug_draw_wire_sphere(math::vector3* center, std::float_t radius, math::color* color) -> void {
@@ -826,7 +826,7 @@ auto interop::debug_draw_wire_sphere(math::vector3* center, std::float_t radius,
     return;
   }
 
-  core::engine::get_module<render::scene_renderer_module>().debug_draw().add_wire_sphere(*center, radius, *color);
+  core::engine::get_module<scenes::scenes_module>().debug_draw().add_wire_sphere(*center, radius, *color);
 }
 
 auto interop::debug_draw_wire_box(math::vector3* center, math::quaternion* rotation, math::vector3* half_extents, math::color* color) -> void {
@@ -836,7 +836,7 @@ auto interop::debug_draw_wire_box(math::vector3* center, math::quaternion* rotat
 
   const auto matrix = math::matrix4x4::translated(math::matrix4x4::identity, *center) * math::matrix_cast<math::matrix4x4>(*rotation);
 
-  core::engine::get_module<render::scene_renderer_module>().debug_draw().add_wire_box(matrix, *half_extents, *color);
+  core::engine::get_module<scenes::scenes_module>().debug_draw().add_wire_box(matrix, *half_extents, *color);
 }
 
 auto interop::debug_draw_wire_circle(math::vector3* center, math::vector3* normal, std::float_t radius, math::color* color) -> void {
@@ -844,7 +844,7 @@ auto interop::debug_draw_wire_circle(math::vector3* center, math::vector3* norma
     return;
   }
 
-  core::engine::get_module<render::scene_renderer_module>().debug_draw().add_wire_circle(*center, *normal, radius, *color);
+  core::engine::get_module<scenes::scenes_module>().debug_draw().add_wire_circle(*center, *normal, radius, *color);
 }
 
 auto interop::decal_get(std::uint64_t uuid, decal_component_data* out_value) -> void {

@@ -6,7 +6,7 @@
 
 #include <libsbx/utility/overload.hpp>
 
-#include <libsbx/render/debug/debug_draw.hpp>
+#include <libsbx/scenes/debug_draw.hpp>
 
 namespace sbx::physics {
 
@@ -24,7 +24,7 @@ auto debug_color_for(body_type type, bool is_sleeping) -> math::color {
   return is_sleeping ? base * 0.5f : base;
 }
 
-auto draw_convex_shape(render::debug_draw& debug_draw, const convex_shape& shape, const math::matrix4x4& matrix, const math::vector3& scale, const math::color& color) -> void {
+auto draw_convex_shape(scenes::debug_draw& debug_draw, const convex_shape& shape, const math::matrix4x4& matrix, const math::vector3& scale, const math::color& color) -> void {
   std::visit(utility::overload(
     [&](const sphere& shape) {
       // Non-uniform scale draws with scale.x as the radius; collision is still exact.
@@ -67,7 +67,7 @@ auto draw_convex_shape(render::debug_draw& debug_draw, const convex_shape& shape
   ), shape);
 }
 
-auto draw_navmesh(render::debug_draw& debug_draw, const navmesh& mesh, const math::color& color, const math::color& boundary_color) -> void {
+auto draw_navmesh(scenes::debug_draw& debug_draw, const navmesh& mesh, const math::color& color, const math::color& boundary_color) -> void {
   for (const auto& poly : mesh.polys) {
     const auto count = poly.verts.size();
 
@@ -82,7 +82,7 @@ auto draw_navmesh(render::debug_draw& debug_draw, const navmesh& mesh, const mat
   }
 }
 
-auto draw_nav_path(render::debug_draw& debug_draw, std::span<const straight_path_point> path, const math::color& color) -> void {
+auto draw_nav_path(scenes::debug_draw& debug_draw, std::span<const straight_path_point> path, const math::color& color) -> void {
   constexpr auto corner_size = 0.1f;
 
   for (auto i = std::size_t{0}; i < path.size(); ++i) {
@@ -94,7 +94,7 @@ auto draw_nav_path(render::debug_draw& debug_draw, std::span<const straight_path
   }
 }
 
-auto draw_nav_agent(render::debug_draw& debug_draw, const nav_agent& agent, const math::vector3& position, const math::color& color) -> void {
+auto draw_nav_agent(scenes::debug_draw& debug_draw, const nav_agent& agent, const math::vector3& position, const math::color& color) -> void {
   const auto matrix = math::matrix4x4::translated(math::matrix4x4::identity, position);
 
   debug_draw.add_wire_cylinder(matrix, agent.radius, agent.height * 0.5f, color);

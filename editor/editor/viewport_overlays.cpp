@@ -192,7 +192,7 @@ auto draw_camera_frustum_gizmo(editor_state& state, const ImVec2& viewport_size)
     return sbx::math::vector3{point.x(), point.y(), point.z()};
   };
 
-  auto& debug_draw = sbx::core::engine::get_module<sbx::render::scene_renderer_module>().debug_draw();
+  auto& debug_draw = sbx::core::engine::get_module<sbx::scenes::scenes_module>().debug_draw();
   const auto color = sbx::math::color::yellow();
 
   for (auto i = std::size_t{0u}; i < 4u; ++i) {
@@ -221,7 +221,7 @@ auto draw_audio_source_gizmo(editor_state& state) -> void {
 
   const auto center = sbx::math::vector3{node.world_matrix()[3]};
 
-  auto& debug_draw = sbx::core::engine::get_module<sbx::render::scene_renderer_module>().debug_draw();
+  auto& debug_draw = sbx::core::engine::get_module<sbx::scenes::scenes_module>().debug_draw();
 
   debug_draw.add_wire_sphere(center, source.min_distance, sbx::math::color::cyan(), 32u);
   debug_draw.add_wire_sphere(center, source.max_distance, sbx::math::color::blue(), 48u);
@@ -236,7 +236,7 @@ auto draw_volume_gizmos(editor_state& state) -> void {
     return;
   }
 
-  auto& debug_draw = sbx::core::engine::get_module<sbx::render::scene_renderer_module>().debug_draw();
+  auto& debug_draw = sbx::core::engine::get_module<sbx::scenes::scenes_module>().debug_draw();
   const auto& world = node.world_matrix();
 
   // The unit cube under the node's transform, with an arrow along the projection direction.
@@ -276,7 +276,7 @@ auto draw_animator_ik_gizmo(editor_state& state) -> void {
   const auto& pose = node.get_component<sbx::scenes::skeleton_pose>();
   const auto& world = node.world_matrix();
 
-  auto& debug_draw = sbx::core::engine::get_module<sbx::render::scene_renderer_module>().debug_draw();
+  auto& debug_draw = sbx::core::engine::get_module<sbx::scenes::scenes_module>().debug_draw();
 
   const auto joint_world = [&](std::int32_t joint) -> std::optional<sbx::math::vector3> {
     if (joint < 0 || static_cast<std::size_t>(joint) >= pose.joint_world_matrices.size()) {
@@ -335,7 +335,7 @@ auto draw_character_controller_gizmo(editor_state& state) -> void {
   const auto center = sbx::math::vector3{node.world_matrix()[3]} + controller.center;
   const auto matrix = sbx::math::matrix4x4::translated(sbx::math::matrix4x4::identity, center);
 
-  auto& debug_draw = sbx::core::engine::get_module<sbx::render::scene_renderer_module>().debug_draw();
+  auto& debug_draw = sbx::core::engine::get_module<sbx::scenes::scenes_module>().debug_draw();
 
   debug_draw.add_wire_capsule(matrix, shape.radius, shape.half_height, sbx::math::color::green(), 24u);
 }

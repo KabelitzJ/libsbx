@@ -25,8 +25,11 @@
 #include <libsbx/graphics/pipeline/shader.hpp>
 #include <libsbx/graphics/pipeline/shader_compiler.hpp>
 
-#include <libsbx/render/scene_renderer_module.hpp>
-#include <libsbx/render/debug/debug_draw.hpp>
+#include <libsbx/core/engine.hpp>
+
+#include <libsbx/graphics/graphics_module.hpp>
+
+#include <libsbx/scenes/debug_draw.hpp>
 
 namespace sbx::render {
 
@@ -91,9 +94,7 @@ auto debug_draw_pass::declare(graphics_pass_builder& builder, const graph_resour
 }
 
 auto debug_draw_pass::should_execute(const render_context& context, std::uint32_t /*group*/) const -> bool {
-  auto& scene_renderer_module = core::engine::get_module<render::scene_renderer_module>();
-
-  return context.packet->camera.is_active && !context.is_capture && !scene_renderer_module.debug_draw().vertices().empty();
+  return context.packet->camera.is_active && !context.is_capture && !context.packet->debug_draw.vertices().empty();
 }
 
 auto debug_draw_pass::execute(render_context& context, std::uint32_t /*group*/) -> void {
@@ -105,10 +106,7 @@ auto debug_draw_pass::execute(render_context& context, std::uint32_t /*group*/) 
   auto& bindless_table = graphics_module.bindless_table();
   auto& registry = graphics_module.resource_registry();
 
-  auto& scene_renderer_module = core::engine::get_module<render::scene_renderer_module>();
-  auto& debug_draw = scene_renderer_module.debug_draw();
-
-  const auto& vertices = debug_draw.vertices();
+  const auto& vertices = context.packet->debug_draw.vertices();
 
   const auto slot = context.slot;
 
@@ -120,7 +118,7 @@ auto debug_draw_pass::execute(render_context& context, std::uint32_t /*group*/) 
     const auto new_capacity = static_cast<std::size_t>(static_cast<std::float_t>(vertices.size()) * growth_factor) + 1u;
 
     _buffers[slot] = registry.emplace<graphics::buffer>(graphics::buffer::create_info{
-      .size = new_capacity * sizeof(render::debug_vertex),
+      .size = new_capacity * sizeof(scenes::debug_vertex),
       .usage = graphics::buffer_usage::device_address | graphics::buffer_usage::storage,
       .memory = graphics::memory_usage::host_write,
       .name = "Debug Draw Vertices"
@@ -143,8 +141,6 @@ auto debug_draw_pass::execute(render_context& context, std::uint32_t /*group*/) 
   context.command_buffer->push_constants(bindless_table.pipeline_layout(), graphics::bindless_table::push_constant_stages, 0u, memory::as_bytes(values));
 
   context.command_buffer->draw(static_cast<std::uint32_t>(vertices.size()), 1u, 0u, 0u);
-
-  debug_draw.clear();
 }
 
 } // namespace sbx::render

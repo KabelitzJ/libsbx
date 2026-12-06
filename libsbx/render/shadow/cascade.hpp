@@ -37,7 +37,7 @@ struct cascade_info {
  *
  * @return The cascades.
  */
-[[nodiscard]] auto compute_cascades(const camera_data& camera, std::float_t aspect, const math::vector3& light_direction, std::float_t shadow_distance) -> std::array<cascade_info, shadow_cascade_count>;
+[[nodiscard]] auto compute_cascades(const scenes::camera_data& camera, std::float_t aspect, const math::vector3& light_direction, std::float_t shadow_distance) -> std::array<cascade_info, shadow_cascade_count>;
 
 } // namespace sbx::render
 

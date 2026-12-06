@@ -136,7 +136,7 @@ public:
    *
    * @return The camera data.
    */
-  [[nodiscard]] auto edit_camera_data(sbx::scenes::scene& scene) const -> sbx::render::camera_data;
+  [[nodiscard]] auto edit_camera_data(sbx::scenes::scene& scene) const -> sbx::scenes::camera_data;
 
 private:
 

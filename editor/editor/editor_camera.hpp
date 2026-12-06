@@ -11,7 +11,7 @@
 
 #include <libsbx/scenes/components.hpp>
 
-#include <libsbx/render/render_packet.hpp>
+#include <libsbx/scenes/view.hpp>
 
 namespace editor {
 
@@ -59,7 +59,7 @@ public:
    *
    * @return The camera data.
    */
-  [[nodiscard]] auto to_camera_data() const -> sbx::render::camera_data;
+  [[nodiscard]] auto to_camera_data() const -> sbx::scenes::camera_data;
 
   auto set_move_speed(std::float_t speed) -> void {
     _move_speed = speed;

@@ -31,6 +31,8 @@
 
 #include <libsbx/scenes/scene.hpp>
 #include <libsbx/scenes/prefab_prototype.hpp>
+#include <libsbx/scenes/debug_draw.hpp>
+#include <libsbx/scenes/view.hpp>
 
 namespace sbx::scenes {
 
@@ -87,7 +89,7 @@ public:
 
   ~scenes_module();
 
-  /** @brief Applies queued load operations. */
+  /** @brief Applies queued load operations and clears the debug lines a skipped frame left behind. */
   auto pre_update() -> void;
 
   auto late_update() -> void;
@@ -228,6 +230,31 @@ public:
   /** @brief Retires every buffer queued by release_instance_buffer since the last call. Render idle only. */
   auto collect_released_instance_buffers() -> void;
 
+  /**
+   * @brief Where and through which camera the scene is viewed: the editor sets the viewport and camera override, the renderer the target extent.
+   *
+   * @return The view state.
+   */
+  [[nodiscard]] auto view() noexcept -> view_state& {
+    return _view;
+  }
+
+  /**
+   * @brief The camera this frame renders with: the view's camera override if set, otherwise the scene's active camera. World-space canvases follow it.
+   *
+   * @return The camera; inactive when there is neither an override nor an active camera.
+   */
+  [[nodiscard]] auto effective_camera() -> camera_data;
+
+  /**
+   * @brief The shared immediate-mode line accumulator. Main thread only; the renderer takes its lines once per frame.
+   *
+   * @return The accumulator.
+   */
+  [[nodiscard]] auto debug_draw() noexcept -> scenes::debug_draw& {
+    return _debug_draw;
+  }
+
   /** @brief The prototypes prefab instantiation copies from, one per prefab version in use. Main thread only. */
   [[nodiscard]] auto prefab_prototypes() noexcept -> prefab_prototype_cache& {
     return _prefab_prototypes;
@@ -306,6 +333,9 @@ private:
   signals::signal<const active_scene_changed_event&> _on_active_scene_changed{};
   bool _is_simulating{true};
   units::seconds _simulation_time{};
+
+  view_state _view{};
+  scenes::debug_draw _debug_draw{};
 
 }; // class scenes_module
 

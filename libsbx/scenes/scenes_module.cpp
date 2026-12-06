@@ -14,6 +14,7 @@
 #include <libsbx/graphics/graphics_module.hpp>
 
 #include <libsbx/scenes/scene_serializer.hpp>
+#include <libsbx/scenes/components.hpp>
 
 namespace sbx::scenes {
 
@@ -26,8 +27,37 @@ scenes_module::~scenes_module() {
 }
 
 auto scenes_module::pre_update() -> void {
+  _debug_draw.clear();
+
   apply_pending_operations();
   _update_async_loads();
+}
+
+auto scenes_module::effective_camera() -> camera_data {
+  if (_view.camera_override) {
+    return *_view.camera_override;
+  }
+
+  auto data = camera_data{};
+
+  if (!_scene.has_active_camera()) {
+    return data;
+  }
+
+  auto camera_node = _scene.active_camera();
+
+  const auto& camera = camera_node.get_component<scenes::camera>();
+  const auto& world = camera_node.world_matrix();
+
+  data.view = camera_node.get_component<world_transform>().inverse;
+  data.position = math::vector3{world[3]};
+  data.fov_degrees = camera.fov_degrees;
+  data.near_plane = camera.near_plane;
+  data.far_plane = camera.far_plane;
+  data.post_process = camera.post_process;
+  data.is_active = true;
+
+  return data;
 }
 
 auto scenes_module::load_scene(const std::filesystem::path& path, load_scene_mode mode) -> queued_load {

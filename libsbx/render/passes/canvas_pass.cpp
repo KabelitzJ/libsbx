@@ -20,7 +20,7 @@
 #include <libsbx/graphics/pipeline/shader.hpp>
 #include <libsbx/graphics/pipeline/shader_compiler.hpp>
 
-#include <libsbx/canvas/canvas_module.hpp>
+#include <libsbx/canvas/canvas_draw_list.hpp>
 
 namespace sbx::render {
 
@@ -99,9 +99,7 @@ auto canvas_pass::declare(graphics_pass_builder& builder, const graph_resources&
 }
 
 auto canvas_pass::should_execute(const render_context& context, std::uint32_t /*group*/) const -> bool {
-  auto& canvas_module = core::engine::get_module<canvas::canvas_module>();
-
-  auto& draw_list = canvas_module.draw_list();
+  const auto& draw_list = context.packet->canvas;
 
   return context.packet->camera.is_active && (!draw_list.vertices().empty() || !draw_list.glyph_vertices().empty());
 }
@@ -149,15 +147,12 @@ auto canvas_pass::execute(render_context& context, std::uint32_t /*group*/) -> v
   SBX_STATS_SCOPE("canvas_pass::execute");
   SBX_PROFILE_GPU_SCOPE((*context.command_buffer), "canvas_pass::execute");
 
-  auto& canvas_module = core::engine::get_module<canvas::canvas_module>();
-  auto& draw_list = canvas_module.draw_list();
+  const auto& draw_list = context.packet->canvas;
 
   bind_globals(context);
 
   _draw(context, *_pipeline, _buffers, _capacities, draw_list.vertices());
   _draw(context, *_text_pipeline, _glyph_buffers, _glyph_capacities, draw_list.glyph_vertices());
-
-  draw_list.clear();
 }
 
 } // namespace sbx::render

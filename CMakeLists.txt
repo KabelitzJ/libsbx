@@ -313,7 +313,6 @@ target_sources(
 
     "${PROJECT_SOURCE_DIR}/libsbx/reflection/reflection.cpp"
 
-    "${PROJECT_SOURCE_DIR}/libsbx/render/debug/debug_draw.cpp"
 
     "${PROJECT_SOURCE_DIR}/libsbx/render/particles/particle_pool.cpp"
     "${PROJECT_SOURCE_DIR}/libsbx/render/particles/particle_simulate_pass.cpp"
@@ -366,6 +365,7 @@ target_sources(
     "${PROJECT_SOURCE_DIR}/libsbx/scenes/scene_serializer.cpp"
     "${PROJECT_SOURCE_DIR}/libsbx/scenes/scene.cpp"
     "${PROJECT_SOURCE_DIR}/libsbx/scenes/scenes_module.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/scenes/debug_draw.cpp"
 
     "${PROJECT_SOURCE_DIR}/libsbx/scripting/interop.cpp"
     "${PROJECT_SOURCE_DIR}/libsbx/scripting/interop_audio.cpp"
@@ -636,7 +636,6 @@ target_sources(
       "${PROJECT_SOURCE_DIR}/libsbx/reflection/enum.hpp"
       "${PROJECT_SOURCE_DIR}/libsbx/reflection/reflection.hpp"
 
-      "${PROJECT_SOURCE_DIR}/libsbx/render/debug/debug_draw.hpp"
 
       "${PROJECT_SOURCE_DIR}/libsbx/render/particles/particle_data.hpp"
       "${PROJECT_SOURCE_DIR}/libsbx/render/particles/particle_pool.hpp"
@@ -687,6 +686,8 @@ target_sources(
       "${PROJECT_SOURCE_DIR}/libsbx/scenes/scene_serializer.hpp"
       "${PROJECT_SOURCE_DIR}/libsbx/scenes/scene.hpp"
       "${PROJECT_SOURCE_DIR}/libsbx/scenes/scenes_module.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/scenes/debug_draw.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/scenes/view.hpp"
 
       "${PROJECT_SOURCE_DIR}/libsbx/scripting/interop.hpp"
       "${PROJECT_SOURCE_DIR}/libsbx/scripting/scripting.hpp"

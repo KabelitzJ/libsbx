@@ -55,6 +55,8 @@
 #include <libsbx/scenes/scene.hpp>
 #include <libsbx/scenes/components.hpp>
 
+#include <libsbx/canvas/canvas_module.hpp>
+
 #include <libsbx/render/passes/ambient_occlusion_pass.hpp>
 #include <libsbx/render/passes/bloom_pass.hpp>
 #include <libsbx/render/passes/frustum_cull_pass.hpp>
@@ -218,6 +220,8 @@ auto recycle_packet_storage(render_packet& previous) -> render_packet {
   recycle(packet.particle_emitters, previous.particle_emitters);
   recycle(packet.joint_matrices, previous.joint_matrices);
   recycle(packet.skin_dispatches, previous.skin_dispatches);
+  recycle(packet.debug_draw, previous.debug_draw);
+  recycle(packet.canvas, previous.canvas);
 
   return packet;
 }
@@ -347,6 +351,13 @@ scene_renderer_module::~scene_renderer_module() {
 auto scene_renderer_module::prepare() -> void {
   core::engine::get_module<assets::assets_module>().drain_loader_results();
 
+  // The render thread is idle, so the swapchain can't be recreated under this read; it only exists once the first frame began.
+  auto& view = core::engine::get_module<scenes::scenes_module>().view();
+  const auto& frame_context = core::engine::get_module<graphics::graphics_module>().frame_context();
+  const auto swapchain_extent = frame_context.is_initialized() ? frame_context.swapchain().extent() : math::vector2u{0u, 0u};
+
+  view.target_extent = (view.viewport_extent.x() > 0u && view.viewport_extent.y() > 0u) ? view.viewport_extent : swapchain_extent;
+
   _advance_capture();
 
   _sync_instance_buffers();
@@ -402,14 +413,6 @@ auto scene_renderer_module::_sync_instance_buffers() -> void {
 
   // Buffers dropped above (and anywhere else) are retired now, with the render thread idle.
   scenes_module.collect_released_instance_buffers();
-}
-
-auto scene_renderer_module::set_viewport_extent(math::vector2u extent) -> void {
-  _viewport_extent = extent;
-}
-
-auto scene_renderer_module::set_viewport_offset(math::vector2 offset) -> void {
-  _viewport_offset = offset;
 }
 
 auto scene_renderer_module::set_grid_enabled(bool enabled) -> void {
@@ -511,38 +514,6 @@ auto scene_renderer_module::_extract_gpu_particle_emitter(render_packet& packet,
   packet.particle_emitters.push_back(particle_emitter_snapshot{pool_index, runtime.slot, data});
 }
 
-auto scene_renderer_module::_resolve_camera_data() -> camera_data {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
-  auto& scene = scenes_module.active_scene();
-
-  if (_camera_override) {
-    return *_camera_override;
-  }
-
-  auto data = camera_data{};
-
-  if (scene.has_active_camera()) {
-    auto camera_node = scene.active_camera();
-
-    const auto& camera = camera_node.get_component<scenes::camera>();
-    const auto& world = camera_node.world_matrix();
-
-    data.view = camera_node.get_component<scenes::world_transform>().inverse;
-    data.position = math::vector3{world[3]};
-    data.fov_degrees = camera.fov_degrees;
-    data.near_plane = camera.near_plane;
-    data.far_plane = camera.far_plane;
-    data.post_process = camera.post_process;
-    data.is_active = true;
-  }
-
-  return data;
-}
-
-auto scene_renderer_module::effective_camera() -> camera_data {
-  return _resolve_camera_data();
-}
-
 auto scene_renderer_module::_build_packet() -> render_packet {
   SBX_PROFILE_SCOPE("scene_renderer_module::build_packet");
 
@@ -553,7 +524,12 @@ auto scene_renderer_module::_build_packet() -> render_packet {
   auto& scene = scenes_module.active_scene();
   auto& assets_module = core::engine::get_module<assets::assets_module>();
 
-  packet.camera = _resolve_camera_data();
+  packet.camera = scenes_module.effective_camera();
+  packet.viewport_extent = scenes_module.view().viewport_extent;
+
+  // Swapping leaves the sources holding the packet's cleared storage from last frame.
+  std::swap(packet.debug_draw, scenes_module.debug_draw());
+  std::swap(packet.canvas, core::engine::get_module<canvas::canvas_module>().draw_list());
 
   if (_capture_face) {
     const auto& job = _capture_jobs.front();
@@ -580,7 +556,7 @@ auto scene_renderer_module::_build_packet() -> render_packet {
     }
 
     // The editor camera still uses the scene camera's post processing, so the viewport looks like the game.
-    if (_camera_override) {
+    if (scenes_module.view().camera_override) {
       packet.camera.post_process = camera_node.get_component<scenes::camera>().post_process;
     }
   }
@@ -1243,7 +1219,7 @@ auto scene_renderer_module::record(graphics::command_buffer& command_buffer, mat
 
   const auto& packet = _work_packet;
 
-  const auto viewport_extent = (_viewport_extent.x() > 0u && _viewport_extent.y() > 0u) ? _viewport_extent : extent;
+  const auto viewport_extent = (packet.viewport_extent.x() > 0u && packet.viewport_extent.y() > 0u) ? packet.viewport_extent : extent;
   const auto scene_extent = _capture_face ? math::vector2u{_capture_jobs.front().resolution, _capture_jobs.front().resolution} : viewport_extent;
 
   {
@@ -1900,7 +1876,8 @@ auto scene_renderer_module::_select_local_shadows(scenes::scene& scene, render_p
 
   const auto& camera = packet.camera;
 
-  const auto aspect = (_viewport_extent.x() > 0u && _viewport_extent.y() > 0u) ? static_cast<std::float_t>(_viewport_extent.x()) / static_cast<std::float_t>(_viewport_extent.y()) : 16.0f / 9.0f;
+  const auto target_extent = core::engine::get_module<scenes::scenes_module>().view().target_extent;
+  const auto aspect = (target_extent.x() > 0u && target_extent.y() > 0u) ? static_cast<std::float_t>(target_extent.x()) / static_cast<std::float_t>(target_extent.y()) : 16.0f / 9.0f;
   const auto camera_projection = math::matrix4x4::perspective(math::degree{camera.fov_degrees}, aspect, camera.near_plane, camera.far_plane);
   const auto planes = math::extract_frustum_planes(camera_projection * camera.view);
 

@@ -107,7 +107,7 @@ auto draw_viewport_window(editor_state& state, const sbx::graphics::sampler& sam
   const auto final_image = scene_renderer_module.final_image();
 
   if (final_image.is_valid() && available.x > 0.0f && available.y > 0.0f) {
-    scene_renderer_module.set_viewport_extent(sbx::math::vector2u{width, height});
+    sbx::core::engine::get_module<sbx::scenes::scenes_module>().view().viewport_extent = sbx::math::vector2u{width, height};
 
     auto& graphics_module = sbx::core::engine::get_module<sbx::graphics::graphics_module>();
     auto& registry = graphics_module.resource_registry();
@@ -119,7 +119,7 @@ auto draw_viewport_window(editor_state& state, const sbx::graphics::sampler& sam
     const auto image_clicked = ImGui::IsItemClicked(ImGuiMouseButton_Left);
     const auto image_origin = ImGui::GetItemRectMin();
 
-    scene_renderer_module.set_viewport_offset(sbx::math::vector2{image_origin.x, image_origin.y});
+    sbx::core::engine::get_module<sbx::scenes::scenes_module>().view().viewport_offset = sbx::math::vector2{image_origin.x, image_origin.y};
 
     auto& editor_module = sbx::core::engine::get_module<editor::editor_module>();
     const auto is_editing = editor_module.play_state() == editor::play_state::edit;

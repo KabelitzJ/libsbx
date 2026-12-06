@@ -20,7 +20,7 @@
 #include <libsbx/graphics/pipeline/shader.hpp>
 #include <libsbx/graphics/pipeline/shader_compiler.hpp>
 
-#include <libsbx/canvas/canvas_module.hpp>
+#include <libsbx/canvas/canvas_draw_list.hpp>
 
 namespace sbx::render {
 
@@ -109,9 +109,7 @@ auto canvas_world_pass::declare(graphics_pass_builder& builder, const graph_reso
 }
 
 auto canvas_world_pass::should_execute(const render_context& context, std::uint32_t /*group*/) const -> bool {
-  auto& canvas_module = core::engine::get_module<canvas::canvas_module>();
-
-  auto& draw_list = canvas_module.draw_list();
+  const auto& draw_list = context.packet->canvas;
 
   return context.packet->camera.is_active && (!draw_list.world_vertices().empty() || !draw_list.world_glyph_vertices().empty());
 }
@@ -159,8 +157,7 @@ auto canvas_world_pass::execute(render_context& context, std::uint32_t /*group*/
   SBX_STATS_SCOPE("canvas_world_pass::execute");
   SBX_PROFILE_GPU_SCOPE((*context.command_buffer), "canvas_world_pass::execute");
 
-  auto& canvas_module = core::engine::get_module<canvas::canvas_module>();
-  auto& draw_list = canvas_module.draw_list();
+  const auto& draw_list = context.packet->canvas;
 
   bind_globals(context);
 

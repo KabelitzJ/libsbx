@@ -10,6 +10,11 @@ struct linear_texture_t { };
 
 inline constexpr auto linear_texture = linear_texture_t{};
 
+/** @brief Marks a math::uuid field naming another node, so a prefab instance points it at its own copy of that node. */
+struct node_reference_t { };
+
+inline constexpr auto node_reference = node_reference_t{};
+
 } // namespace sbx::scenes
 
 #endif // LIBSBX_SCENES_ANNOTATIONS_HPP_

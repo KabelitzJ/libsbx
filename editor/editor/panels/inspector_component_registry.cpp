@@ -19,6 +19,8 @@
 
 #include <libsbx/scenes/components.hpp>
 
+#include <libsbx/particles/components.hpp>
+
 #include <libsbx/physics/collider.hpp>
 #include <libsbx/physics/rigidbody.hpp>
 #include <libsbx/physics/nav/nav_agent.hpp>
@@ -109,7 +111,7 @@ auto component_entries() -> const std::vector<component_entry>& {
     make_entry<sbx::scenes::skybox>(ICON_MDI_EARTH, "Skybox", "3D", 0,
       [](editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n, sbx::assets::assets_module& a) { draw_skybox_section(s, t, n, a); }),
 
-    make_entry<sbx::scenes::particle_effect>(ICON_MDI_FIREWORK, "Particle Effect", "3D", 0,
+    make_entry<sbx::particles::particle_effect>(ICON_MDI_FIREWORK, "Particle Effect", "3D", 0,
       [](editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n, sbx::assets::assets_module& a) { draw_particle_effect_instance_section(s, t, n, a); }),
 
     make_entry<sbx::scenes::audio_source>(ICON_MDI_VOLUME_HIGH, "Audio Source", "Audio", 0,

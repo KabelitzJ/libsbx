@@ -215,6 +215,7 @@ target_sources(
     "${PROJECT_SOURCE_DIR}/libsbx/async/worker_pool.cpp"
 
     "${PROJECT_SOURCE_DIR}/libsbx/canvas/canvas_draw_list.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/canvas/component_registration.cpp"
     "${PROJECT_SOURCE_DIR}/libsbx/canvas/canvas_module.cpp"
     "${PROJECT_SOURCE_DIR}/libsbx/canvas/layout_resolve.cpp"
     "${PROJECT_SOURCE_DIR}/libsbx/canvas/text_layout.cpp"
@@ -274,6 +275,7 @@ target_sources(
 
     "${PROJECT_SOURCE_DIR}/libsbx/memory/memory.cpp"
 
+    "${PROJECT_SOURCE_DIR}/libsbx/particles/components.cpp"
     "${PROJECT_SOURCE_DIR}/libsbx/particles/particles_module.cpp"
     "${PROJECT_SOURCE_DIR}/libsbx/particles/spawn.cpp"
 
@@ -299,6 +301,7 @@ target_sources(
     "${PROJECT_SOURCE_DIR}/libsbx/physics/nav/poly_mesh_detail.cpp"
     "${PROJECT_SOURCE_DIR}/libsbx/physics/nav/proximity_grid.cpp"
     "${PROJECT_SOURCE_DIR}/libsbx/physics/physics_debug.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/physics/component_registration.cpp"
     "${PROJECT_SOURCE_DIR}/libsbx/physics/physics_module.cpp"
     "${PROJECT_SOURCE_DIR}/libsbx/physics/quickhull.cpp"
     "${PROJECT_SOURCE_DIR}/libsbx/physics/raycast.cpp"
@@ -440,6 +443,7 @@ target_sources(
       "${PROJECT_SOURCE_DIR}/libsbx/assets/texture2d_array.hpp"
 
       "${PROJECT_SOURCE_DIR}/libsbx/canvas/canvas_draw_list.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/canvas/component_registration.hpp"
       "${PROJECT_SOURCE_DIR}/libsbx/canvas/canvas_module.hpp"
       "${PROJECT_SOURCE_DIR}/libsbx/canvas/components.hpp"
       "${PROJECT_SOURCE_DIR}/libsbx/canvas/layout_resolve.hpp"
@@ -588,6 +592,7 @@ target_sources(
       "${PROJECT_SOURCE_DIR}/libsbx/memory/observer_ptr.hpp"
 
       "${PROJECT_SOURCE_DIR}/libsbx/particles/particle.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/particles/components.hpp"
       "${PROJECT_SOURCE_DIR}/libsbx/particles/particles_module.hpp"
       "${PROJECT_SOURCE_DIR}/libsbx/particles/spawn.hpp"
 
@@ -617,6 +622,7 @@ target_sources(
       "${PROJECT_SOURCE_DIR}/libsbx/physics/nav/poly_mesh_detail.hpp"
       "${PROJECT_SOURCE_DIR}/libsbx/physics/nav/proximity_grid.hpp"
       "${PROJECT_SOURCE_DIR}/libsbx/physics/physics_debug.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/physics/component_registration.hpp"
       "${PROJECT_SOURCE_DIR}/libsbx/physics/physics_module.hpp"
       "${PROJECT_SOURCE_DIR}/libsbx/physics/quickhull.hpp"
       "${PROJECT_SOURCE_DIR}/libsbx/physics/raycast.hpp"

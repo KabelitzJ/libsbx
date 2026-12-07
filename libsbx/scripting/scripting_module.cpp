@@ -19,6 +19,8 @@
 #include <libsbx/scenes/scenes_module.hpp>
 #include <libsbx/scenes/components.hpp>
 
+#include <libsbx/particles/components.hpp>
+
 #include <libsbx/canvas/components.hpp>
 
 #include <libsbx/scripting/interop.hpp>
@@ -1072,7 +1074,7 @@ auto scripting_module::_register_managed_components() -> void {
   interop::register_managed_component<scenes::tag>("Sbx.Core.Components.Tag", _core_assembly);
   interop::register_managed_component<scenes::local_transform>("Sbx.Core.Components.Transform", _core_assembly);
   interop::register_managed_component<scenes::animator>("Sbx.Core.Components.Animator", _core_assembly);
-  interop::register_managed_component<scenes::particle_effect>("Sbx.Core.Components.ParticleEffect", _core_assembly);
+  interop::register_managed_component<particles::particle_effect>("Sbx.Core.Components.ParticleEffect", _core_assembly);
   interop::register_managed_component<scenes::audio_source>("Sbx.Core.Components.AudioSource", _core_assembly);
   interop::register_managed_component<scenes::audio_listener>("Sbx.Core.Components.AudioListener", _core_assembly);
   interop::register_managed_component<scenes::camera>("Sbx.Core.Components.CameraSettings", _core_assembly);

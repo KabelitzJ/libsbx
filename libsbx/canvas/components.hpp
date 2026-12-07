@@ -16,6 +16,8 @@
 
 #include <libsbx/reflection/annotations.hpp>
 
+#include <libsbx/scenes/annotations.hpp>
+
 namespace sbx::canvas {
 
 enum class [[=reflection::named]] render_mode : std::uint8_t {
@@ -32,7 +34,7 @@ enum class [[=reflection::named]] text_align : std::uint8_t {
 
 struct canvas {
   render_mode mode{render_mode::screen_space_overlay};
-  math::uuid camera{};      // screen_space_camera: which camera to project onto; world_space: unused (always whichever camera is actually rendering)
+  [[=scenes::node_reference]] math::uuid camera{};      // screen_space_camera: which camera to project onto; world_space: unused (always whichever camera is actually rendering)
   std::int32_t sort_order{0};
   std::float_t plane_distance{10.0f}; // screen_space_camera: distance in front of camera the canvas plane sits at
   std::float_t world_scale{0.001f};   // world_space: local units per canvas pixel
@@ -100,7 +102,7 @@ struct ui_toggle {
   bool interactable{true};
   math::color on_color{0.20f, 0.55f, 0.85f, 1.0f};
   math::color off_color{0.25f, 0.25f, 0.25f, 1.0f};
-  math::uuid group{};
+  [[=scenes::node_reference]] math::uuid group{};
 
   [[=reflection::skip]] bool is_pressed{false};
 }; // struct ui_toggle
@@ -135,7 +137,7 @@ struct ui_scrollbar {
 }; // struct ui_scrollbar
 
 struct ui_scroll_rect {
-  math::uuid content{};
+  [[=scenes::node_reference]] math::uuid content{};
   bool horizontal{true};
   bool vertical{true};
   math::vector2 normalized_position{0.0f, 0.0f};

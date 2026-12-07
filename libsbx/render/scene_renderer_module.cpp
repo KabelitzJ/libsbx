@@ -55,6 +55,8 @@
 #include <libsbx/scenes/scene.hpp>
 #include <libsbx/scenes/components.hpp>
 
+#include <libsbx/particles/components.hpp>
+
 #include <libsbx/canvas/canvas_module.hpp>
 
 #include <libsbx/render/passes/ambient_occlusion_pass.hpp>
@@ -449,15 +451,15 @@ auto scene_renderer_module::reset_particles() -> void {
   _particle_pool_alpha_blend->clear();
 }
 
-auto scene_renderer_module::_extract_gpu_particle_emitter(render_packet& packet, const assets::particle_emitter& config, scenes::particle_emitter& runtime, const scenes::particle_effect& instance, const math::matrix4x4& world, std::float_t delta_time) -> void {
-  if (instance.playback != scenes::particle_playback_state::playing) {
+auto scene_renderer_module::_extract_gpu_particle_emitter(render_packet& packet, const assets::particle_emitter& config, particles::particle_emitter& runtime, const particles::particle_effect& instance, const math::matrix4x4& world, std::float_t delta_time) -> void {
+  if (instance.playback != particles::particle_playback_state::playing) {
     return;
   }
 
   const auto pool_index = config.blend_mode == assets::emitter_blend_mode::alpha_blend ? particle_pool_alpha_blend : particle_pool_additive;
   auto& pool = pool_index == particle_pool_alpha_blend ? *_particle_pool_alpha_blend : *_particle_pool_additive;
 
-  if (runtime.slot == scenes::particle_emitter::invalid_slot) {
+  if (runtime.slot == particles::particle_emitter::invalid_slot) {
     const auto claimed = pool.claim_slot();
 
     if (!claimed) {
@@ -951,7 +953,7 @@ auto scene_renderer_module::_build_packet() -> render_packet {
     vertices.clear();
   }
 
-  for (auto&& [entity, world, instance] : scene.query<scenes::world_transform, scenes::particle_effect>(ecs::exclude<scenes::inactive>).each()) {
+  for (auto&& [entity, world, instance] : scene.query<scenes::world_transform, particles::particle_effect>(ecs::exclude<scenes::inactive>).each()) {
     if (!instance.effect.is_valid()) {
       continue;
     }

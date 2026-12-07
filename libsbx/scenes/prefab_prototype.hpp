@@ -3,19 +3,14 @@
 #ifndef LIBSBX_SCENES_PREFAB_PROTOTYPE_HPP_
 #define LIBSBX_SCENES_PREFAB_PROTOTYPE_HPP_
 
-#include <array>
 #include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
-#include <string_view>
-#include <type_traits>
 #include <unordered_map>
 #include <vector>
 
 #include <yaml-cpp/yaml.h>
-
-#include <libsbx/utility/type_list.hpp>
 
 #include <libsbx/math/uuid.hpp>
 
@@ -28,137 +23,29 @@
 #include <libsbx/scenes/node.hpp>
 #include <libsbx/scenes/scene.hpp>
 
-#include <libsbx/physics/rigidbody.hpp>
-#include <libsbx/physics/collider.hpp>
-#include <libsbx/physics/character_controller.hpp>
-#include <libsbx/physics/nav/nav_agent.hpp>
-
-#include <libsbx/canvas/components.hpp>
-
 namespace sbx::scenes {
 
 /**
- * @brief The components a prefab instance copies from its prototype: everything the scene serializer reads back, plus the skeleton_pose it derives from a skinned mesh.
+ * @brief Copies every registered component @p from has onto @p to, replacing what @p to already has (its default transform and layer).
  *
  * A node's identity (id, tag, relationship) is never copied; each instance gets its own.
- * A component the serializer writes but this list leaves out would silently vanish from spawned instances; check_prefab_copy_coverage reports such a component when a prototype is built.
- */
-using prefab_copied_components = utility::type_list<
-  local_transform,
-  layer,
-  inactive,
-  mesh_renderer,
-  instanced_mesh_renderer,
-  skeleton_pose,
-  animator,
-  camera,
-  directional_light,
-  point_light,
-  spot_light,
-  decal,
-  reflection_probe,
-  skybox,
-  particle_effect,
-  audio_source,
-  audio_listener,
-  script_component,
-  prefab_member,
-  prefab_instance,
-  physics::rigidbody,
-  physics::shape_collider,
-  physics::mesh_collider,
-  physics::character_controller,
-  physics::nav_agent,
-  canvas::canvas,
-  canvas::canvas_group,
-  canvas::canvas_scaler,
-  canvas::rect_transform,
-  canvas::ui_image,
-  canvas::ui_text,
-  canvas::ui_button,
-  canvas::ui_toggle,
-  canvas::ui_slider,
-  canvas::ui_scrollbar,
-  canvas::ui_scroll_rect,
-  canvas::ui_mask,
-  canvas::layout_element,
-  canvas::content_size_fitter,
-  canvas::horizontal_layout_group,
-  canvas::vertical_layout_group,
-  canvas::grid_layout_group
->;
-
-/** @brief The scene serializer's "type" key of every component in prefab_copied_components (skeleton_pose has none: it's derived from the mesh). */
-inline constexpr auto prefab_copied_component_keys = std::array<std::string_view, 41u>{
-  "transform", "layer", "inactive", "static_mesh", "instanced_mesh_renderer", "animator", "camera", "directional_light", "point_light", "spot_light", "decal", "reflection_probe", "skybox", "particle_effect", "audio_source", "audio_listener", "script", "prefab_member", "prefab_instance",
-  "rigidbody", "shape_collider", "mesh_collider", "character_controller", "nav_agent",
-  "canvas", "canvas_group", "canvas_scaler", "rect_transform", "ui_image", "ui_text", "ui_button", "ui_toggle", "ui_slider", "ui_scrollbar", "ui_scroll_rect", "ui_mask", "layout_element", "content_size_fitter", "horizontal_layout_group", "vertical_layout_group", "grid_layout_group"
-};
-
-/**
- * @brief Copies every component of prefab_copied_components that @p from has onto @p to, replacing what @p to already has (its default transform and layer).
  *
- * @tparam Components The component types to copy.
- *
+ * @param components The registered components.
  * @param from The prototype node.
  * @param to The new instance node.
  */
-template<typename... Components>
-auto copy_prefab_components(const node& from, node& to, utility::type_list<Components...>) -> void {
-  const auto copy = [&]<typename Component>() {
-    if (!from.has_component<Component>()) {
-      return;
-    }
-
-    // Empty marker types (inactive) have no value to copy, only presence.
-    if constexpr (std::is_empty_v<Component>) {
-      static_cast<void>(to.get_or_add_component<Component>());
-    } else {
-      to.get_or_add_component<Component>() = from.get_component<Component>();
-    }
-  };
-
-  (copy.template operator()<Components>(), ...);
-}
+auto copy_prefab_components(const component_registry& components, const node& from, node& to) -> void;
 
 /**
- * @brief Copies every prefab-copied component of @p from onto @p to.
- *
- * @param from The prototype node.
- * @param to The new instance node.
- */
-inline auto copy_prefab_components(const node& from, node& to) -> void {
-  copy_prefab_components(from, to, prefab_copied_components{});
-}
-
-/**
- * @brief Points the references one node holds to other nodes of the same prefab (a canvas's camera, a toggle's group, a scroll rect's content, script fields typed Node) at their counterparts in the new instance.
+ * @brief Points the references one node holds to other nodes of the same prefab (members annotated scenes::node_reference, script fields typed Node) at their counterparts in the new instance.
  *
  * Run once every node of the instance exists; references to nodes outside the prefab are left as they are.
  *
+ * @param components The registered components.
  * @param instance_node A node of the new instance, with its components already copied.
  * @param remap Prototype node id to instance node id, for every node of the prefab.
  */
-auto remap_prefab_node_references(node& instance_node, const std::unordered_map<math::uuid, math::uuid>& remap) -> void;
-
-/**
- * @brief The component types in one serialized node that prefab instantiation wouldn't copy.
- *
- * @param node_yaml A node entry of a prefab snapshot (scene file format).
- *
- * @return The "type" keys not in prefab_copied_component_keys; empty when every component is covered.
- */
-[[nodiscard]] auto uncopied_prefab_component_keys(const YAML::Node& node_yaml) -> std::vector<std::string>;
-
-/**
- * @brief Logs an error for every component of a prefab snapshot that prefab instantiation wouldn't copy, so a component added to the serializer but not to prefab_copied_components is caught on first use.
- *
- * @param prefab_name The prefab's name, for the message.
- * @param snapshot The prefab's snapshot.
- *
- * @return Whether every component is covered.
- */
-auto check_prefab_copy_coverage(std::string_view prefab_name, const YAML::Node& snapshot) -> bool;
+auto remap_prefab_node_references(const component_registry& components, node& instance_node, const std::unordered_map<math::uuid, math::uuid>& remap) -> void;
 
 /**
  * @brief One prefab version instantiated once from its YAML snapshot into a private scene, for instances to copy from instead of parsing the snapshot again.
@@ -209,6 +96,15 @@ public:
     return _prototypes.size();
   }
 
+  /**
+   * @brief The registered components prototypes are built and copied with.
+   *
+   * @return The registry.
+   */
+  [[nodiscard]] auto components() const noexcept -> const component_registry& {
+    return *_components;
+  }
+
 private:
 
   [[nodiscard]] auto _build(const assets::prefab_handle& prefab) const -> prefab_prototype;
@@ -224,7 +120,7 @@ private:
  * @brief Instantiates a prefab's current version into a scene by copying its prototype, without parsing its snapshot.
  *
  * Matches scene_serializer::instantiate_prefab: every node gets a fresh id (@p root_id, if given, is forced onto the root, e.g. for an undo that recreates the same instance), keeps its prefab_member, and the root gets prefab_instance{prefab, its generation}.
- * Unlike the YAML path, references between the prefab's own nodes (a canvas's camera, a toggle's group, a scroll rect's content, script fields typed Node) point at the new instance's nodes.
+ * Unlike the YAML path, references between the prefab's own nodes (members annotated scenes::node_reference, script fields typed Node) point at the new instance's nodes.
  * The subtree is left under @p target's root; the caller repositions or reparents it.
  *
  * @param target The scene to instantiate into.

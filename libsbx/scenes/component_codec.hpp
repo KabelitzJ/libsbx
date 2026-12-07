@@ -25,6 +25,7 @@
 #include <libsbx/core/engine.hpp>
 
 #include <libsbx/assets/assets_module.hpp>
+#include <libsbx/assets/particle_effect.hpp>
 
 #include <libsbx/scenes/annotations.hpp>
 #include <libsbx/scenes/node.hpp>

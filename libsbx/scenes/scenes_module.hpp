@@ -257,11 +257,20 @@ public:
   }
 
   /**
-   * @brief The serializable component types, filled by register_components() on construction.
+   * @brief The serializable component types: scenes' own, registered on construction, then each module's from its constructor.
    *
    * @return The registry.
    */
   [[nodiscard]] auto components() const noexcept -> const component_registry& {
+    return _components;
+  }
+
+  /**
+   * @brief The serializable component types, for modules to register theirs from their constructors.
+   *
+   * @return The registry.
+   */
+  [[nodiscard]] auto components() noexcept -> component_registry& {
     return _components;
   }
 

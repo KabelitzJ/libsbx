@@ -32,6 +32,8 @@
 
 #include <libsbx/scenes/scenes_module.hpp>
 
+#include <libsbx/particles/components.hpp>
+
 #include <libsbx/render/render_packet.hpp>
 #include <libsbx/render/render_pass.hpp>
 #include <libsbx/render/render_graph.hpp>
@@ -328,7 +330,7 @@ private:
   [[nodiscard]] auto _build_packet() -> render_packet;
 
   // GPU-path emitters: claims or keeps alive the emitter's pool slot and appends a snapshot if it is playing. Runs at render cadence.
-  auto _extract_gpu_particle_emitter(render_packet& packet, const assets::particle_emitter& config, scenes::particle_emitter& runtime, const scenes::particle_effect& instance, const math::matrix4x4& world, std::float_t delta_time) -> void;
+  auto _extract_gpu_particle_emitter(render_packet& packet, const assets::particle_emitter& config, particles::particle_emitter& runtime, const particles::particle_effect& instance, const math::matrix4x4& world, std::float_t delta_time) -> void;
 
   struct draw_bucket {
     assets::mesh_handle mesh{};

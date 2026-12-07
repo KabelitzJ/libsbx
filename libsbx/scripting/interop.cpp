@@ -30,6 +30,8 @@
 #include <libsbx/scenes/prefab_prototype.hpp>
 #include <libsbx/scenes/scene_serializer.hpp>
 
+#include <libsbx/particles/components.hpp>
+
 #include <libsbx/animation/pose_evaluation.hpp>
 
 #include <libsbx/scripting/scripting_module.hpp>
@@ -1295,7 +1297,7 @@ auto interop::particle_effect_load(std::uint64_t uuid, managed::string path) -> 
     return;
   }
 
-  auto component = node.try_get_component<scenes::particle_effect>();
+  auto component = node.try_get_component<particles::particle_effect>();
 
   if (!component) {
     utility::logger<"scripting">::error("ParticleEffect.Load: node '{}' has no particle effect", node.name());
@@ -1315,37 +1317,37 @@ auto interop::particle_effect_load(std::uint64_t uuid, managed::string path) -> 
 }
 
 auto interop::particle_effect_play(std::uint64_t uuid) -> void {
-  auto component = find_component<scenes::particle_effect>(uuid, "Attempting to play particle effect");
+  auto component = find_component<particles::particle_effect>(uuid, "Attempting to play particle effect");
 
   if (!component) {
     return;
   }
 
-  component->playback = scenes::particle_playback_state::playing;
+  component->playback = particles::particle_playback_state::playing;
 }
 
 auto interop::particle_effect_pause(std::uint64_t uuid) -> void {
-  auto component = find_component<scenes::particle_effect>(uuid, "Attempting to pause particle effect");
+  auto component = find_component<particles::particle_effect>(uuid, "Attempting to pause particle effect");
 
   if (!component) {
     return;
   }
 
-  component->playback = scenes::particle_playback_state::paused;
+  component->playback = particles::particle_playback_state::paused;
 }
 
 auto interop::particle_effect_stop(std::uint64_t uuid) -> void {
-  auto component = find_component<scenes::particle_effect>(uuid, "Attempting to stop particle effect");
+  auto component = find_component<particles::particle_effect>(uuid, "Attempting to stop particle effect");
 
   if (!component) {
     return;
   }
 
-  component->playback = scenes::particle_playback_state::stopped;
+  component->playback = particles::particle_playback_state::stopped;
 }
 
 auto interop::particle_effect_get_loop(std::uint64_t uuid) -> managed::bool32 {
-  auto component = find_component<scenes::particle_effect>(uuid, "Attempting to get loop");
+  auto component = find_component<particles::particle_effect>(uuid, "Attempting to get loop");
 
   if (!component) {
     return false;
@@ -1355,7 +1357,7 @@ auto interop::particle_effect_get_loop(std::uint64_t uuid) -> managed::bool32 {
 }
 
 auto interop::particle_effect_set_loop(std::uint64_t uuid, managed::bool32 value) -> void {
-  auto component = find_component<scenes::particle_effect>(uuid, "Attempting to set loop");
+  auto component = find_component<particles::particle_effect>(uuid, "Attempting to set loop");
 
   if (!component) {
     return;
@@ -1365,13 +1367,13 @@ auto interop::particle_effect_set_loop(std::uint64_t uuid, managed::bool32 value
 }
 
 auto interop::particle_effect_get_is_playing(std::uint64_t uuid) -> managed::bool32 {
-  auto component = find_component<scenes::particle_effect>(uuid, "Attempting to get is_playing");
+  auto component = find_component<particles::particle_effect>(uuid, "Attempting to get is_playing");
 
   if (!component) {
     return false;
   }
 
-  return component->playback == scenes::particle_playback_state::playing;
+  return component->playback == particles::particle_playback_state::playing;
 }
 
 auto interop::project_get_assets_directory() -> managed::string {

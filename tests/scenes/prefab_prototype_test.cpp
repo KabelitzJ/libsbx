@@ -8,12 +8,13 @@
 
 #include <gtest/gtest.h>
 
-#include <yaml-cpp/yaml.h>
 
 #include <libsbx/math/uuid.hpp>
 #include <libsbx/math/vector3.hpp>
 
 #include <libsbx/assets/prefab.hpp>
+
+#include <libsbx/canvas/components.hpp>
 
 #include <libsbx/scenes/components.hpp>
 #include <libsbx/scenes/prefab_prototype.hpp>
@@ -53,7 +54,7 @@ TEST(prefab_prototype, copies_values_and_presence) {
   prototype.set_active(false);
 
   auto copy = scene.create_node("Copy");
-  scenes::copy_prefab_components(prototype, copy);
+  scenes::copy_prefab_components(sbx::scenes::test::components(), prototype, copy);
 
   EXPECT_EQ(copy.get_component<scenes::local_transform>().position, (math::vector3{1.0f, 2.0f, 3.0f}));
   EXPECT_EQ(copy.get_component<scenes::camera>().fov_degrees, 42.0f);
@@ -85,29 +86,13 @@ TEST(prefab_prototype, remaps_references_inside_the_prefab_only) {
   entry.field_overrides.push_back(scenes::script_field_override{.name = "leader", .type = scenes::script_field_type::node, .node_value = inside});
   entry.field_overrides.push_back(scenes::script_field_override{.name = "target", .type = scenes::script_field_type::node, .node_value = outside});
 
-  scenes::remap_prefab_node_references(node, std::unordered_map<math::uuid, math::uuid>{{inside, inside_copy}});
+  scenes::remap_prefab_node_references(sbx::scenes::test::components(), node, std::unordered_map<math::uuid, math::uuid>{{inside, inside_copy}});
 
   EXPECT_EQ(node.get_component<sbx::canvas::ui_toggle>().group, inside_copy);
 
   const auto& fields = node.get_component<scenes::script_component>().scripts.front().field_overrides;
   EXPECT_EQ(fields[0].node_value, inside_copy);
   EXPECT_EQ(fields[1].node_value, outside);
-}
-
-TEST(prefab_prototype, reports_uncopied_components) {
-  const auto node_yaml = YAML::Load(R"(
-    id: 1
-    tag: Unit
-    components:
-      - type: transform
-      - type: camera
-      - type: teleporter
-  )");
-
-  const auto uncopied = scenes::uncopied_prefab_component_keys(node_yaml);
-
-  ASSERT_EQ(uncopied.size(), 1u);
-  EXPECT_EQ(uncopied.front(), "teleporter");
 }
 
 TEST(prefab_prototype_cache, builds_once_per_version) {

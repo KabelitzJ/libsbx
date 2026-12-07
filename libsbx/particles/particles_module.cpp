@@ -28,6 +28,10 @@ inline constexpr auto sub_emitter_pool_capacity = std::size_t{32};
   };
 }
 
+particles_module::particles_module() {
+  particles::register_components(core::engine::get_module<scenes::scenes_module>().components());
+}
+
 auto particles_module::fixed_update() -> void {
   SBX_PROFILE_SCOPE("particles_module::fixed_update");
 
@@ -47,7 +51,7 @@ auto particles_module::fixed_update() -> void {
 
   auto queries_physics = false;
 
-  for (auto&& [entity, world, effect] : scene.query<scenes::world_transform, scenes::particle_effect>(ecs::exclude<scenes::inactive>).each()) {
+  for (auto&& [entity, world, effect] : scene.query<scenes::world_transform, particles::particle_effect>(ecs::exclude<scenes::inactive>).each()) {
     queries_physics |= effect.effect.is_valid() && std::ranges::any_of(effect.effect->emitters(), [](const auto& config) {
       return config.collision.mode == assets::particle_collision_mode::world;
     });
@@ -89,7 +93,7 @@ auto particles_module::_simulate_effect(scenes::scene& scene, const effect_entry
   auto& effect = *entry.effect;
   const auto& world = entry.world->matrix;
 
-  if (effect.playback == scenes::particle_playback_state::stopped) {
+  if (effect.playback == particles::particle_playback_state::stopped) {
     for (auto& runtime : effect.emitters) {
       runtime.particles.clear();
       runtime.trails.clear();
@@ -98,7 +102,7 @@ auto particles_module::_simulate_effect(scenes::scene& scene, const effect_entry
       // GPU-path only: mark the pool slot unclaimed so scene_renderer_module's extraction
       // stops calling keep_alive on it and the pool's own tick() drains it -- no explicit release
       // call needed, this mirrors how the CPU path's runtime.particles.clear() above works.
-      runtime.slot = scenes::particle_emitter::invalid_slot;
+      runtime.slot = particles::particle_emitter::invalid_slot;
     }
 
     effect.elapsed = 0.0f;
@@ -116,7 +120,7 @@ auto particles_module::_simulate_effect(scenes::scene& scene, const effect_entry
     effect.emitters.resize(effect.effect->emitters().size());
   }
 
-  if (effect.playback == scenes::particle_playback_state::paused) {
+  if (effect.playback == particles::particle_playback_state::paused) {
     return;
   }
 
@@ -170,12 +174,12 @@ auto particles_module::_simulate_effect(scenes::scene& scene, const effect_entry
     const auto all_empty = std::ranges::all_of(effect.emitters, [](const auto& runtime) { return runtime.particles.empty(); });
 
     if (all_empty) {
-      effect.playback = scenes::particle_playback_state::stopped;
+      effect.playback = particles::particle_playback_state::stopped;
     }
   }
 }
 
-auto particles_module::_spawn(const assets::particle_emitter& config, scenes::particle_emitter& runtime, const math::matrix4x4& world, const math::vector3& inherited_velocity, bool emitting, std::float_t dt, std::vector<sub_emitter_request>& requests) -> void {
+auto particles_module::_spawn(const assets::particle_emitter& config, particles::particle_emitter& runtime, const math::matrix4x4& world, const math::vector3& inherited_velocity, bool emitting, std::float_t dt, std::vector<sub_emitter_request>& requests) -> void {
   if (!emitting) {
     return;
   }
@@ -202,7 +206,7 @@ auto particles_module::_spawn(const assets::particle_emitter& config, scenes::pa
   }
 }
 
-auto particles_module::_integrate(const assets::particle_emitter& config, scenes::particle_emitter& runtime, std::float_t dt, std::vector<sub_emitter_request>& requests) -> void {
+auto particles_module::_integrate(const assets::particle_emitter& config, particles::particle_emitter& runtime, std::float_t dt, std::vector<sub_emitter_request>& requests) -> void {
   for (auto& p : runtime.particles) {
     p.age += dt;
 
@@ -237,7 +241,7 @@ auto particles_module::_integrate(const assets::particle_emitter& config, scenes
   std::erase_if(runtime.particles, [](const particle& p) { return p.age >= p.lifetime; });
 }
 
-auto particles_module::_resolve_collisions(scenes::scene& scene, const assets::particle_emitter& config, scenes::particle_emitter& runtime, std::vector<sub_emitter_request>& requests) -> void {
+auto particles_module::_resolve_collisions(scenes::scene& scene, const assets::particle_emitter& config, particles::particle_emitter& runtime, std::vector<sub_emitter_request>& requests) -> void {
   const auto& collision = config.collision;
 
   const auto respond = [&](particle& p, const math::vector3& normal, std::float_t push_out) {
@@ -299,7 +303,7 @@ auto push_trail_point(trail& trail, const trail_point& point) -> void {
   }
 }
 
-auto particles_module::_record_trails(const assets::particle_emitter& config, scenes::particle_emitter& runtime, std::float_t dt) -> void {
+auto particles_module::_record_trails(const assets::particle_emitter& config, particles::particle_emitter& runtime, std::float_t dt) -> void {
   for (auto& p : runtime.particles) {
     auto* existing = static_cast<trail*>(nullptr);
 
@@ -382,11 +386,11 @@ auto particles_module::_apply_sub_emitter_requests(scenes::scene& scene, std::sp
     // Looked up per request: triggering adds components, which may move the effect this came from.
     auto node = scene.node_of(request.effect);
 
-    if (!node.is_valid() || !node.has_component<scenes::particle_effect>()) {
+    if (!node.is_valid() || !node.has_component<particles::particle_effect>()) {
       continue;
     }
 
-    auto& effect = node.get_component<scenes::particle_effect>();
+    auto& effect = node.get_component<particles::particle_effect>();
 
     if (!effect.effect.is_valid() || request.emitter_index >= effect.emitters.size() || request.emitter_index >= effect.effect->emitters().size()) {
       continue;
@@ -396,7 +400,7 @@ auto particles_module::_apply_sub_emitter_requests(scenes::scene& scene, std::sp
   }
 }
 
-auto particles_module::_trigger_sub_emitters(scenes::scene& scene, scenes::particle_emitter& runtime, const assets::particle_emitter& config, assets::sub_emitter_event event, const particle& p) -> void {
+auto particles_module::_trigger_sub_emitters(scenes::scene& scene, particles::particle_emitter& runtime, const assets::particle_emitter& config, assets::sub_emitter_event event, const particle& p) -> void {
   for (const auto& binding : config.sub_emitters) {
     if (binding.event != event || !binding.effect.is_valid()) {
       continue;
@@ -411,7 +415,7 @@ auto particles_module::_trigger_sub_emitters(scenes::scene& scene, scenes::parti
     for (const auto& id : runtime.sub_emitter_pool) {
       auto candidate = scene.find(id);
 
-      if (candidate.is_valid() && candidate.has_component<scenes::particle_effect>() && candidate.get_component<scenes::particle_effect>().playback == scenes::particle_playback_state::stopped) {
+      if (candidate.is_valid() && candidate.has_component<particles::particle_effect>() && candidate.get_component<particles::particle_effect>().playback == particles::particle_playback_state::stopped) {
         child = candidate;
         break;
       }
@@ -434,11 +438,11 @@ auto particles_module::_trigger_sub_emitters(scenes::scene& scene, scenes::parti
     child_world.matrix = math::matrix4x4::translated(math::matrix4x4::identity, p.position);
     child_world.inverse = math::matrix4x4::translated(math::matrix4x4::identity, -p.position);
 
-    auto& child_effect = child.get_or_add_component<scenes::particle_effect>();
+    auto& child_effect = child.get_or_add_component<particles::particle_effect>();
     child_effect.effect = binding.effect;
     child_effect.loop = false;
     child_effect.elapsed = 0.0f;
-    child_effect.playback = scenes::particle_playback_state::playing;
+    child_effect.playback = particles::particle_playback_state::playing;
     child_effect.emitters.clear();
     child_effect.inherited_velocity = binding.inherit_velocity ? p.velocity : math::vector3{0.0f, 0.0f, 0.0f};
   }

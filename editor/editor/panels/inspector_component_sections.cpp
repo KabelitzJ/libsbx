@@ -31,6 +31,8 @@
 #include <libsbx/scenes/instance_populate.hpp>
 #include <libsbx/scenes/scenes_module.hpp>
 
+#include <libsbx/particles/components.hpp>
+
 #include <libsbx/terrain/heightmap.hpp>
 
 #include <libsbx/physics/collider.hpp>
@@ -1313,17 +1315,17 @@ auto draw_skybox_section(editor_state& state, sbx::scenes::scene& target, sbx::s
 }
 
 auto draw_particle_effect_instance_section(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node, sbx::assets::assets_module& assets_module) -> void {
-  if (!draw_component_header<sbx::scenes::particle_effect>(state, target, node, ICON_MDI_FIREWORK, "Particle Effect")) {
+  if (!draw_component_header<sbx::particles::particle_effect>(state, target, node, ICON_MDI_FIREWORK, "Particle Effect")) {
     return;
   }
 
-  auto& instance = node.get_component<sbx::scenes::particle_effect>();
+  auto& instance = node.get_component<sbx::particles::particle_effect>();
 
   {
     const auto before = instance;
 
     if (draw_property_row("Effect", [&] { return draw_particle_effect_picker(state, "##particle_effect_picker_popup", instance.effect, assets_module); })) {
-      state.push_command(target, std::make_unique<modify_component_command<sbx::scenes::particle_effect>>(node.id(), before, instance, "Edit Particle Effect"));
+      state.push_command(target, std::make_unique<modify_component_command<sbx::particles::particle_effect>>(node.id(), before, instance, "Edit Particle Effect"));
     }
   }
 
@@ -1337,13 +1339,13 @@ auto draw_particle_effect_instance_section(editor_state& state, sbx::scenes::sce
     const auto before = instance;
 
     if (ImGui::Checkbox("Loop", &instance.loop)) {
-      state.push_command(target, std::make_unique<modify_component_command<sbx::scenes::particle_effect>>(node.id(), before, instance, "Edit Particle Effect"));
+      state.push_command(target, std::make_unique<modify_component_command<sbx::particles::particle_effect>>(node.id(), before, instance, "Edit Particle Effect"));
     }
 
     ImGui::BeginDisabled(instance.loop);
 
     if (ImGui::DragFloat("Duration", &instance.duration, 0.05f, 0.01f, 3600.0f)) {
-      state.push_command(target, std::make_unique<modify_component_command<sbx::scenes::particle_effect>>(node.id(), before, instance, "Edit Particle Effect"));
+      state.push_command(target, std::make_unique<modify_component_command<sbx::particles::particle_effect>>(node.id(), before, instance, "Edit Particle Effect"));
     }
 
     ImGui::EndDisabled();
@@ -1353,17 +1355,17 @@ auto draw_particle_effect_instance_section(editor_state& state, sbx::scenes::sce
 
   // Transport controls aren't authored data, so only Loop is undoable.
 
-  const auto is_playing = instance.playback == sbx::scenes::particle_playback_state::playing;
-  const auto is_stopped = instance.playback == sbx::scenes::particle_playback_state::stopped;
+  const auto is_playing = instance.playback == sbx::particles::particle_playback_state::playing;
+  const auto is_stopped = instance.playback == sbx::particles::particle_playback_state::stopped;
 
   ImGui::BeginDisabled(!instance.effect.is_valid());
 
   if (is_playing) {
     if (ImGui::Button(ICON_MDI_PAUSE " Pause")) {
-      instance.playback = sbx::scenes::particle_playback_state::paused;
+      instance.playback = sbx::particles::particle_playback_state::paused;
     }
   } else if (ImGui::Button(ICON_MDI_PLAY " Play")) {
-    instance.playback = sbx::scenes::particle_playback_state::playing;
+    instance.playback = sbx::particles::particle_playback_state::playing;
   }
 
   ImGui::EndDisabled();
@@ -1374,7 +1376,7 @@ auto draw_particle_effect_instance_section(editor_state& state, sbx::scenes::sce
 
   if (ImGui::Button(ICON_MDI_STOP " Stop")) {
     // particles_module clears the emitters next frame.
-    instance.playback = sbx::scenes::particle_playback_state::stopped;
+    instance.playback = sbx::particles::particle_playback_state::stopped;
     instance.elapsed = 0.0f;
   }
 

@@ -18,11 +18,6 @@
 
 #include <libsbx/assets/assets_module.hpp>
 
-#include <libsbx/physics/rigidbody.hpp>
-#include <libsbx/physics/collider.hpp>
-#include <libsbx/physics/shapes.hpp>
-#include <libsbx/physics/convex_hull_cache.hpp>
-
 #include <libsbx/scenes/component_codec.hpp>
 #include <libsbx/scenes/scenes_module.hpp>
 
@@ -32,7 +27,7 @@ auto engine_components() -> const component_registry& {
   return core::engine::get_module<scenes_module>().components();
 }
 
-// Keys every mesh and material a renderer or mesh collider references before any node is written, so keys don't depend on which node is written first.
+// Keys every mesh and material a renderer references before any node is written, so keys don't depend on which node is written first.
 auto collect_mesh_material_keys(ecs::registry& registry, const std::vector<ecs::entity>& entities, serialization_context& context) -> void {
   for (const auto entity : entities) {
     if (!registry.all_of<mesh_renderer>(entity)) {
@@ -77,18 +72,6 @@ auto collect_mesh_material_keys(ecs::registry& registry, const std::vector<ecs::
       context.key_of("materials", renderer.material->id(), renderer.material->name());
     }
   }
-
-  for (const auto entity : entities) {
-    if (!registry.all_of<physics::mesh_collider>(entity)) {
-      continue;
-    }
-
-    const auto& collider = registry.get<physics::mesh_collider>(entity);
-
-    if (collider.mesh.is_valid() && !context.has_key(collider.mesh->id())) {
-      context.key_of("static_meshes", collider.mesh->id(), core::engine::get_module<assets::assets_module>().path_of(collider.mesh->id()).stem().string());
-    }
-  }
 }
 
 // Writes one node's tag, id, parent and components. A subtree snapshot's root omits its parent, so it loads under scene::root() for the caller to reposition.
@@ -106,7 +89,9 @@ auto write_node(const component_registry& components, YAML::Node& node_yaml, ecs
   auto entries = YAML::Node{YAML::NodeType::Sequence};
 
   for (const auto& descriptor : components.descriptors()) {
-    descriptor.write(descriptor.key, registry, entity, context, entries);
+    if (descriptor.write) {
+      descriptor.write(descriptor.key, registry, entity, context, entries);
+    }
   }
 
   node_yaml["components"] = entries;
@@ -120,29 +105,6 @@ auto read_node_components(const component_registry& components, node& target_nod
       descriptor->read(target_node, entry, context);
     } else {
       utility::logger<"scenes">::warn("Unknown component type '{}'", type);
-    }
-  }
-
-  // local_inverse_inertia isn't serialized and needs both mass and shape, so compute it after every component is read.
-  if (target_node.has_component<physics::rigidbody>() && target_node.has_component<physics::shape_collider>()) {
-    auto& body = target_node.get_component<physics::rigidbody>();
-    const auto& collider = target_node.get_component<physics::shape_collider>();
-
-    const auto mass = (body.inverse_mass > 0.0f) ? (1.0f / body.inverse_mass) : 0.0f;
-    body.local_inverse_inertia = physics::local_inverse_inertia(collider.shape, mass);
-  }
-
-  // Same for convex mesh colliders, the only kind a dynamic body can carry.
-  if (target_node.has_component<physics::rigidbody>() && target_node.has_component<physics::mesh_collider>()) {
-    auto& body = target_node.get_component<physics::rigidbody>();
-    const auto& collider = target_node.get_component<physics::mesh_collider>();
-
-    if (collider.is_convex && collider.mesh.is_valid()) {
-      auto hull_cache = physics::convex_hull_cache{};
-      const auto& hull_data = hull_cache.get_or_build(core::engine::get_module<assets::assets_module>(), collider.mesh->id());
-
-      const auto mass = (body.inverse_mass > 0.0f) ? (1.0f / body.inverse_mass) : 0.0f;
-      body.local_inverse_inertia = physics::local_inverse_inertia(physics::convex_shape{physics::convex_hull{hull_data.points, hull_data.faces}}, mass);
     }
   }
 }

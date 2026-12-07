@@ -25,7 +25,7 @@ namespace sbx::particles {
  *
  * @param id Particle id to assign.
  *
- * @param inherited_velocity Added on top unconditionally; zero unless the owning effect is a sub-emitter with @ref scenes::particle_effect::inherited_velocity set.
+ * @param inherited_velocity Added on top unconditionally; zero unless the owning effect is a sub-emitter with @ref particles::particle_effect::inherited_velocity set.
  *
  * @return Newly rolled particle.
  */

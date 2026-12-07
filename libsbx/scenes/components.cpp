@@ -8,22 +8,13 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
-#include <variant>
 #include <vector>
 
 #include <libsbx/utility/base64.hpp>
 #include <libsbx/utility/compression.hpp>
 #include <libsbx/utility/logger.hpp>
-#include <libsbx/utility/overload.hpp>
-
-#include <libsbx/canvas/components.hpp>
-
-#include <libsbx/physics/character_controller.hpp>
-#include <libsbx/physics/collider.hpp>
-#include <libsbx/physics/nav/nav_agent.hpp>
-#include <libsbx/physics/rigidbody.hpp>
-#include <libsbx/physics/shapes.hpp>
 
 #include <libsbx/scenes/components.hpp>
 #include <libsbx/scenes/instance_buffer.hpp>
@@ -356,71 +347,23 @@ auto read_script(node& target, const YAML::Node& component, [[maybe_unused]] con
   scripts.scripts.push_back(std::move(entry));
 }
 
-// The shape variant is flattened into the entry: a `shape` name and that shape's own keys.
-auto write_shape_collider(std::string_view key, ecs::registry& registry, ecs::entity entity, [[maybe_unused]] serialization_context& context, YAML::Node& components) -> void {
-  if (!registry.all_of<physics::shape_collider>(entity)) {
+// Node-typed script fields live in a list reflection can't annotate.
+auto remap_script_node_fields(node& target, const std::unordered_map<math::uuid, math::uuid>& remap) -> void {
+  if (!target.has_component<script_component>()) {
     return;
   }
 
-  const auto& collider = registry.get<physics::shape_collider>(entity);
+  for (auto& entry : target.get_component<script_component>().scripts) {
+    for (auto& field : entry.field_overrides) {
+      if (field.type != script_field_type::node) {
+        continue;
+      }
 
-  auto component = YAML::Node{};
-  component["type"] = std::string{key};
-  component["offset"] = collider.offset;
-  component["rotation"] = collider.rotation;
-  component["friction"] = collider.friction;
-  component["restitution"] = collider.restitution;
-  component["is_trigger"] = collider.is_trigger;
-
-  // Triangles and convex hulls are internal mesh collider shapes with nothing to write.
-  std::visit(utility::overload(
-    [&](const physics::sphere& shape) {
-      component["shape"] = "sphere";
-      component["radius"] = shape.radius;
-    },
-    [&](const physics::cylinder& shape) {
-      component["shape"] = "cylinder";
-      component["radius"] = shape.radius;
-      component["half_height"] = shape.half_height;
-    },
-    [&](const physics::capsule& shape) {
-      component["shape"] = "capsule";
-      component["radius"] = shape.radius;
-      component["half_height"] = shape.half_height;
-    },
-    [&](const physics::box& shape) {
-      component["shape"] = "box";
-      component["half_extents"] = shape.half_extents;
-    },
-    [&]([[maybe_unused]] const physics::triangle& shape) { },
-    [&]([[maybe_unused]] const physics::convex_hull& shape) { }
-  ), collider.shape);
-
-  components.push_back(component);
-}
-
-auto read_shape_collider(node& target, const YAML::Node& component, [[maybe_unused]] const deserialization_context& context) -> void {
-  auto& collider = target.get_or_add_component<physics::shape_collider>();
-
-  const auto shape_kind = component["shape"].as<std::string>();
-
-  if (shape_kind == "sphere") {
-    collider.shape = physics::sphere{component["radius"].as<std::float_t>()};
-  } else if (shape_kind == "cylinder") {
-    collider.shape = physics::cylinder{component["radius"].as<std::float_t>(), component["half_height"].as<std::float_t>()};
-  } else if (shape_kind == "capsule") {
-    collider.shape = physics::capsule{component["radius"].as<std::float_t>(), component["half_height"].as<std::float_t>()};
-  } else if (shape_kind == "box") {
-    collider.shape = physics::box{component["half_extents"].as<math::vector3>()};
-  } else {
-    utility::logger<"scenes">::warn("Unknown shape_collider shape '{}'", shape_kind);
+      if (const auto found = remap.find(field.node_value); found != remap.end()) {
+        field.node_value = found->second;
+      }
+    }
   }
-
-  collider.offset = component["offset"].as<math::vector3>();
-  collider.rotation = component["rotation"].as<math::quaternion>();
-  collider.friction = component["friction"].as<std::float_t>();
-  collider.restitution = component["restitution"].as<std::float_t>();
-  collider.is_trigger = component["is_trigger"].as<bool>(false);
 }
 
 auto write_prefab_instance(std::string_view key, ecs::registry& registry, ecs::entity entity, serialization_context& context, YAML::Node& components) -> void {
@@ -496,6 +439,7 @@ auto register_components(component_registry& registry) -> void {
   registry.add<layer>("layer");
   registry.add<inactive>("inactive");
   registry.add<mesh_renderer>("static_mesh", &write_mesh_renderer, &read_mesh_renderer);
+  registry.add_unsaved<skeleton_pose>();
   registry.add<animator>("animator", &write_animator, &read_animator);
   registry.add<camera>("camera");
   registry.add<directional_light>("directional_light");
@@ -507,30 +451,7 @@ auto register_components(component_registry& registry) -> void {
   registry.add<audio_source>("audio_source");
   registry.add<audio_listener>("audio_listener");
   registry.add<instanced_mesh_renderer>("instanced_mesh_renderer", &write_instanced_mesh_renderer, &read_instanced_mesh_renderer);
-  registry.add<particle_effect>("particle_effect");
-  registry.add<canvas::canvas>("canvas");
-  registry.add<canvas::canvas_scaler>("canvas_scaler");
-  registry.add<canvas::rect_transform>("rect_transform");
-  registry.add<canvas::canvas_group>("canvas_group");
-  registry.add<canvas::ui_image>("ui_image");
-  registry.add<canvas::ui_text>("ui_text");
-  registry.add<canvas::ui_button>("ui_button");
-  registry.add<canvas::ui_toggle>("ui_toggle");
-  registry.add<canvas::ui_slider>("ui_slider");
-  registry.add<canvas::ui_scrollbar>("ui_scrollbar");
-  registry.add<canvas::ui_scroll_rect>("ui_scroll_rect");
-  registry.add<canvas::layout_element>("layout_element");
-  registry.add<canvas::content_size_fitter>("content_size_fitter");
-  registry.add<canvas::horizontal_layout_group>("horizontal_layout_group");
-  registry.add<canvas::vertical_layout_group>("vertical_layout_group");
-  registry.add<canvas::grid_layout_group>("grid_layout_group");
-  registry.add<canvas::ui_mask>("ui_mask");
-  registry.add<script_component>("script", &write_scripts, &read_script);
-  registry.add<physics::rigidbody>("rigidbody");
-  registry.add<physics::character_controller>("character_controller");
-  registry.add<physics::nav_agent>("nav_agent");
-  registry.add<physics::shape_collider>("shape_collider", &write_shape_collider, &read_shape_collider);
-  registry.add<physics::mesh_collider>("mesh_collider");
+  registry.add<script_component>("script", &write_scripts, &read_script, &remap_script_node_fields);
   registry.add<prefab_member>("prefab_member");
   registry.add<prefab_instance>("prefab_instance", &write_prefab_instance, &read_prefab_instance);
 }

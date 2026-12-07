@@ -23,6 +23,7 @@
 
 #include <libsbx/scenes/debug_draw.hpp>
 
+#include <libsbx/physics/component_registration.hpp>
 #include <libsbx/physics/narrowphase.hpp>
 #include <libsbx/physics/epa.hpp>
 #include <libsbx/physics/solver.hpp>
@@ -88,6 +89,8 @@ auto prune_stale_leaves(containers::dynamic_tree<scenes::node>& tree, containers
 }
 
 physics_module::physics_module() {
+  physics::register_components(core::engine::get_module<scenes::scenes_module>().components());
+
   // A single-mode load replaces the world, so every leaf, pair and manifold refers to destroyed nodes.
   core::engine::get_module<scenes::scenes_module>().on_scene_loaded().connect([this](const scenes::scene_loaded_event& event) {
     if (event.mode == scenes::load_scene_mode::single) {

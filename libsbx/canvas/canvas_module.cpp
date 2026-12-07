@@ -23,7 +23,13 @@
 
 #include <libsbx/assets/assets_module.hpp>
 
+#include <libsbx/canvas/component_registration.hpp>
+
 namespace sbx::canvas {
+
+canvas_module::canvas_module() {
+  sbx::canvas::register_components(core::engine::get_module<scenes::scenes_module>().components());
+}
 
 auto canvas_module::update() -> void {
   SBX_PROFILE_SCOPE("canvas_module::update");

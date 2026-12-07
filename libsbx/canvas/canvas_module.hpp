@@ -80,6 +80,8 @@ public:
 
   using dependencies = core::dependency_list<scenes::scenes_module, platform::platform_module, assets::assets_module>;
 
+  canvas_module();
+
   auto update() -> void;
 
   [[nodiscard]] auto wants_pointer_capture() const noexcept -> bool {

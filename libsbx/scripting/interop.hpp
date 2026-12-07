@@ -3,13 +3,19 @@
 #ifndef LIBSBX_SCRIPTING_INTEROP_HPP_
 #define LIBSBX_SCRIPTING_INTEROP_HPP_
 
+#include <cstdint>
 #include <functional>
+#include <string_view>
 
 #include <libsbx/reflection/enum.hpp>
 
 #include <libsbx/utility/type_name.hpp>
 #include <libsbx/utility/exception.hpp>
 #include <libsbx/utility/logger.hpp>
+
+#include <libsbx/memory/observer_ptr.hpp>
+
+#include <libsbx/core/engine.hpp>
 
 #include <libsbx/math/quaternion.hpp>
 #include <libsbx/math/ray.hpp>
@@ -218,7 +224,7 @@ struct interop {
 
   static auto animator_get_playing(std::uint64_t uuid) -> managed::bool32;
 
-  static auto animator_set_playing(std::uint64_t uuid, bool value) -> void;
+  static auto animator_set_playing(std::uint64_t uuid, managed::bool32 value) -> void;
 
   static auto animator_get_current_state_name(std::uint64_t uuid) -> managed::string;
 
@@ -234,7 +240,7 @@ struct interop {
 
   static auto animator_get_apply_root_motion(std::uint64_t uuid) -> managed::bool32;
 
-  static auto animator_set_apply_root_motion(std::uint64_t uuid, bool value) -> void;
+  static auto animator_set_apply_root_motion(std::uint64_t uuid, managed::bool32 value) -> void;
 
   /** @brief This frame's root motion as a world-space displacement, as CharacterController.Move takes it. */
   static auto animator_get_delta_position(std::uint64_t uuid, math::vector3* out_value) -> void;
@@ -275,7 +281,7 @@ struct interop {
 
   static auto animator_set_float(std::uint64_t uuid, managed::string name, std::float_t value) -> void;
 
-  static auto animator_set_bool(std::uint64_t uuid, managed::string name, bool value) -> void;
+  static auto animator_set_bool(std::uint64_t uuid, managed::string name, managed::bool32 value) -> void;
 
   static auto animator_set_int(std::uint64_t uuid, managed::string name, std::int32_t value) -> void;
 
@@ -331,7 +337,7 @@ struct interop {
 
   static auto node_set_parent(std::uint64_t uuid, std::uint64_t parent_uuid) -> void;
 
-  static auto node_set_active(std::uint64_t uuid, bool active) -> void;
+  static auto node_set_active(std::uint64_t uuid, managed::bool32 active) -> void;
 
   static auto node_get_is_active(std::uint64_t uuid) -> managed::bool32;
 
@@ -410,7 +416,7 @@ struct interop {
 
   static auto particle_effect_get_loop(std::uint64_t uuid) -> managed::bool32;
 
-  static auto particle_effect_set_loop(std::uint64_t uuid, bool value) -> void;
+  static auto particle_effect_set_loop(std::uint64_t uuid, managed::bool32 value) -> void;
 
   static auto particle_effect_get_is_playing(std::uint64_t uuid) -> managed::bool32;
 
@@ -515,7 +521,7 @@ struct interop {
 
   static auto camera_get_viewport_offset(math::vector2* offset) -> void;
 
-  static auto render_settings_set_wireframe_enabled(bool enabled) -> void;
+  static auto render_settings_set_wireframe_enabled(managed::bool32 enabled) -> void;
 
   static auto render_settings_get_wireframe_enabled() -> managed::bool32;
 
@@ -569,7 +575,7 @@ struct interop {
   static auto render_settings_get_occlusion_culling() -> managed::bool32;
 
   /** @brief Turns the project's occlusion culling (see core::project::occlusion_culling) on or off; applies next frame. */
-  static auto render_settings_set_occlusion_culling(bool enabled) -> void;
+  static auto render_settings_set_occlusion_culling(managed::bool32 enabled) -> void;
 
   /**
    * @brief Raycasts against the active scene's colliders and terrain.
@@ -843,7 +849,7 @@ struct interop {
   static auto compute_shader_set_value(std::uint64_t id, managed::string name, std::uint32_t kind, const void* data) -> managed::bool32;
 
   /** @brief Sets a sampled_texture (storage = false) or storage_texture (storage = true) field. */
-  static auto compute_shader_set_texture(std::uint64_t id, managed::string name, std::uint64_t texture_uuid, bool storage) -> managed::bool32;
+  static auto compute_shader_set_texture(std::uint64_t id, managed::string name, std::uint64_t texture_uuid, managed::bool32 storage) -> managed::bool32;
 
   /** @brief Sets a pointer field to the buffer's device address. The buffer's stride must equal the pointee's reflected stride. */
   static auto compute_shader_set_buffer(std::uint64_t id, managed::string name, std::uint64_t buffer_id) -> managed::bool32;
@@ -863,7 +869,7 @@ struct interop {
    * the list uses alive until it reports true. Either way, results are then visible to later
    * sampling, transfer (ReadPixels) and host (GetData) reads.
    */
-  static auto compute_commands_submit(std::uint64_t id, bool wait) -> managed::bool32;
+  static auto compute_commands_submit(std::uint64_t id, managed::bool32 wait) -> managed::bool32;
 
   /** @brief True once a list submitted with wait = false has finished on the GPU (or the id is unknown). Never blocks. */
   static auto compute_commands_is_complete(std::uint64_t id) -> managed::bool32;
@@ -876,7 +882,7 @@ struct interop {
   static auto canvas_get_mode(std::uint64_t uuid, std::uint32_t* out_value) -> void;
   static auto canvas_set_mode(std::uint64_t uuid, std::uint32_t value) -> void;
   static auto canvas_get_billboard(std::uint64_t uuid) -> managed::bool32;
-  static auto canvas_set_billboard(std::uint64_t uuid, bool value) -> void;
+  static auto canvas_set_billboard(std::uint64_t uuid, managed::bool32 value) -> void;
   static auto canvas_get_world_scale(std::uint64_t uuid, std::float_t* out_value) -> void;
   static auto canvas_set_world_scale(std::uint64_t uuid, std::float_t value) -> void;
 
@@ -919,7 +925,7 @@ struct interop {
   static auto ui_text_load_font(std::uint64_t uuid, managed::string path) -> void;
 
   static auto ui_button_get_interactable(std::uint64_t uuid) -> managed::bool32;
-  static auto ui_button_set_interactable(std::uint64_t uuid, bool value) -> void;
+  static auto ui_button_set_interactable(std::uint64_t uuid, managed::bool32 value) -> void;
   static auto ui_button_get_normal_color(std::uint64_t uuid, math::color* out_value) -> void;
   static auto ui_button_set_normal_color(std::uint64_t uuid, math::color* value) -> void;
   static auto ui_button_get_hovered_color(std::uint64_t uuid, math::color* out_value) -> void;
@@ -933,19 +939,19 @@ struct interop {
   static auto canvas_group_get_alpha(std::uint64_t uuid, std::float_t* out_value) -> void;
   static auto canvas_group_set_alpha(std::uint64_t uuid, std::float_t value) -> void;
   static auto canvas_group_get_interactable(std::uint64_t uuid) -> managed::bool32;
-  static auto canvas_group_set_interactable(std::uint64_t uuid, bool value) -> void;
+  static auto canvas_group_set_interactable(std::uint64_t uuid, managed::bool32 value) -> void;
   static auto canvas_group_get_blocks_raycasts(std::uint64_t uuid) -> managed::bool32;
-  static auto canvas_group_set_blocks_raycasts(std::uint64_t uuid, bool value) -> void;
+  static auto canvas_group_set_blocks_raycasts(std::uint64_t uuid, managed::bool32 value) -> void;
   static auto canvas_group_get_ignore_parent_groups(std::uint64_t uuid) -> managed::bool32;
-  static auto canvas_group_set_ignore_parent_groups(std::uint64_t uuid, bool value) -> void;
+  static auto canvas_group_set_ignore_parent_groups(std::uint64_t uuid, managed::bool32 value) -> void;
 
   /** @brief Whether the cursor is over an interactable UI element; world picking should check this first. */
   static auto canvas_wants_pointer_capture() -> managed::bool32;
 
   static auto ui_toggle_get_is_on(std::uint64_t uuid) -> managed::bool32;
-  static auto ui_toggle_set_is_on(std::uint64_t uuid, bool value) -> void;
+  static auto ui_toggle_set_is_on(std::uint64_t uuid, managed::bool32 value) -> void;
   static auto ui_toggle_get_interactable(std::uint64_t uuid) -> managed::bool32;
-  static auto ui_toggle_set_interactable(std::uint64_t uuid, bool value) -> void;
+  static auto ui_toggle_set_interactable(std::uint64_t uuid, managed::bool32 value) -> void;
 
   static auto ui_slider_get_value(std::uint64_t uuid, std::float_t* out_value) -> void;
   static auto ui_slider_set_value(std::uint64_t uuid, std::float_t value) -> void;
@@ -954,31 +960,31 @@ struct interop {
   static auto ui_slider_get_max_value(std::uint64_t uuid, std::float_t* out_value) -> void;
   static auto ui_slider_set_max_value(std::uint64_t uuid, std::float_t value) -> void;
   static auto ui_slider_get_whole_numbers(std::uint64_t uuid) -> managed::bool32;
-  static auto ui_slider_set_whole_numbers(std::uint64_t uuid, bool value) -> void;
+  static auto ui_slider_set_whole_numbers(std::uint64_t uuid, managed::bool32 value) -> void;
   static auto ui_slider_get_interactable(std::uint64_t uuid) -> managed::bool32;
-  static auto ui_slider_set_interactable(std::uint64_t uuid, bool value) -> void;
+  static auto ui_slider_set_interactable(std::uint64_t uuid, managed::bool32 value) -> void;
 
   static auto ui_scrollbar_get_value(std::uint64_t uuid, std::float_t* out_value) -> void;
   static auto ui_scrollbar_set_value(std::uint64_t uuid, std::float_t value) -> void;
   static auto ui_scrollbar_get_size(std::uint64_t uuid, std::float_t* out_value) -> void;
   static auto ui_scrollbar_set_size(std::uint64_t uuid, std::float_t value) -> void;
   static auto ui_scrollbar_get_interactable(std::uint64_t uuid) -> managed::bool32;
-  static auto ui_scrollbar_set_interactable(std::uint64_t uuid, bool value) -> void;
+  static auto ui_scrollbar_set_interactable(std::uint64_t uuid, managed::bool32 value) -> void;
 
   static auto ui_scroll_rect_get_normalized_position(std::uint64_t uuid, math::vector2* out_value) -> void;
   static auto ui_scroll_rect_set_normalized_position(std::uint64_t uuid, math::vector2* value) -> void;
   static auto ui_scroll_rect_get_horizontal(std::uint64_t uuid) -> managed::bool32;
-  static auto ui_scroll_rect_set_horizontal(std::uint64_t uuid, bool value) -> void;
+  static auto ui_scroll_rect_set_horizontal(std::uint64_t uuid, managed::bool32 value) -> void;
   static auto ui_scroll_rect_get_vertical(std::uint64_t uuid) -> managed::bool32;
-  static auto ui_scroll_rect_set_vertical(std::uint64_t uuid, bool value) -> void;
+  static auto ui_scroll_rect_set_vertical(std::uint64_t uuid, managed::bool32 value) -> void;
   static auto ui_scroll_rect_set_content(std::uint64_t uuid, std::uint64_t content) -> void;
 
   static auto ui_mask_get_show_mask_graphic(std::uint64_t uuid) -> managed::bool32;
-  static auto ui_mask_set_show_mask_graphic(std::uint64_t uuid, bool value) -> void;
+  static auto ui_mask_set_show_mask_graphic(std::uint64_t uuid, managed::bool32 value) -> void;
 
-  static auto layout_group_get(std::uint64_t uuid, bool vertical, layout_group_data* out_value) -> void;
+  static auto layout_group_get(std::uint64_t uuid, managed::bool32 vertical, layout_group_data* out_value) -> void;
 
-  static auto layout_group_set(std::uint64_t uuid, bool vertical, const layout_group_data* value) -> void;
+  static auto layout_group_set(std::uint64_t uuid, managed::bool32 vertical, const layout_group_data* value) -> void;
 
   static auto layout_element_get(std::uint64_t uuid, layout_element_data* out_value) -> void;
 
@@ -1014,6 +1020,37 @@ private:
   inline static auto _remove_component_functions = std::unordered_map<managed::type_id, std::function<bool(scenes::node&)>>{};
 
 }; // class interop
+
+/**
+ * @brief The component a script asks for, after checking that its node and the component still exist.
+ *
+ * Scripts can cache a component and keep using it after the node or component was destroyed, so every internal call that reads or writes a component other than the ones every node has goes through here instead of node::get_component.
+ *
+ * @tparam Component The component type.
+ *
+ * @param uuid The node's id, as the script passed it.
+ * @param operation What the call was doing, for the error message.
+ *
+ * @return The component, or null (after logging) if the node or the component is gone.
+ */
+template<typename Component>
+auto find_component(std::uint64_t uuid, std::string_view operation) -> memory::observer_ptr<Component> {
+  auto node = core::engine::get_module<scenes::scenes_module>().active_scene().find(math::uuid::from_value(uuid));
+
+  if (!node.is_valid()) {
+    utility::logger<"scripting">::error("{}: node {} does not exist", operation, uuid);
+    return nullptr;
+  }
+
+  auto component = node.try_get_component<Component>();
+
+  if (!component) {
+    utility::logger<"scripting">::error("{}: node {} has no {}", operation, uuid, utility::type_name<Component>());
+    return nullptr;
+  }
+
+  return component;
+}
 
 } // namespace sbx::scripting
 

@@ -21,24 +21,26 @@ auto assembly::get_name() const -> std::string_view {
   return _name; 
 }
 
-auto assembly::add_internal_call(std::string_view class_name, std::string_view variable_name, void* function_pointer) -> void {
+auto assembly::add_internal_call(std::string_view class_name, std::string_view variable_name, std::string_view signature, void* function_pointer) -> void {
   auto assembly_qualified_name = std::string{class_name};
   assembly_qualified_name += "+";
   assembly_qualified_name += variable_name;
   assembly_qualified_name += ", ";
   assembly_qualified_name += _name;
 
-  const auto& name = _internal_call_name_storage.emplace_back(string_helper::convert_utf8_to_wide(assembly_qualified_name));
-
-  auto call = internal_call{};
-  call.name = name.c_str();
-  call.native_function_pointer = function_pointer;
-
-  _internal_calls.emplace_back(call);
+  _internal_calls.push_back(pending_internal_call{string_helper::convert_utf8_to_wide(assembly_qualified_name), string_helper::convert_utf8_to_wide(signature), function_pointer});
 }
 
 auto assembly::upload_internal_calls() -> void {
-  std::invoke(detail::backend.set_internal_calls, _internal_calls.data(), static_cast<std::int32_t>(_internal_calls.size()));
+  // Built here, not in add_internal_call: the strings' buffers stay put only while _internal_calls doesn't grow.
+  auto calls = std::vector<internal_call>{};
+  calls.reserve(_internal_calls.size());
+
+  for (const auto& call : _internal_calls) {
+    calls.push_back(internal_call{call.name.c_str(), call.function_pointer, call.signature.c_str()});
+  }
+
+  std::invoke(detail::backend.set_internal_calls, calls.data(), static_cast<std::int32_t>(calls.size()));
 }
 
 auto assembly::get_type(std::string_view class_name) const -> type& {

@@ -75,7 +75,7 @@ auto interop::camera_get_viewport_offset(math::vector2* offset) -> void {
   *offset = core::engine::get_module<scenes::scenes_module>().view().viewport_offset;
 }
 
-auto interop::render_settings_set_wireframe_enabled(bool enabled) -> void {
+auto interop::render_settings_set_wireframe_enabled(managed::bool32 enabled) -> void {
   auto& scene_renderer_module = core::engine::get_module<render::scene_renderer_module>();
 
   scene_renderer_module.set_wireframe_enabled(enabled);
@@ -106,7 +106,13 @@ auto interop::camera_screen_point_to_ray(math::ray* ray, math::vector2* position
     return;
   }
 
-  const auto& camera = node.get_component<scenes::camera>();
+  const auto camera = node.try_get_component<scenes::camera>();
+
+  if (!camera) {
+    utility::logger<"scripting">::error("Camera.ScreenPointToRay: the active camera node '{}' has no camera", node.name());
+
+    return;
+  }
 
   const auto extent = scenes_module.view().target_extent;
   const auto offset = scenes_module.view().viewport_offset;
@@ -114,7 +120,7 @@ auto interop::camera_screen_point_to_ray(math::ray* ray, math::vector2* position
   const auto aspect = (extent.y() > 0u) ? (static_cast<std::float_t>(extent.x()) / static_cast<std::float_t>(extent.y())) : 1.0f;
 
   const auto view = node.get_component<scenes::world_transform>().inverse;
-  const auto projection = math::matrix4x4::perspective(math::degree{camera.fov_degrees}, aspect, camera.near_plane, camera.far_plane);
+  const auto projection = math::matrix4x4::perspective(math::degree{camera->fov_degrees}, aspect, camera->near_plane, camera->far_plane);
   const auto inverse_view_projection = math::matrix4x4::inverted(projection * view);
 
   const auto ndc_x = (extent.x() > 0u) ? (((position->x() - offset.x()) / static_cast<std::float_t>(extent.x())) * 2.0f - 1.0f) : 0.0f;
@@ -150,7 +156,13 @@ auto interop::camera_world_to_screen_point(math::vector3* world_position, math::
     return false;
   }
 
-  const auto& camera = node.get_component<scenes::camera>();
+  const auto camera = node.try_get_component<scenes::camera>();
+
+  if (!camera) {
+    utility::logger<"scripting">::error("Camera.WorldToScreenPoint: the active camera node '{}' has no camera", node.name());
+
+    return false;
+  }
 
   const auto extent = scenes_module.view().target_extent;
   const auto offset = scenes_module.view().viewport_offset;
@@ -158,7 +170,7 @@ auto interop::camera_world_to_screen_point(math::vector3* world_position, math::
   const auto aspect = (extent.y() > 0u) ? (static_cast<std::float_t>(extent.x()) / static_cast<std::float_t>(extent.y())) : 1.0f;
 
   const auto view = node.get_component<scenes::world_transform>().inverse;
-  const auto projection = math::matrix4x4::perspective(math::degree{camera.fov_degrees}, aspect, camera.near_plane, camera.far_plane);
+  const auto projection = math::matrix4x4::perspective(math::degree{camera->fov_degrees}, aspect, camera->near_plane, camera->far_plane);
 
   const auto clip = projection * view * math::vector4{*world_position, 1.0f};
 
@@ -301,131 +313,83 @@ auto interop::camera_main_get_up(math::vector3* up) -> void {
 }
 
 auto interop::camera_get_fov_degrees(std::uint64_t uuid, std::float_t* fov_degrees) -> void {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+  auto component = find_component<scenes::camera>(uuid, "Attempting to get fov_degrees");
 
-  auto& scene = scenes_module.active_scene();
-
-  auto node = scene.find(math::uuid::from_value(uuid));
-
-  if (!node.is_valid() || !fov_degrees) {
-    utility::logger<"scripting">::error("Attempting to get fov_degrees of invalid node");
-
+  if (!component || !fov_degrees) {
     return;
   }
 
-  *fov_degrees = node.get_component<scenes::camera>().fov_degrees;
+  *fov_degrees = component->fov_degrees;
 }
 
 auto interop::camera_set_fov_degrees(std::uint64_t uuid, std::float_t fov_degrees) -> void {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+  auto component = find_component<scenes::camera>(uuid, "Attempting to set fov_degrees");
 
-  auto& scene = scenes_module.active_scene();
-
-  auto node = scene.find(math::uuid::from_value(uuid));
-
-  if (!node.is_valid()) {
-    utility::logger<"scripting">::error("Attempting to set fov_degrees of invalid node");
-
+  if (!component) {
     return;
   }
 
-  node.get_component<scenes::camera>().fov_degrees = fov_degrees;
+  component->fov_degrees = fov_degrees;
 }
 
 auto interop::camera_get_near_plane(std::uint64_t uuid, std::float_t* near_plane) -> void {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+  auto component = find_component<scenes::camera>(uuid, "Attempting to get near_plane");
 
-  auto& scene = scenes_module.active_scene();
-
-  auto node = scene.find(math::uuid::from_value(uuid));
-
-  if (!node.is_valid() || !near_plane) {
-    utility::logger<"scripting">::error("Attempting to get near_plane of invalid node");
-
+  if (!component || !near_plane) {
     return;
   }
 
-  *near_plane = node.get_component<scenes::camera>().near_plane;
+  *near_plane = component->near_plane;
 }
 
 auto interop::camera_set_near_plane(std::uint64_t uuid, std::float_t near_plane) -> void {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+  auto component = find_component<scenes::camera>(uuid, "Attempting to set near_plane");
 
-  auto& scene = scenes_module.active_scene();
-
-  auto node = scene.find(math::uuid::from_value(uuid));
-
-  if (!node.is_valid()) {
-    utility::logger<"scripting">::error("Attempting to set near_plane of invalid node");
-
+  if (!component) {
     return;
   }
 
-  node.get_component<scenes::camera>().near_plane = near_plane;
+  component->near_plane = near_plane;
 }
 
 auto interop::camera_get_far_plane(std::uint64_t uuid, std::float_t* far_plane) -> void {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+  auto component = find_component<scenes::camera>(uuid, "Attempting to get far_plane");
 
-  auto& scene = scenes_module.active_scene();
-
-  auto node = scene.find(math::uuid::from_value(uuid));
-
-  if (!node.is_valid() || !far_plane) {
-    utility::logger<"scripting">::error("Attempting to get far_plane of invalid node");
-
+  if (!component || !far_plane) {
     return;
   }
 
-  *far_plane = node.get_component<scenes::camera>().far_plane;
+  *far_plane = component->far_plane;
 }
 
 auto interop::camera_set_far_plane(std::uint64_t uuid, std::float_t far_plane) -> void {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+  auto component = find_component<scenes::camera>(uuid, "Attempting to set far_plane");
 
-  auto& scene = scenes_module.active_scene();
-
-  auto node = scene.find(math::uuid::from_value(uuid));
-
-  if (!node.is_valid()) {
-    utility::logger<"scripting">::error("Attempting to set far_plane of invalid node");
-
+  if (!component) {
     return;
   }
 
-  node.get_component<scenes::camera>().far_plane = far_plane;
+  component->far_plane = far_plane;
 }
 
 auto interop::camera_get_exposure(std::uint64_t uuid, std::float_t* exposure) -> void {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+  auto component = find_component<scenes::camera>(uuid, "Attempting to get exposure");
 
-  auto& scene = scenes_module.active_scene();
-
-  auto node = scene.find(math::uuid::from_value(uuid));
-
-  if (!node.is_valid() || !exposure) {
-    utility::logger<"scripting">::error("Attempting to get exposure of invalid node");
-
+  if (!component || !exposure) {
     return;
   }
 
-  *exposure = node.get_component<scenes::camera>().post_process.exposure;
+  *exposure = component->post_process.exposure;
 }
 
 auto interop::camera_set_exposure(std::uint64_t uuid, std::float_t exposure) -> void {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+  auto component = find_component<scenes::camera>(uuid, "Attempting to set exposure");
 
-  auto& scene = scenes_module.active_scene();
-
-  auto node = scene.find(math::uuid::from_value(uuid));
-
-  if (!node.is_valid()) {
-    utility::logger<"scripting">::error("Attempting to set exposure of invalid node");
-
+  if (!component) {
     return;
   }
 
-  node.get_component<scenes::camera>().post_process.exposure = exposure;
+  component->post_process.exposure = exposure;
 }
 
 auto interop::camera_get_post_process(std::uint64_t uuid, post_process_data* out_value) -> void {
@@ -585,7 +549,7 @@ auto interop::render_settings_get_occlusion_culling() -> managed::bool32 {
   return core::engine::project().occlusion_culling();
 }
 
-auto interop::render_settings_set_occlusion_culling(bool enabled) -> void {
+auto interop::render_settings_set_occlusion_culling(managed::bool32 enabled) -> void {
   core::engine::project().set_occlusion_culling(enabled);
 }
 

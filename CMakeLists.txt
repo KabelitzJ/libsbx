@@ -690,6 +690,7 @@ target_sources(
       "${PROJECT_SOURCE_DIR}/libsbx/scenes/view.hpp"
 
       "${PROJECT_SOURCE_DIR}/libsbx/scripting/interop.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/scripting/internal_call.hpp"
       "${PROJECT_SOURCE_DIR}/libsbx/scripting/scripting.hpp"
       "${PROJECT_SOURCE_DIR}/libsbx/scripting/scripting_module.hpp"
       "${PROJECT_SOURCE_DIR}/libsbx/scripting/script_compiler.hpp"

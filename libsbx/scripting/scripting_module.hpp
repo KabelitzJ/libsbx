@@ -44,9 +44,11 @@ struct scripts {
   std::vector<managed::object> instances;
 }; // struct scripts
 
+/** @brief A game-provided internal call for load_assembly; build signature with internal_call_traits<&function>::signature(). */
 struct internal_call {
   std::string type_name;
   std::string method_name;
+  std::string signature;
   void* function;
 }; // struct internal_call
 

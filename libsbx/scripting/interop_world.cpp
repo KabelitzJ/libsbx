@@ -329,200 +329,135 @@ auto interop::nav_agent_set_destination(std::uint64_t uuid, math::vector3* targe
 }
 
 auto interop::nav_agent_get_state(std::uint64_t uuid) -> std::uint8_t {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
-  auto& scene = scenes_module.active_scene();
+  auto component = find_component<physics::nav_agent>(uuid, "Attempting to get nav_agent state");
 
-  auto node = scene.find(math::uuid::from_value(uuid));
-
-  if (!node.is_valid()) {
-    utility::logger<"scripting">::error("Attempting to get nav_agent state of invalid node");
-
+  if (!component) {
     return 0u;
   }
 
-  return static_cast<std::uint8_t>(node.get_component<physics::nav_agent>().state);
+  return static_cast<std::uint8_t>(component->state);
 }
 
 auto interop::nav_agent_get_velocity(std::uint64_t uuid, math::vector3* out_velocity) -> void {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
-  auto& scene = scenes_module.active_scene();
+  auto component = find_component<physics::nav_agent>(uuid, "Attempting to get nav_agent velocity");
 
-  auto node = scene.find(math::uuid::from_value(uuid));
-
-  if (!node.is_valid() || !out_velocity) {
-    utility::logger<"scripting">::error("Attempting to get nav_agent velocity of invalid node");
-
+  if (!component || !out_velocity) {
     return;
   }
 
-  *out_velocity = node.get_component<physics::nav_agent>().velocity;
+  *out_velocity = component->velocity;
 }
 
 auto interop::nav_agent_get_remaining_distance(std::uint64_t uuid, std::float_t* out_distance) -> void {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
-  auto& scene = scenes_module.active_scene();
+  auto component = find_component<physics::nav_agent>(uuid, "Attempting to get nav_agent remaining distance");
 
-  auto node = scene.find(math::uuid::from_value(uuid));
-
-  if (!node.is_valid() || !out_distance) {
-    utility::logger<"scripting">::error("Attempting to get nav_agent remaining distance of invalid node");
-
+  if (!component || !out_distance) {
     return;
   }
 
-  const auto& agent = node.get_component<physics::nav_agent>();
+  const auto& agent = *component;
 
   *out_distance = math::vector3::distance(agent.corridor.position, agent.corridor.target);
 }
 
 auto interop::nav_agent_get_radius(std::uint64_t uuid, std::float_t* out_radius) -> void {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
-  auto& scene = scenes_module.active_scene();
+  auto component = find_component<physics::nav_agent>(uuid, "Attempting to get nav_agent radius");
 
-  auto node = scene.find(math::uuid::from_value(uuid));
-
-  if (!node.is_valid() || !out_radius) {
-    utility::logger<"scripting">::error("Attempting to get nav_agent radius of invalid node");
-
+  if (!component || !out_radius) {
     return;
   }
 
-  *out_radius = node.get_component<physics::nav_agent>().radius;
+  *out_radius = component->radius;
 }
 
 auto interop::nav_agent_set_radius(std::uint64_t uuid, std::float_t radius) -> void {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
-  auto& scene = scenes_module.active_scene();
+  auto component = find_component<physics::nav_agent>(uuid, "Attempting to set nav_agent radius");
 
-  auto node = scene.find(math::uuid::from_value(uuid));
-
-  if (!node.is_valid()) {
-    utility::logger<"scripting">::error("Attempting to set nav_agent radius of invalid node");
-
+  if (!component) {
     return;
   }
 
-  node.get_component<physics::nav_agent>().radius = radius;
+  component->radius = radius;
 }
 
 auto interop::nav_agent_get_height(std::uint64_t uuid, std::float_t* out_height) -> void {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
-  auto& scene = scenes_module.active_scene();
+  auto component = find_component<physics::nav_agent>(uuid, "Attempting to get nav_agent height");
 
-  auto node = scene.find(math::uuid::from_value(uuid));
-
-  if (!node.is_valid() || !out_height) {
-    utility::logger<"scripting">::error("Attempting to get nav_agent height of invalid node");
-
+  if (!component || !out_height) {
     return;
   }
 
-  *out_height = node.get_component<physics::nav_agent>().height;
+  *out_height = component->height;
 }
 
 auto interop::nav_agent_set_height(std::uint64_t uuid, std::float_t height) -> void {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
-  auto& scene = scenes_module.active_scene();
+  auto component = find_component<physics::nav_agent>(uuid, "Attempting to set nav_agent height");
 
-  auto node = scene.find(math::uuid::from_value(uuid));
-
-  if (!node.is_valid()) {
-    utility::logger<"scripting">::error("Attempting to set nav_agent height of invalid node");
-
+  if (!component) {
     return;
   }
 
-  node.get_component<physics::nav_agent>().height = height;
+  component->height = height;
 }
 
 auto interop::nav_agent_get_base_offset(std::uint64_t uuid, std::float_t* out_base_offset) -> void {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
-  auto& scene = scenes_module.active_scene();
+  auto component = find_component<physics::nav_agent>(uuid, "Attempting to get nav_agent base offset");
 
-  auto node = scene.find(math::uuid::from_value(uuid));
-
-  if (!node.is_valid() || !out_base_offset) {
-    utility::logger<"scripting">::error("Attempting to get nav_agent base offset of invalid node");
-
+  if (!component || !out_base_offset) {
     return;
   }
 
-  *out_base_offset = node.get_component<physics::nav_agent>().base_offset;
+  *out_base_offset = component->base_offset;
 }
 
 auto interop::nav_agent_set_base_offset(std::uint64_t uuid, std::float_t base_offset) -> void {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
-  auto& scene = scenes_module.active_scene();
+  auto component = find_component<physics::nav_agent>(uuid, "Attempting to set nav_agent base offset");
 
-  auto node = scene.find(math::uuid::from_value(uuid));
-
-  if (!node.is_valid()) {
-    utility::logger<"scripting">::error("Attempting to set nav_agent base offset of invalid node");
-
+  if (!component) {
     return;
   }
 
-  node.get_component<physics::nav_agent>().base_offset = base_offset;
+  component->base_offset = base_offset;
 }
 
 auto interop::nav_agent_get_speed(std::uint64_t uuid, std::float_t* out_speed) -> void {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
-  auto& scene = scenes_module.active_scene();
+  auto component = find_component<physics::nav_agent>(uuid, "Attempting to get nav_agent speed");
 
-  auto node = scene.find(math::uuid::from_value(uuid));
-
-  if (!node.is_valid() || !out_speed) {
-    utility::logger<"scripting">::error("Attempting to get nav_agent speed of invalid node");
-
+  if (!component || !out_speed) {
     return;
   }
 
-  *out_speed = node.get_component<physics::nav_agent>().max_speed;
+  *out_speed = component->max_speed;
 }
 
 auto interop::nav_agent_set_speed(std::uint64_t uuid, std::float_t speed) -> void {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
-  auto& scene = scenes_module.active_scene();
+  auto component = find_component<physics::nav_agent>(uuid, "Attempting to set nav_agent speed");
 
-  auto node = scene.find(math::uuid::from_value(uuid));
-
-  if (!node.is_valid()) {
-    utility::logger<"scripting">::error("Attempting to set nav_agent speed of invalid node");
-
+  if (!component) {
     return;
   }
 
-  node.get_component<physics::nav_agent>().max_speed = speed;
+  component->max_speed = speed;
 }
 
 auto interop::nav_agent_get_acceleration(std::uint64_t uuid, std::float_t* out_acceleration) -> void {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
-  auto& scene = scenes_module.active_scene();
+  auto component = find_component<physics::nav_agent>(uuid, "Attempting to get nav_agent acceleration");
 
-  auto node = scene.find(math::uuid::from_value(uuid));
-
-  if (!node.is_valid() || !out_acceleration) {
-    utility::logger<"scripting">::error("Attempting to get nav_agent acceleration of invalid node");
-
+  if (!component || !out_acceleration) {
     return;
   }
 
-  *out_acceleration = node.get_component<physics::nav_agent>().max_acceleration;
+  *out_acceleration = component->max_acceleration;
 }
 
 auto interop::nav_agent_set_acceleration(std::uint64_t uuid, std::float_t acceleration) -> void {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
-  auto& scene = scenes_module.active_scene();
+  auto component = find_component<physics::nav_agent>(uuid, "Attempting to set nav_agent acceleration");
 
-  auto node = scene.find(math::uuid::from_value(uuid));
-
-  if (!node.is_valid()) {
-    utility::logger<"scripting">::error("Attempting to set nav_agent acceleration of invalid node");
-
+  if (!component) {
     return;
   }
 
-  node.get_component<physics::nav_agent>().max_acceleration = acceleration;
+  component->max_acceleration = acceleration;
 }
 
 auto interop::terrain_generate(std::uint32_t width, std::uint32_t depth, std::float_t cell_size, std::float_t frequency, std::float_t amplitude, std::uint32_t octaves) -> void {

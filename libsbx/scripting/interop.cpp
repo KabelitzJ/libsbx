@@ -479,51 +479,33 @@ auto interop::transform_look_at(std::uint64_t uuid, math::vector3* target) -> vo
 }
 
 auto interop::animator_get_playing(std::uint64_t uuid) -> managed::bool32 {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+  auto component = find_component<scenes::animator>(uuid, "Attempting to get playing");
 
-  auto& scene = scenes_module.active_scene();
-
-  auto node = scene.find(math::uuid::from_value(uuid));
-
-  if (!node.is_valid()) {
-    utility::logger<"scripting">::error("Attempting to get playing of invalid node");
-
+  if (!component) {
     return false;
   }
 
-  return node.get_component<scenes::animator>().playing;
+  return component->playing;
 }
 
-auto interop::animator_set_playing(std::uint64_t uuid, bool value) -> void {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+auto interop::animator_set_playing(std::uint64_t uuid, managed::bool32 value) -> void {
+  auto component = find_component<scenes::animator>(uuid, "Attempting to set playing");
 
-  auto& scene = scenes_module.active_scene();
-
-  auto node = scene.find(math::uuid::from_value(uuid));
-
-  if (!node.is_valid()) {
-    utility::logger<"scripting">::error("Attempting to set playing of invalid node");
-
+  if (!component) {
     return;
   }
 
-  node.get_component<scenes::animator>().playing = value;
+  component->playing = value;
 }
 
 auto interop::animator_get_current_state_name(std::uint64_t uuid) -> managed::string {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+  auto component = find_component<scenes::animator>(uuid, "Attempting to get current state name");
 
-  auto& scene = scenes_module.active_scene();
-
-  auto node = scene.find(math::uuid::from_value(uuid));
-
-  if (!node.is_valid()) {
-    utility::logger<"scripting">::error("Attempting to get current state name of invalid node");
-
+  if (!component) {
     return managed::string::create("");
   }
 
-  const auto& animator = node.get_component<scenes::animator>();
+  const auto& animator = *component;
 
   if (!animator.graph.is_valid()) {
     return managed::string::create("");
@@ -580,7 +562,7 @@ auto interop::animator_get_apply_root_motion(std::uint64_t uuid) -> managed::boo
   return animator != nullptr && animator->apply_root_motion;
 }
 
-auto interop::animator_set_apply_root_motion(std::uint64_t uuid, bool value) -> void {
+auto interop::animator_set_apply_root_motion(std::uint64_t uuid, managed::bool32 value) -> void {
   if (auto animator = layered_animator_of(uuid, "ApplyRootMotion")) {
     animator->apply_root_motion = value;
   }
@@ -713,222 +695,144 @@ auto interop::animator_set_layer_weight(std::uint64_t uuid, std::int32_t layer, 
 }
 
 auto interop::animator_set_float(std::uint64_t uuid, managed::string name, std::float_t value) -> void {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+  auto component = find_component<scenes::animator>(uuid, "Attempting to set animator float");
 
-  auto& scene = scenes_module.active_scene();
-
-  auto node = scene.find(math::uuid::from_value(uuid));
-
-  if (!node.is_valid()) {
-    utility::logger<"scripting">::error("Attempting to set animator float of invalid node");
-
+  if (!component) {
     return;
   }
 
-  node.get_component<scenes::animator>().set_float(std::string{name}, value);
+  component->set_float(std::string{name}, value);
 }
 
-auto interop::animator_set_bool(std::uint64_t uuid, managed::string name, bool value) -> void {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+auto interop::animator_set_bool(std::uint64_t uuid, managed::string name, managed::bool32 value) -> void {
+  auto component = find_component<scenes::animator>(uuid, "Attempting to set animator bool");
 
-  auto& scene = scenes_module.active_scene();
-
-  auto node = scene.find(math::uuid::from_value(uuid));
-
-  if (!node.is_valid()) {
-    utility::logger<"scripting">::error("Attempting to set animator bool of invalid node");
-
+  if (!component) {
     return;
   }
 
-  node.get_component<scenes::animator>().set_bool(std::string{name}, value);
+  component->set_bool(std::string{name}, value);
 }
 
 auto interop::animator_set_int(std::uint64_t uuid, managed::string name, std::int32_t value) -> void {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+  auto component = find_component<scenes::animator>(uuid, "Attempting to set animator int");
 
-  auto& scene = scenes_module.active_scene();
-
-  auto node = scene.find(math::uuid::from_value(uuid));
-
-  if (!node.is_valid()) {
-    utility::logger<"scripting">::error("Attempting to set animator int of invalid node");
-
+  if (!component) {
     return;
   }
 
-  node.get_component<scenes::animator>().set_int(std::string{name}, value);
+  component->set_int(std::string{name}, value);
 }
 
 auto interop::animator_set_trigger(std::uint64_t uuid, managed::string name) -> void {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+  auto component = find_component<scenes::animator>(uuid, "Attempting to set animator trigger");
 
-  auto& scene = scenes_module.active_scene();
-
-  auto node = scene.find(math::uuid::from_value(uuid));
-
-  if (!node.is_valid()) {
-    utility::logger<"scripting">::error("Attempting to set animator trigger of invalid node");
-
+  if (!component) {
     return;
   }
 
-  node.get_component<scenes::animator>().set_trigger(std::string{name});
+  component->set_trigger(std::string{name});
 }
 
 auto interop::animator_get_float(std::uint64_t uuid, managed::string name) -> std::float_t {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+  auto component = find_component<scenes::animator>(uuid, "Attempting to get animator float");
 
-  auto& scene = scenes_module.active_scene();
-
-  auto node = scene.find(math::uuid::from_value(uuid));
-
-  if (!node.is_valid()) {
-    utility::logger<"scripting">::error("Attempting to get animator float of invalid node");
-
+  if (!component) {
     return 0.0f;
   }
 
-  auto* value = node.get_component<scenes::animator>().find_parameter(std::string{name});
+  auto* value = component->find_parameter(std::string{name});
   const auto* found = value ? std::get_if<std::float_t>(value) : nullptr;
 
   return found ? *found : 0.0f;
 }
 
 auto interop::animator_get_bool(std::uint64_t uuid, managed::string name) -> managed::bool32 {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+  auto component = find_component<scenes::animator>(uuid, "Attempting to get animator bool");
 
-  auto& scene = scenes_module.active_scene();
-
-  auto node = scene.find(math::uuid::from_value(uuid));
-
-  if (!node.is_valid()) {
-    utility::logger<"scripting">::error("Attempting to get animator bool of invalid node");
-
+  if (!component) {
     return false;
   }
 
-  auto* value = node.get_component<scenes::animator>().find_parameter(std::string{name});
+  auto* value = component->find_parameter(std::string{name});
   const auto* found = value ? std::get_if<bool>(value) : nullptr;
 
   return found ? *found : false;
 }
 
 auto interop::animator_get_int(std::uint64_t uuid, managed::string name) -> std::int32_t {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+  auto component = find_component<scenes::animator>(uuid, "Attempting to get animator int");
 
-  auto& scene = scenes_module.active_scene();
-
-  auto node = scene.find(math::uuid::from_value(uuid));
-
-  if (!node.is_valid()) {
-    utility::logger<"scripting">::error("Attempting to get animator int of invalid node");
-
+  if (!component) {
     return 0;
   }
 
-  auto* value = node.get_component<scenes::animator>().find_parameter(std::string{name});
+  auto* value = component->find_parameter(std::string{name});
   const auto* found = value ? std::get_if<std::int32_t>(value) : nullptr;
 
   return found ? *found : 0;
 }
 
 auto interop::rigidbody_get_linear_velocity(std::uint64_t uuid, math::vector3* velocity) -> void {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+  auto component = find_component<physics::rigidbody>(uuid, "Attempting to get linear velocity");
 
-  auto& scene = scenes_module.active_scene();
-
-  auto node = scene.find(math::uuid::from_value(uuid));
-
-  if (!node.is_valid()) {
-    utility::logger<"scripting">::error("Attempting to get linear velocity of invalid node");
-
+  if (!component) {
     return;
   }
 
-  *velocity = node.get_component<physics::rigidbody>().linear_velocity;
+  *velocity = component->linear_velocity;
 }
 
 auto interop::rigidbody_set_linear_velocity(std::uint64_t uuid, math::vector3* velocity) -> void {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+  auto component = find_component<physics::rigidbody>(uuid, "Attempting to set linear velocity");
 
-  auto& scene = scenes_module.active_scene();
-
-  auto node = scene.find(math::uuid::from_value(uuid));
-
-  if (!node.is_valid() || !velocity) {
-    utility::logger<"scripting">::error("Attempting to set linear velocity of invalid node");
-
+  if (!component || !velocity) {
     return;
   }
 
-  node.get_component<physics::rigidbody>().linear_velocity = *velocity;
+  component->linear_velocity = *velocity;
 }
 
 auto interop::rigidbody_get_angular_velocity(std::uint64_t uuid, math::vector3* velocity) -> void {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+  auto component = find_component<physics::rigidbody>(uuid, "Attempting to get angular velocity");
 
-  auto& scene = scenes_module.active_scene();
-
-  auto node = scene.find(math::uuid::from_value(uuid));
-
-  if (!node.is_valid()) {
-    utility::logger<"scripting">::error("Attempting to get angular velocity of invalid node");
-
+  if (!component) {
     return;
   }
 
-  *velocity = node.get_component<physics::rigidbody>().angular_velocity;
+  *velocity = component->angular_velocity;
 }
 
 auto interop::rigidbody_set_angular_velocity(std::uint64_t uuid, math::vector3* velocity) -> void {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+  auto component = find_component<physics::rigidbody>(uuid, "Attempting to set angular velocity");
 
-  auto& scene = scenes_module.active_scene();
-
-  auto node = scene.find(math::uuid::from_value(uuid));
-
-  if (!node.is_valid() || !velocity) {
-    utility::logger<"scripting">::error("Attempting to set angular velocity of invalid node");
-
+  if (!component || !velocity) {
     return;
   }
 
-  node.get_component<physics::rigidbody>().angular_velocity = *velocity;
+  component->angular_velocity = *velocity;
 }
 
 auto interop::rigidbody_get_mass(std::uint64_t uuid, std::float_t* mass) -> void {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+  auto component = find_component<physics::rigidbody>(uuid, "Attempting to get mass");
 
-  auto& scene = scenes_module.active_scene();
-
-  auto node = scene.find(math::uuid::from_value(uuid));
-
-  if (!node.is_valid() || !mass) {
-    utility::logger<"scripting">::error("Attempting to get mass of invalid node");
-
+  if (!component || !mass) {
     return;
   }
 
-  const auto inverse_mass = node.get_component<physics::rigidbody>().inverse_mass;
+  const auto inverse_mass = component->inverse_mass;
 
   *mass = (inverse_mass > 0.0f) ? (1.0f / inverse_mass) : 0.0f; // 0 means immovable
 }
 
 auto interop::rigidbody_set_mass(std::uint64_t uuid, std::float_t mass) -> void {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+  auto component = find_component<physics::rigidbody>(uuid, "Attempting to set mass");
 
-  auto& scene = scenes_module.active_scene();
-
-  auto node = scene.find(math::uuid::from_value(uuid));
-
-  if (!node.is_valid()) {
-    utility::logger<"scripting">::error("Attempting to set mass of invalid node");
-
+  if (!component) {
     return;
   }
 
-  node.get_component<physics::rigidbody>().inverse_mass = (mass > 0.0f) ? (1.0f / mass) : 0.0f;
+  component->inverse_mass = (mass > 0.0f) ? (1.0f / mass) : 0.0f;
 }
 
 auto interop::rigidbody_get_collision_detection(std::uint64_t uuid) -> std::uint32_t {
@@ -959,67 +863,43 @@ auto interop::rigidbody_set_collision_detection(std::uint64_t uuid, std::uint32_
 }
 
 auto interop::rigidbody_get_gravity_scale(std::uint64_t uuid, std::float_t* scale) -> void {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+  auto component = find_component<physics::rigidbody>(uuid, "Attempting to get gravity scale");
 
-  auto& scene = scenes_module.active_scene();
-
-  auto node = scene.find(math::uuid::from_value(uuid));
-
-  if (!node.is_valid() || !scale) {
-    utility::logger<"scripting">::error("Attempting to get gravity scale of invalid node");
-
+  if (!component || !scale) {
     return;
   }
 
-  *scale = node.get_component<physics::rigidbody>().gravity_scale;
+  *scale = component->gravity_scale;
 }
 
 auto interop::rigidbody_set_gravity_scale(std::uint64_t uuid, std::float_t scale) -> void {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+  auto component = find_component<physics::rigidbody>(uuid, "Attempting to set gravity scale");
 
-  auto& scene = scenes_module.active_scene();
-
-  auto node = scene.find(math::uuid::from_value(uuid));
-
-  if (!node.is_valid()) {
-    utility::logger<"scripting">::error("Attempting to set gravity scale of invalid node");
-
+  if (!component) {
     return;
   }
 
-  node.get_component<physics::rigidbody>().gravity_scale = scale;
+  component->gravity_scale = scale;
 }
 
 auto interop::rigidbody_add_force(std::uint64_t uuid, math::vector3* force) -> void {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+  auto component = find_component<physics::rigidbody>(uuid, "Attempting to add force");
 
-  auto& scene = scenes_module.active_scene();
-
-  auto node = scene.find(math::uuid::from_value(uuid));
-
-  if (!node.is_valid() || !force) {
-    utility::logger<"scripting">::error("Attempting to add force to invalid node");
-
+  if (!component || !force) {
     return;
   }
 
-  node.get_component<physics::rigidbody>().force_accumulator += *force;
+  component->force_accumulator += *force;
 }
 
 auto interop::rigidbody_add_torque(std::uint64_t uuid, math::vector3* torque) -> void {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+  auto component = find_component<physics::rigidbody>(uuid, "Attempting to add torque");
 
-  auto& scene = scenes_module.active_scene();
-
-  auto node = scene.find(math::uuid::from_value(uuid));
-
-  if (!node.is_valid() || !torque) {
-    utility::logger<"scripting">::error("Attempting to add torque to invalid node");
-
+  if (!component || !torque) {
     return;
   }
 
-  node.get_component<physics::rigidbody>().torque_accumulator += *torque;
+  component->torque_accumulator += *torque;
 }
 
 auto interop::node_find_by_name(managed::string name) -> std::uint64_t {
@@ -1132,7 +1012,7 @@ auto interop::node_set_parent(std::uint64_t uuid, std::uint64_t parent_uuid) -> 
   node.set_parent(parent);
 }
 
-auto interop::node_set_active(std::uint64_t uuid, bool active) -> void {
+auto interop::node_set_active(std::uint64_t uuid, managed::bool32 active) -> void {
   auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
 
   auto& scene = scenes_module.active_scene();
@@ -1415,10 +1295,18 @@ auto interop::particle_effect_load(std::uint64_t uuid, managed::string path) -> 
     return;
   }
 
+  auto component = node.try_get_component<scenes::particle_effect>();
+
+  if (!component) {
+    utility::logger<"scripting">::error("ParticleEffect.Load: node '{}' has no particle effect", node.name());
+
+    return;
+  }
+
   auto& assets_module = core::engine::get_module<assets::assets_module>();
 
   // particles_module re-pairs runtime emitters against the assigned effect every step, so nothing needs resetting here.
-  auto& effect = node.get_component<scenes::particle_effect>().effect;
+  auto& effect = component->effect;
   effect = assets_module.load_particle_effect(std::filesystem::path{std::string{path}});
 
   if (!effect.is_valid()) {
@@ -1427,99 +1315,63 @@ auto interop::particle_effect_load(std::uint64_t uuid, managed::string path) -> 
 }
 
 auto interop::particle_effect_play(std::uint64_t uuid) -> void {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+  auto component = find_component<scenes::particle_effect>(uuid, "Attempting to play particle effect");
 
-  auto& scene = scenes_module.active_scene();
-
-  auto node = scene.find(math::uuid::from_value(uuid));
-
-  if (!node.is_valid()) {
-    utility::logger<"scripting">::error("Attempting to play particle effect of invalid node");
-
+  if (!component) {
     return;
   }
 
-  node.get_component<scenes::particle_effect>().playback = scenes::particle_playback_state::playing;
+  component->playback = scenes::particle_playback_state::playing;
 }
 
 auto interop::particle_effect_pause(std::uint64_t uuid) -> void {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+  auto component = find_component<scenes::particle_effect>(uuid, "Attempting to pause particle effect");
 
-  auto& scene = scenes_module.active_scene();
-
-  auto node = scene.find(math::uuid::from_value(uuid));
-
-  if (!node.is_valid()) {
-    utility::logger<"scripting">::error("Attempting to pause particle effect of invalid node");
-
+  if (!component) {
     return;
   }
 
-  node.get_component<scenes::particle_effect>().playback = scenes::particle_playback_state::paused;
+  component->playback = scenes::particle_playback_state::paused;
 }
 
 auto interop::particle_effect_stop(std::uint64_t uuid) -> void {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+  auto component = find_component<scenes::particle_effect>(uuid, "Attempting to stop particle effect");
 
-  auto& scene = scenes_module.active_scene();
-
-  auto node = scene.find(math::uuid::from_value(uuid));
-
-  if (!node.is_valid()) {
-    utility::logger<"scripting">::error("Attempting to stop particle effect of invalid node");
-
+  if (!component) {
     return;
   }
 
-  node.get_component<scenes::particle_effect>().playback = scenes::particle_playback_state::stopped;
+  component->playback = scenes::particle_playback_state::stopped;
 }
 
 auto interop::particle_effect_get_loop(std::uint64_t uuid) -> managed::bool32 {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+  auto component = find_component<scenes::particle_effect>(uuid, "Attempting to get loop");
 
-  auto& scene = scenes_module.active_scene();
-
-  auto node = scene.find(math::uuid::from_value(uuid));
-
-  if (!node.is_valid()) {
-    utility::logger<"scripting">::error("Attempting to get loop of invalid node");
-
+  if (!component) {
     return false;
   }
 
-  return node.get_component<scenes::particle_effect>().loop;
+  return component->loop;
 }
 
-auto interop::particle_effect_set_loop(std::uint64_t uuid, bool value) -> void {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+auto interop::particle_effect_set_loop(std::uint64_t uuid, managed::bool32 value) -> void {
+  auto component = find_component<scenes::particle_effect>(uuid, "Attempting to set loop");
 
-  auto& scene = scenes_module.active_scene();
-
-  auto node = scene.find(math::uuid::from_value(uuid));
-
-  if (!node.is_valid()) {
-    utility::logger<"scripting">::error("Attempting to set loop of invalid node");
-
+  if (!component) {
     return;
   }
 
-  node.get_component<scenes::particle_effect>().loop = value;
+  component->loop = value;
 }
 
 auto interop::particle_effect_get_is_playing(std::uint64_t uuid) -> managed::bool32 {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+  auto component = find_component<scenes::particle_effect>(uuid, "Attempting to get is_playing");
 
-  auto& scene = scenes_module.active_scene();
-
-  auto node = scene.find(math::uuid::from_value(uuid));
-
-  if (!node.is_valid()) {
-    utility::logger<"scripting">::error("Attempting to get is_playing of invalid node");
-
+  if (!component) {
     return false;
   }
 
-  return node.get_component<scenes::particle_effect>().playback == scenes::particle_playback_state::playing;
+  return component->playback == scenes::particle_playback_state::playing;
 }
 
 auto interop::project_get_assets_directory() -> managed::string {

@@ -55,6 +55,8 @@ target_sources(
     "${PROJECT_SOURCE_DIR}/utility/compression_test.cpp"
     "${PROJECT_SOURCE_DIR}/utility/base64_test.cpp"
 
+    "${PROJECT_SOURCE_DIR}/scripting/internal_call_test.cpp"
+
     "${PROJECT_SOURCE_DIR}/units/quantity_test.cpp"
     "${PROJECT_SOURCE_DIR}/units/length_test.cpp"
     "${PROJECT_SOURCE_DIR}/units/time_test.cpp"

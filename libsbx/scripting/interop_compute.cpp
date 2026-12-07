@@ -287,7 +287,7 @@ auto interop::compute_shader_set_value(std::uint64_t id, managed::string name, s
   return true;
 }
 
-auto interop::compute_shader_set_texture(std::uint64_t id, managed::string name, std::uint64_t texture_uuid, bool storage) -> managed::bool32 {
+auto interop::compute_shader_set_texture(std::uint64_t id, managed::string name, std::uint64_t texture_uuid, managed::bool32 storage) -> managed::bool32 {
   auto* state = find_shader(id, "compute_shader_set_texture");
 
   if (!state) {
@@ -321,7 +321,7 @@ auto interop::compute_shader_set_texture(std::uint64_t id, managed::string name,
   }
 
   write_field(*state, *index, &texture_index);
-  state->bindings[*index] = compute_binding{.resource = texture_uuid, .is_buffer = false, .is_writable = storage};
+  state->bindings[*index] = compute_binding{.resource = texture_uuid, .is_buffer = false, .is_writable = storage != 0u};
 
   return true;
 }
@@ -510,7 +510,7 @@ auto interop::compute_commands_dispatch(std::uint64_t id, std::uint64_t shader_i
   return true;
 }
 
-auto interop::compute_commands_submit(std::uint64_t id, bool wait) -> managed::bool32 {
+auto interop::compute_commands_submit(std::uint64_t id, managed::bool32 wait) -> managed::bool32 {
   auto& registry = core::engine::get_module<scripting_module>().resources().compute_commands;
   const auto entry = registry.find(id);
 

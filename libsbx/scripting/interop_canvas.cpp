@@ -76,7 +76,7 @@ auto interop::canvas_get_billboard(std::uint64_t uuid) -> managed::bool32 {
   return node.is_valid() && component && component->billboard;
 }
 
-auto interop::canvas_set_billboard(std::uint64_t uuid, bool value) -> void {
+auto interop::canvas_set_billboard(std::uint64_t uuid, managed::bool32 value) -> void {
   auto node = resolve_node(uuid);
   auto component = node.try_get_component<canvas::canvas>();
 
@@ -340,7 +340,7 @@ auto interop::ui_button_get_interactable(std::uint64_t uuid) -> managed::bool32 
   return node.is_valid() && component && component->interactable;
 }
 
-auto interop::ui_button_set_interactable(std::uint64_t uuid, bool value) -> void {
+auto interop::ui_button_set_interactable(std::uint64_t uuid, managed::bool32 value) -> void {
   auto node = resolve_node(uuid);
   auto component = node.try_get_component<canvas::ui_button>();
 
@@ -467,7 +467,7 @@ auto interop::canvas_group_get_interactable(std::uint64_t uuid) -> managed::bool
   return node.is_valid() && component && component->interactable;
 }
 
-auto interop::canvas_group_set_interactable(std::uint64_t uuid, bool value) -> void {
+auto interop::canvas_group_set_interactable(std::uint64_t uuid, managed::bool32 value) -> void {
   auto node = resolve_node(uuid);
   auto component = node.try_get_component<canvas::canvas_group>();
 
@@ -485,7 +485,7 @@ auto interop::canvas_group_get_blocks_raycasts(std::uint64_t uuid) -> managed::b
   return node.is_valid() && component && component->blocks_raycasts;
 }
 
-auto interop::canvas_group_set_blocks_raycasts(std::uint64_t uuid, bool value) -> void {
+auto interop::canvas_group_set_blocks_raycasts(std::uint64_t uuid, managed::bool32 value) -> void {
   auto node = resolve_node(uuid);
   auto component = node.try_get_component<canvas::canvas_group>();
 
@@ -503,7 +503,7 @@ auto interop::canvas_group_get_ignore_parent_groups(std::uint64_t uuid) -> manag
   return node.is_valid() && component && component->ignore_parent_groups;
 }
 
-auto interop::canvas_group_set_ignore_parent_groups(std::uint64_t uuid, bool value) -> void {
+auto interop::canvas_group_set_ignore_parent_groups(std::uint64_t uuid, managed::bool32 value) -> void {
   auto node = resolve_node(uuid);
   auto component = node.try_get_component<canvas::canvas_group>();
 
@@ -527,7 +527,7 @@ auto interop::ui_toggle_get_is_on(std::uint64_t uuid) -> managed::bool32 {
   return node.is_valid() && component && component->is_on;
 }
 
-auto interop::ui_toggle_set_is_on(std::uint64_t uuid, bool value) -> void {
+auto interop::ui_toggle_set_is_on(std::uint64_t uuid, managed::bool32 value) -> void {
   auto node = resolve_node(uuid);
   auto component = node.try_get_component<canvas::ui_toggle>();
 
@@ -545,7 +545,7 @@ auto interop::ui_toggle_get_interactable(std::uint64_t uuid) -> managed::bool32 
   return node.is_valid() && component && component->interactable;
 }
 
-auto interop::ui_toggle_set_interactable(std::uint64_t uuid, bool value) -> void {
+auto interop::ui_toggle_set_interactable(std::uint64_t uuid, managed::bool32 value) -> void {
   auto node = resolve_node(uuid);
   auto component = node.try_get_component<canvas::ui_toggle>();
 
@@ -629,7 +629,7 @@ auto interop::ui_slider_get_whole_numbers(std::uint64_t uuid) -> managed::bool32
   return node.is_valid() && component && component->whole_numbers;
 }
 
-auto interop::ui_slider_set_whole_numbers(std::uint64_t uuid, bool value) -> void {
+auto interop::ui_slider_set_whole_numbers(std::uint64_t uuid, managed::bool32 value) -> void {
   auto node = resolve_node(uuid);
   auto component = node.try_get_component<canvas::ui_slider>();
 
@@ -647,7 +647,7 @@ auto interop::ui_slider_get_interactable(std::uint64_t uuid) -> managed::bool32 
   return node.is_valid() && component && component->interactable;
 }
 
-auto interop::ui_slider_set_interactable(std::uint64_t uuid, bool value) -> void {
+auto interop::ui_slider_set_interactable(std::uint64_t uuid, managed::bool32 value) -> void {
   auto node = resolve_node(uuid);
   auto component = node.try_get_component<canvas::ui_slider>();
 
@@ -709,7 +709,7 @@ auto interop::ui_scrollbar_get_interactable(std::uint64_t uuid) -> managed::bool
   return node.is_valid() && component && component->interactable;
 }
 
-auto interop::ui_scrollbar_set_interactable(std::uint64_t uuid, bool value) -> void {
+auto interop::ui_scrollbar_set_interactable(std::uint64_t uuid, managed::bool32 value) -> void {
   auto node = resolve_node(uuid);
   auto component = node.try_get_component<canvas::ui_scrollbar>();
 
@@ -749,7 +749,7 @@ auto interop::ui_scroll_rect_get_horizontal(std::uint64_t uuid) -> managed::bool
   return node.is_valid() && component && component->horizontal;
 }
 
-auto interop::ui_scroll_rect_set_horizontal(std::uint64_t uuid, bool value) -> void {
+auto interop::ui_scroll_rect_set_horizontal(std::uint64_t uuid, managed::bool32 value) -> void {
   auto node = resolve_node(uuid);
   auto component = node.try_get_component<canvas::ui_scroll_rect>();
 
@@ -767,7 +767,7 @@ auto interop::ui_scroll_rect_get_vertical(std::uint64_t uuid) -> managed::bool32
   return node.is_valid() && component && component->vertical;
 }
 
-auto interop::ui_scroll_rect_set_vertical(std::uint64_t uuid, bool value) -> void {
+auto interop::ui_scroll_rect_set_vertical(std::uint64_t uuid, managed::bool32 value) -> void {
   auto node = resolve_node(uuid);
   auto component = node.try_get_component<canvas::ui_scroll_rect>();
 
@@ -820,7 +820,7 @@ auto interop::ui_mask_get_show_mask_graphic(std::uint64_t uuid) -> managed::bool
   return node.is_valid() && component && component->show_mask_graphic;
 }
 
-auto interop::ui_mask_set_show_mask_graphic(std::uint64_t uuid, bool value) -> void {
+auto interop::ui_mask_set_show_mask_graphic(std::uint64_t uuid, managed::bool32 value) -> void {
   auto node = resolve_node(uuid);
   auto component = node.try_get_component<canvas::ui_mask>();
 
@@ -859,7 +859,7 @@ auto write_layout_group(Group& group, const layout_group_data& value) -> void {
   group.child_force_expand_height = value.child_force_expand_height != 0u;
 }
 
-auto interop::layout_group_get(std::uint64_t uuid, bool vertical, layout_group_data* out_value) -> void {
+auto interop::layout_group_get(std::uint64_t uuid, managed::bool32 vertical, layout_group_data* out_value) -> void {
   auto node = resolve_node(uuid);
 
   if (!out_value || !node.is_valid()) {
@@ -875,7 +875,7 @@ auto interop::layout_group_get(std::uint64_t uuid, bool vertical, layout_group_d
   }
 }
 
-auto interop::layout_group_set(std::uint64_t uuid, bool vertical, const layout_group_data* value) -> void {
+auto interop::layout_group_set(std::uint64_t uuid, managed::bool32 vertical, const layout_group_data* value) -> void {
   auto node = resolve_node(uuid);
 
   if (!value || !node.is_valid()) {

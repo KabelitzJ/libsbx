@@ -23,9 +23,11 @@ enum class type_accessibility : std::uint8_t {
 using type_id = std::int32_t;
 using handle = std::int32_t;
 
+/** @brief One native function pointer handed to Sbx.Managed's InternalCallsManager; mirrors its InternalCall struct. */
 struct internal_call {
   const char_type* name;
   void* native_function_pointer;
+  const char_type* signature;
 }; // struct internal_call
 
 } // namespace sbx::scripting::managed

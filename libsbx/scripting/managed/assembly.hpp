@@ -38,8 +38,17 @@ public:
 
   auto get_name() const -> std::string_view;
 
-  auto add_internal_call(std::string_view class_name, std::string_view variable_name, void* function_pointer) -> void;
+  /**
+   * @brief Queues a native function for the managed function pointer field @p variable_name of @p class_name; upload_internal_calls() binds it.
+   *
+   * @param class_name The field's class, e.g. Sbx.Core.InternalCalls.
+   * @param variable_name The field's name.
+   * @param signature The native function's signature descriptor (see scripting::abi_code); the managed side refuses to bind a field whose own descriptor differs.
+   * @param function_pointer The native function.
+   */
+  auto add_internal_call(std::string_view class_name, std::string_view variable_name, std::string_view signature, void* function_pointer) -> void;
 
+  /** @brief Binds every queued internal call; mismatched or unknown fields are logged by the managed side and left unbound. */
   auto upload_internal_calls() -> void;
 
   auto get_type(std::string_view class_name) const -> type&;
@@ -63,9 +72,13 @@ private:
   assembly_load_status _load_status = assembly_load_status::unknown_error;
   std::string _name;
 
-  std::vector<string_type> _internal_call_name_storage;
-  
-  std::vector<internal_call> _internal_calls;
+  struct pending_internal_call {
+    string_type name;
+    string_type signature;
+    void* function_pointer;
+  }; // struct pending_internal_call
+
+  std::vector<pending_internal_call> _internal_calls;
 
   std::vector<type*> _types;
 

@@ -26,4 +26,4 @@ auto register_components(scenes::component_registry& registry) -> void {
   registry.add<ui_mask>("ui_mask");
 }
 
-}
+} // namespace sbx::canvas

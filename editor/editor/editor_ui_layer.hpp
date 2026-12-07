@@ -201,9 +201,9 @@ private:
   std::vector<std::unique_ptr<editor_panel>> _panels{};
 
   // Owned by _panels; kept so the View menu can toggle it without a dynamic_cast.
-  navigation_panel* _navigation_panel{nullptr};
+  sbx::memory::observer_ptr<navigation_panel> _navigation_panel{};
 
-  scene_renderer_panel* _scene_renderer_panel{nullptr};
+  sbx::memory::observer_ptr<scene_renderer_panel> _scene_renderer_panel{};
 
   sbx::memory::observer_ptr<project_settings_panel> _project_settings_panel{};
   sbx::memory::observer_ptr<preferences_panel> _preferences_panel{};

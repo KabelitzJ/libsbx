@@ -48,13 +48,11 @@
 #include <editor/commands/scene_commands.hpp>
 
 #include <editor/panels/inspector_asset_pickers.hpp>
+#include <editor/panels/inspector_reflected.hpp>
 
 #include <editor/editor_state.hpp>
 #include <editor/probe_baking.hpp>
 
-#include <editor/commands/prefab_override.hpp>
-
-#include <editor/widgets/prefab_override_menu.hpp>
 #include <editor/widgets/property_row.hpp>
 #include <editor/widgets/vector_fields.hpp>
 #include <editor/widgets/layer_fields.hpp>
@@ -62,56 +60,6 @@
 #include <editor/widgets/asset_path.hpp>
 
 namespace editor {
-
-// A collapsing header with a close button and a Reset / Copy / Paste / Remove menu; the clipboard is per component type.
-// Returns whether to draw the fields: false when collapsed or just removed.
-template<typename Component>
-auto draw_component_header(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node, const char* icon, const char* name) -> bool {
-  static auto clipboard = std::optional<Component>{};
-
-  auto is_open = true;
-
-  const auto title = fmt::format("{} {}", icon, name);
-  const auto is_expanded = ImGui::CollapsingHeader(title.c_str(), &is_open, ImGuiTreeNodeFlags_DefaultOpen);
-
-  const auto override_entry = find_value_override(target, node, component_key<Component>());
-  draw_override_header_marker(override_entry);
-
-  if (ImGui::BeginPopupContextItem("##component_context")) {
-    const auto current = node.get_component<Component>();
-
-    if (ImGui::MenuItem(ICON_MDI_RESTORE " Reset")) {
-      state.push_command(target, std::make_unique<modify_component_command<Component>>(node.id(), current, Component{}, fmt::format("Reset {}", name)));
-    }
-
-    ImGui::Separator();
-
-    if (ImGui::MenuItem(ICON_MDI_CONTENT_COPY " Copy Values")) {
-      clipboard = current;
-    }
-
-    if (ImGui::MenuItem(ICON_MDI_CONTENT_PASTE " Paste Values", nullptr, false, clipboard.has_value())) {
-      state.push_command(target, std::make_unique<modify_component_command<Component>>(node.id(), current, *clipboard, fmt::format("Paste {}", name)));
-    }
-
-    ImGui::Separator();
-
-    if (ImGui::MenuItem(ICON_MDI_DELETE " Remove Component")) {
-      is_open = false;
-    }
-
-    draw_override_menu_items(target, node, component_key<Component>(), override_entry);
-
-    ImGui::EndPopup();
-  }
-
-  if (!is_open) {
-    state.push_command(target, std::make_unique<remove_component_command<Component>>(node.id(), node.get_component<Component>(), fmt::format("Remove {}", name)));
-    return false;
-  }
-
-  return is_expanded;
-}
 
 auto draw_camera_section(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node) -> void {
   if (!draw_component_header<sbx::scenes::camera>(state, target, node, ICON_MDI_CAMERA_OUTLINE, "Camera")) {
@@ -243,10 +191,9 @@ auto draw_camera_section(editor_state& state, sbx::scenes::scene& target, sbx::s
 
   {
     const auto before = camera;
-    auto& assets_module = sbx::core::engine::get_module<sbx::assets::assets_module>();
 
     // A lookup table is data, so it's loaded unorm.
-    if (draw_property_row("Lookup Table", [&] { return draw_texture_picker(state, "##camera_lut_picker_popup", grading.lut, assets_module, sbx::graphics::format::r8g8b8a8_unorm); })) {
+    if (draw_property_row("Lookup Table", [&] { return draw_texture_picker(state, "##camera_lut_picker_popup", grading.lut, sbx::graphics::format::r8g8b8a8_unorm); })) {
       state.push_command(target, std::make_unique<modify_component_command<sbx::scenes::camera>>(node.id(), before, camera, "Edit Camera"));
     }
   }
@@ -277,7 +224,7 @@ auto draw_camera_section(editor_state& state, sbx::scenes::scene& target, sbx::s
 // Large enough to tell meshes and materials apart at a glance, like Unity's object field previews.
 inline constexpr auto mesh_renderer_preview_size = 64.0f;
 
-auto draw_mesh_renderer_section(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node, sbx::assets::assets_module& assets_module) -> void {
+auto draw_mesh_renderer_section(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node) -> void {
   if (!draw_component_header<sbx::scenes::mesh_renderer>(state, target, node, ICON_MDI_CUBE_OUTLINE, "Mesh Renderer")) {
     return;
   }
@@ -290,7 +237,7 @@ auto draw_mesh_renderer_section(editor_state& state, sbx::scenes::scene& target,
 
   const auto previous_mesh_id = renderer.mesh.is_valid() ? renderer.mesh->id() : sbx::math::uuid::nil();
 
-  changed |= draw_property_row("Mesh", [&] { return draw_mesh_picker(state, "##mesh_picker_popup", renderer.mesh, assets_module, mesh_renderer_preview_size); });
+  changed |= draw_property_row("Mesh", [&] { return draw_mesh_picker(state, "##mesh_picker_popup", renderer.mesh, mesh_renderer_preview_size); });
 
   const auto new_mesh_id = renderer.mesh.is_valid() ? renderer.mesh->id() : sbx::math::uuid::nil();
 
@@ -331,7 +278,7 @@ auto draw_mesh_renderer_section(editor_state& state, sbx::scenes::scene& target,
     // Duplicate sits in the picker's own button row, so every slot keeps the same width and the labels stay aligned.
     const auto extract_button = [&] {
       if (ImGui::Button(ICON_MDI_EXPORT_VARIANT)) {
-        slot = extract_material_to_asset(assets_module, slot, renderer.mesh.is_valid() ? renderer.mesh->id() : sbx::math::uuid::nil());
+        slot = extract_material_to_asset(slot, renderer.mesh.is_valid() ? renderer.mesh->id() : sbx::math::uuid::nil());
         extracted = true;
       }
 
@@ -341,7 +288,7 @@ auto draw_mesh_renderer_section(editor_state& state, sbx::scenes::scene& target,
     };
 
     changed |= draw_property_row(label.c_str(), [&] {
-      return draw_material_picker(state, "##material_picker_popup", slot, assets_module, mesh_default, false, mesh_renderer_preview_size, slot.is_valid() ? std::function<void()>{extract_button} : std::function<void()>{});
+      return draw_material_picker(state, "##material_picker_popup", slot, mesh_default, false, mesh_renderer_preview_size, slot.is_valid() ? std::function<void()>{extract_button} : std::function<void()>{});
     });
 
     changed |= extracted;
@@ -366,7 +313,9 @@ auto draw_mesh_renderer_section(editor_state& state, sbx::scenes::scene& target,
 }
 
 // The target surface's triangles in the renderer node's local space (instances are placed relative to it), or none if the target has no usable surface.
-auto populate_triangles_of(sbx::scenes::node renderer_node, sbx::scenes::node target_node, sbx::assets::assets_module& assets_module) -> std::vector<sbx::scenes::populate_triangle> {
+auto populate_triangles_of(sbx::scenes::node renderer_node, sbx::scenes::node target_node) -> std::vector<sbx::scenes::populate_triangle> {
+  auto& assets_module = sbx::core::engine::get_module<sbx::assets::assets_module>();
+
   auto triangles = std::vector<sbx::scenes::populate_triangle>{};
 
   const auto& renderer_world = renderer_node.get_component<sbx::scenes::world_transform>();
@@ -446,7 +395,7 @@ struct populate_window_state {
   std::string error{};
 }; // struct populate_window_state
 
-auto draw_populate_window(editor_state& state, sbx::scenes::scene& target, sbx::assets::assets_module& assets_module, populate_window_state& window) -> void {
+auto draw_populate_window(editor_state& state, sbx::scenes::scene& target, populate_window_state& window) -> void {
   if (!ImGui::BeginPopupModal("Populate Surface", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
     return;
   }
@@ -510,7 +459,7 @@ auto draw_populate_window(editor_state& state, sbx::scenes::scene& target, sbx::
     } else if (!target_node.is_valid()) {
       window.error = "Pick a target surface first.";
     } else {
-      const auto triangles = populate_triangles_of(renderer_node, target_node, assets_module);
+      const auto triangles = populate_triangles_of(renderer_node, target_node);
 
       if (triangles.empty()) {
         window.error = "The target has no surface: it needs a Mesh Renderer with an imported mesh, or a heightfield.";
@@ -538,7 +487,7 @@ auto draw_populate_window(editor_state& state, sbx::scenes::scene& target, sbx::
   ImGui::EndPopup();
 }
 
-auto draw_instanced_mesh_renderer_section(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node, sbx::assets::assets_module& assets_module) -> void {
+auto draw_instanced_mesh_renderer_section(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node) -> void {
   if (!draw_component_header<sbx::scenes::instanced_mesh_renderer>(state, target, node, ICON_MDI_CUBE_SCAN, "Instanced Mesh Renderer")) {
     return;
   }
@@ -549,13 +498,13 @@ auto draw_instanced_mesh_renderer_section(editor_state& state, sbx::scenes::scen
   const auto before = renderer;
   auto changed = false;
 
-  if (draw_property_row("Mesh", [&] { return draw_mesh_picker(state, "##instanced_mesh_picker_popup", renderer.mesh, assets_module, mesh_renderer_preview_size); })) {
+  if (draw_property_row("Mesh", [&] { return draw_mesh_picker(state, "##instanced_mesh_picker_popup", renderer.mesh, mesh_renderer_preview_size); })) {
     // A picked mesh is an asset; a script-built one stays alive for undo rather than being released here.
     renderer.owns_mesh = false;
     changed = true;
   }
 
-  changed |= draw_property_row("Material", [&] { return draw_material_picker(state, "##instanced_material_picker_popup", renderer.material, assets_module, {}, true, mesh_renderer_preview_size); });
+  changed |= draw_property_row("Material", [&] { return draw_material_picker(state, "##instanced_material_picker_popup", renderer.material, {}, true, mesh_renderer_preview_size); });
 
   if (ImGui::IsItemHovered()) {
     ImGui::SetTooltip("Overrides every submesh's material. None draws each submesh with the mesh's own material.");
@@ -604,7 +553,7 @@ auto draw_instanced_mesh_renderer_section(editor_state& state, sbx::scenes::scen
     }
   }
 
-  draw_populate_window(state, target, assets_module, populate_window);
+  draw_populate_window(state, target, populate_window);
 }
 
 auto draw_animator_section(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node) -> void {
@@ -1174,7 +1123,7 @@ auto draw_audio_listener_section(editor_state& state, sbx::scenes::scene& target
   }
 }
 
-auto draw_decal_section(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node, sbx::assets::assets_module& assets_module) -> void {
+auto draw_decal_section(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node) -> void {
   if (!draw_component_header<sbx::scenes::decal>(state, target, node, ICON_MDI_STICKER_OUTLINE, "Decal")) {
     return;
   }
@@ -1185,8 +1134,8 @@ auto draw_decal_section(editor_state& state, sbx::scenes::scene& target, sbx::sc
   {
     const auto before = projector;
 
-    auto changed = draw_property_row("Albedo", [&] { return draw_texture_picker(state, "##decal_albedo_picker", projector.albedo, assets_module, sbx::graphics::format::r8g8b8a8_srgb); });
-    changed |= draw_property_row("Normal", [&] { return draw_texture_picker(state, "##decal_normal_picker", projector.normal, assets_module, sbx::graphics::format::r8g8b8a8_unorm); });
+    auto changed = draw_property_row("Albedo", [&] { return draw_texture_picker(state, "##decal_albedo_picker", projector.albedo, sbx::graphics::format::r8g8b8a8_srgb); });
+    changed |= draw_property_row("Normal", [&] { return draw_texture_picker(state, "##decal_normal_picker", projector.normal, sbx::graphics::format::r8g8b8a8_unorm); });
 
     if (changed) {
       state.push_command(target, std::make_unique<modify_component_command<sbx::scenes::decal>>(node.id(), before, projector, "Edit Decal"));
@@ -1286,7 +1235,7 @@ auto draw_reflection_probe_section(editor_state& state, sbx::scenes::scene& targ
   }
 }
 
-auto draw_skybox_section(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node, sbx::assets::assets_module& /*assets_module*/) -> void {
+auto draw_skybox_section(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node) -> void {
   if (!draw_component_header<sbx::scenes::skybox>(state, target, node, ICON_MDI_EARTH, "Skybox")) {
     return;
   }
@@ -1314,7 +1263,7 @@ auto draw_skybox_section(editor_state& state, sbx::scenes::scene& target, sbx::s
   bracket_edit(state, target, node, sky, pending, "Edit Skybox");
 }
 
-auto draw_particle_effect_instance_section(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node, sbx::assets::assets_module& assets_module) -> void {
+auto draw_particle_effect_instance_section(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node) -> void {
   if (!draw_component_header<sbx::particles::particle_effect>(state, target, node, ICON_MDI_FIREWORK, "Particle Effect")) {
     return;
   }
@@ -1324,7 +1273,7 @@ auto draw_particle_effect_instance_section(editor_state& state, sbx::scenes::sce
   {
     const auto before = instance;
 
-    if (draw_property_row("Effect", [&] { return draw_particle_effect_picker(state, "##particle_effect_picker_popup", instance.effect, assets_module); })) {
+    if (draw_property_row("Effect", [&] { return draw_particle_effect_picker(state, "##particle_effect_picker_popup", instance.effect); })) {
       state.push_command(target, std::make_unique<modify_component_command<sbx::particles::particle_effect>>(node.id(), before, instance, "Edit Particle Effect"));
     }
   }
@@ -1675,7 +1624,7 @@ auto draw_shape_collider_section(editor_state& state, sbx::scenes::scene& target
   draw_collider_offset_rotation_friction(state, target, node, collider, pending, "Edit Shape Collider");
 }
 
-auto draw_mesh_collider_section(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node, sbx::assets::assets_module& assets_module) -> void {
+auto draw_mesh_collider_section(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node) -> void {
   if (!draw_component_header<sbx::physics::mesh_collider>(state, target, node, ICON_MDI_TERRAIN, "Mesh Collider")) {
     return;
   }
@@ -1691,7 +1640,7 @@ auto draw_mesh_collider_section(editor_state& state, sbx::scenes::scene& target,
   {
     const auto before = collider;
 
-    if (draw_property_row("Mesh", [&] { return draw_mesh_picker(state, "##mesh_collider_picker_popup", collider.mesh, assets_module); })) {
+    if (draw_property_row("Mesh", [&] { return draw_mesh_picker(state, "##mesh_collider_picker_popup", collider.mesh); })) {
       state.push_command(target, std::make_unique<modify_component_command<sbx::physics::mesh_collider>>(node.id(), before, collider, "Edit Mesh Collider"));
     }
   }
@@ -1770,27 +1719,6 @@ auto draw_canvas_section(editor_state& state, sbx::scenes::scene& target, sbx::s
 
   ImGui::DragInt("Sort Order", &canvas_component.sort_order);
   bracket_edit(state, target, node, canvas_component, pending, "Edit Canvas");
-}
-
-auto draw_canvas_group_section(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node) -> void {
-  if (!draw_component_header<sbx::canvas::canvas_group>(state, target, node, ICON_MDI_OPACITY, "Canvas Group")) {
-    return;
-  }
-
-  auto& group = node.get_component<sbx::canvas::canvas_group>();
-  static auto pending = std::optional<sbx::canvas::canvas_group>{};
-
-  ImGui::DragFloat("Alpha", &group.alpha, 0.005f, 0.0f, 1.0f);
-  bracket_edit(state, target, node, group, pending, "Edit Canvas Group");
-
-  ImGui::Checkbox("Interactable", &group.interactable);
-  bracket_edit(state, target, node, group, pending, "Edit Canvas Group");
-
-  ImGui::Checkbox("Blocks Raycasts", &group.blocks_raycasts);
-  bracket_edit(state, target, node, group, pending, "Edit Canvas Group");
-
-  ImGui::Checkbox("Ignore Parent Groups", &group.ignore_parent_groups);
-  bracket_edit(state, target, node, group, pending, "Edit Canvas Group");
 }
 
 auto draw_canvas_scaler_section(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node) -> void {
@@ -1892,8 +1820,6 @@ auto draw_rect_transform_section(editor_state& state, sbx::scenes::scene& target
 }
 
 auto draw_ui_image_section(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node) -> void {
-  auto& assets_module = sbx::core::engine::get_module<sbx::assets::assets_module>();
-
   if (!draw_component_header<sbx::canvas::ui_image>(state, target, node, ICON_MDI_IMAGE, "UI Image")) {
     return;
   }
@@ -1904,7 +1830,7 @@ auto draw_ui_image_section(editor_state& state, sbx::scenes::scene& target, sbx:
   {
     const auto before = image;
 
-    if (draw_property_row("Sprite", [&] { return draw_texture_picker(state, "##ui_image_sprite_picker_popup", image.sprite, assets_module, sbx::graphics::format::r8g8b8a8_srgb); })) {
+    if (draw_property_row("Sprite", [&] { return draw_texture_picker(state, "##ui_image_sprite_picker_popup", image.sprite, sbx::graphics::format::r8g8b8a8_srgb); })) {
       state.push_command(target, std::make_unique<modify_component_command<sbx::canvas::ui_image>>(node.id(), before, image, "Edit UI Image"));
     }
   }
@@ -1982,27 +1908,6 @@ auto draw_ui_text_section(editor_state& state, sbx::scenes::scene& target, sbx::
   bracket_edit(state, target, node, text, pending, "Edit UI Text");
 }
 
-auto draw_ui_button_section(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node) -> void {
-  if (!draw_component_header<sbx::canvas::ui_button>(state, target, node, ICON_MDI_GESTURE_TAP_BUTTON, "UI Button")) {
-    return;
-  }
-
-  auto& button = node.get_component<sbx::canvas::ui_button>();
-  static auto pending = std::optional<sbx::canvas::ui_button>{};
-
-  ImGui::Checkbox("Interactable", &button.interactable);
-  bracket_edit(state, target, node, button, pending, "Edit UI Button");
-
-  draw_color_field("Normal Color", button.normal_color);
-  bracket_edit(state, target, node, button, pending, "Edit UI Button");
-
-  draw_color_field("Hovered Color", button.hovered_color);
-  bracket_edit(state, target, node, button, pending, "Edit UI Button");
-
-  draw_color_field("Pressed Color", button.pressed_color);
-  bracket_edit(state, target, node, button, pending, "Edit UI Button");
-}
-
 auto draw_layout_element_section(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node) -> void {
   if (!draw_component_header<sbx::canvas::layout_element>(state, target, node, ICON_MDI_RULER, "Layout Element")) {
     return;
@@ -2028,29 +1933,6 @@ auto draw_layout_element_section(editor_state& state, sbx::scenes::scene& target
 
   ImGui::Checkbox("Ignore Layout", &element.ignore_layout);
   bracket_edit(state, target, node, element, pending, "Edit Layout Element");
-}
-
-auto draw_content_size_fitter_section(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node) -> void {
-  if (!draw_component_header<sbx::canvas::content_size_fitter>(state, target, node, ICON_MDI_ARROW_COLLAPSE_ALL, "Content Size Fitter")) {
-    return;
-  }
-
-  auto& fitter = node.get_component<sbx::canvas::content_size_fitter>();
-  static auto pending = std::optional<sbx::canvas::content_size_fitter>{};
-
-  static constexpr auto fit_labels = std::array<const char*, 3u>{"Unconstrained", "Min Size", "Preferred Size"};
-
-  auto horizontal_index = static_cast<int>(fitter.horizontal_fit);
-  if (ImGui::Combo("Horizontal Fit", &horizontal_index, fit_labels.data(), static_cast<int>(fit_labels.size()))) {
-    fitter.horizontal_fit = static_cast<sbx::canvas::content_fit_mode>(horizontal_index);
-  }
-  bracket_edit(state, target, node, fitter, pending, "Edit Content Size Fitter");
-
-  auto vertical_index = static_cast<int>(fitter.vertical_fit);
-  if (ImGui::Combo("Vertical Fit", &vertical_index, fit_labels.data(), static_cast<int>(fit_labels.size()))) {
-    fitter.vertical_fit = static_cast<sbx::canvas::content_fit_mode>(vertical_index);
-  }
-  bracket_edit(state, target, node, fitter, pending, "Edit Content Size Fitter");
 }
 
 static constexpr auto layout_alignment_labels = std::array<const char*, 9u>{
@@ -2188,18 +2070,6 @@ auto draw_grid_layout_group_section(editor_state& state, sbx::scenes::scene& tar
   }
 }
 
-auto draw_ui_mask_section(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node) -> void {
-  if (!draw_component_header<sbx::canvas::ui_mask>(state, target, node, ICON_MDI_CROP, "UI Mask")) {
-    return;
-  }
-
-  auto& mask = node.get_component<sbx::canvas::ui_mask>();
-  static auto pending = std::optional<sbx::canvas::ui_mask>{};
-
-  ImGui::Checkbox("Show Mask Graphic", &mask.show_mask_graphic);
-  bracket_edit(state, target, node, mask, pending, "Edit UI Mask");
-}
-
 auto draw_ui_toggle_section(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node) -> void {
   if (!draw_component_header<sbx::canvas::ui_toggle>(state, target, node, ICON_MDI_TOGGLE_SWITCH, "UI Toggle")) {
     return;
@@ -2274,36 +2144,6 @@ auto draw_ui_slider_section(editor_state& state, sbx::scenes::scene& target, sbx
 
   draw_color_field("Fill Color", slider.fill_color);
   bracket_edit(state, target, node, slider, pending, "Edit UI Slider");
-}
-
-auto draw_ui_scrollbar_section(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node) -> void {
-  if (!draw_component_header<sbx::canvas::ui_scrollbar>(state, target, node, ICON_MDI_DRAG_HORIZONTAL, "UI Scrollbar")) {
-    return;
-  }
-
-  auto& scrollbar = node.get_component<sbx::canvas::ui_scrollbar>();
-  static auto pending = std::optional<sbx::canvas::ui_scrollbar>{};
-
-  ImGui::DragFloat("Value", &scrollbar.value, 0.01f, 0.0f, 1.0f);
-  bracket_edit(state, target, node, scrollbar, pending, "Edit UI Scrollbar");
-
-  ImGui::DragFloat("Size", &scrollbar.size, 0.01f, 0.0f, 1.0f);
-  bracket_edit(state, target, node, scrollbar, pending, "Edit UI Scrollbar");
-
-  ImGui::Checkbox("Interactable", &scrollbar.interactable);
-  bracket_edit(state, target, node, scrollbar, pending, "Edit UI Scrollbar");
-
-  auto direction_index = static_cast<int>(scrollbar.direction);
-  if (ImGui::Combo("Direction", &direction_index, slider_direction_labels.data(), static_cast<int>(slider_direction_labels.size()))) {
-    scrollbar.direction = static_cast<sbx::canvas::slider_direction>(direction_index);
-  }
-  bracket_edit(state, target, node, scrollbar, pending, "Edit UI Scrollbar");
-
-  draw_color_field("Track Color", scrollbar.track_color);
-  bracket_edit(state, target, node, scrollbar, pending, "Edit UI Scrollbar");
-
-  draw_color_field("Handle Color", scrollbar.handle_color);
-  bracket_edit(state, target, node, scrollbar, pending, "Edit UI Scrollbar");
 }
 
 auto draw_ui_scroll_rect_section(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node) -> void {

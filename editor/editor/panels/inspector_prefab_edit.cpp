@@ -27,7 +27,9 @@ auto inspector_panel::_draw_prefab_instance_header(sbx::scenes::scene& target, s
 
 // Selecting a .prefab edits it in a scratch scene repopulated whenever the selected id changes; unsaved edits are dropped when switching away, like the other staged editors.
 // _draw_node_properties is reused unmodified, since commands take their target scene explicitly.
-auto inspector_panel::_draw_prefab_edit(editor_state& state, const asset_selection& asset, sbx::assets::assets_module& assets_module) -> void {
+auto inspector_panel::_draw_prefab_edit(editor_state& state, const asset_selection& asset) -> void {
+  auto& assets_module = sbx::core::engine::get_module<sbx::assets::assets_module>();
+
   if (!_prefab_edit_session || _prefab_edit_session->prefab->id() != asset.id) {
     auto prefab = assets_module.load_prefab(asset.id);
 
@@ -65,7 +67,7 @@ auto inspector_panel::_draw_prefab_edit(editor_state& state, const asset_selecti
   ImGui::Separator();
 
   if (auto root = session.scene.find(session.root_id); root.is_valid()) {
-    _draw_node_properties(state, session.scene, root, assets_module, false);
+    _draw_node_properties(state, session.scene, root, false);
   }
 }
 

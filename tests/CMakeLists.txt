@@ -70,7 +70,7 @@ target_link_libraries(
     GTest::gtest_main
 )
 
-sbx_target_warnings(${PROJECT_NAME})
+sbx_target_set_compiler_warnings(${PROJECT_NAME})
 
 include(GoogleTest)
 gtest_discover_tests(${PROJECT_NAME})

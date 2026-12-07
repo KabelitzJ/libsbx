@@ -44,7 +44,7 @@ auto update_local_inverse_inertia(scenes::node& target) -> void {
 
     if (collider.is_convex && collider.mesh.is_valid()) {
       auto hull_cache = convex_hull_cache{};
-      const auto& hull_data = hull_cache.get_or_build(core::engine::get_module<assets::assets_module>(), collider.mesh->id());
+      const auto& hull_data = hull_cache.get_or_build(collider.mesh->id());
 
       body.local_inverse_inertia = local_inverse_inertia(convex_shape{convex_hull{hull_data.points, hull_data.faces}}, mass);
     }

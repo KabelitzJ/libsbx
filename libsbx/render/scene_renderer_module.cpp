@@ -320,7 +320,7 @@ scene_renderer_module::scene_renderer_module() {
   auto& presentation_module = core::engine::get_module<render::presentation_module>();
 
   presentation_module.set_scene_renderer(this);
-  presentation_module.set_compositor(std::make_unique<scene_blit_compositor>(*this));
+  presentation_module.set_compositor(std::make_unique<scene_blit_compositor>());
 }
 
 scene_renderer_module::~scene_renderer_module() {
@@ -522,9 +522,36 @@ auto scene_renderer_module::_build_packet() -> render_packet {
   // prepare() runs while the render thread is idle, so the previous packet's storage is free.
   auto packet = recycle_packet_storage(_work_packet);
 
+  auto& scene = core::engine::get_module<scenes::scenes_module>().active_scene();
+
+  // Order matters:
+  // the camera comes first, since local shadow selection and trail ribbons face it;
+  // local shadow views are chosen before the instanced renderers, which reserve culled pool space per cull view;
+  // lights follow the shadow selection, whose per-light tile indices they read in the same query order;
+  // the cull layout needs every command list complete, so it runs last.
+  _extract_camera(scene, packet);
+  _select_local_shadows(scene, packet);
+  _extract_static_meshes(scene, packet);
+  _extract_instanced(scene, packet);
+  _extract_skinned(scene, packet);
+  _extract_lights(scene, packet);
+  _gather_decals(packet);
+  _gather_reflection_probes(packet);
+  _extract_particles(scene, packet);
+  _layout_cull_views(packet);
+
+  // A capture face sees the scene as the game does.
+  if (_capture_face) {
+    packet.selected_commands.clear();
+  }
+
+  return packet;
+}
+
+auto scene_renderer_module::_extract_camera(scenes::scene& scene, render_packet& packet) -> void {
+  SBX_PROFILE_SCOPE("scene_renderer_module::extract_camera");
+
   auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
-  auto& scene = scenes_module.active_scene();
-  auto& assets_module = core::engine::get_module<assets::assets_module>();
 
   packet.camera = scenes_module.effective_camera();
   packet.viewport_extent = scenes_module.view().viewport_extent;
@@ -544,8 +571,6 @@ auto scene_renderer_module::_build_packet() -> render_packet {
     packet.camera.is_active = true;
   }
 
-  _select_local_shadows(scene, packet);
-
   if (scene.has_active_camera()) {
     auto camera_node = scene.active_camera();
 
@@ -563,6 +588,40 @@ auto scene_renderer_module::_build_packet() -> render_packet {
     }
   }
 
+  packet.delta_time = scenes_module.simulation_delta_time().value();
+  packet.time = scenes_module.simulation_time().value();
+}
+
+auto scene_renderer_module::_is_selected(scenes::scene& scene, ecs::entity entity) const -> bool {
+  if (_selected_nodes.empty()) {
+    return false;
+  }
+
+  for (auto current = entity; current != ecs::null_entity;) {
+    auto node = scene.node_of(current);
+
+    // The scene root has a relationship but no id.
+    const auto id = node.try_get_component<scenes::id>();
+
+    if (!id) {
+      return false;
+    }
+
+    if (_selected_nodes.contains(*id)) {
+      return true;
+    }
+
+    current = node.get_component<scenes::relationship>().parent;
+  }
+
+  return false;
+}
+
+auto scene_renderer_module::_extract_static_meshes(scenes::scene& scene, render_packet& packet) -> void {
+  SBX_PROFILE_SCOPE("scene_renderer_module::extract_static_meshes");
+
+  auto& assets_module = core::engine::get_module<assets::assets_module>();
+
   std::erase_if(_opaque_buckets, [](const auto& entry) { return entry.second.transforms.empty(); });
 
   for (auto& [key, bucket] : _opaque_buckets) {
@@ -571,32 +630,6 @@ auto scene_renderer_module::_build_packet() -> render_packet {
 
   _transparent_entries.clear();
   _selected_entries.clear();
-
-  // A node is outlined when it or any ancestor is selected, so selecting a parent outlines its whole subtree.
-  const auto is_selected = [&](ecs::entity entity) -> bool {
-    if (_selected_nodes.empty()) {
-      return false;
-    }
-
-    for (auto current = entity; current != ecs::null_entity;) {
-      auto node = scene.node_of(current);
-
-      // The scene root has a relationship but no id.
-      const auto id = node.try_get_component<scenes::id>();
-
-      if (!id) {
-        return false;
-      }
-
-      if (_selected_nodes.contains(*id)) {
-        return true;
-      }
-
-      current = node.get_component<scenes::relationship>().parent;
-    }
-
-    return false;
-  };
 
   for (const auto [entity, world, renderer] : scene.query<scenes::world_transform, scenes::mesh_renderer>(ecs::exclude<scenes::skeleton_pose, scenes::inactive>).each()) {
     if (!renderer.mesh.is_valid()) {
@@ -611,7 +644,7 @@ auto scene_renderer_module::_build_packet() -> render_packet {
     const auto& submeshes = renderer.mesh->submeshes();
 
     const auto instance = transform_data{world.matrix, math::matrix4x4::transposed(world.inverse)};
-    const auto selected = is_selected(entity);
+    const auto selected = _is_selected(scene, entity);
 
     for (auto index = std::uint32_t{0u}; index < submeshes.size(); ++index) {
       if (index >= renderer.materials.size()) {
@@ -683,7 +716,46 @@ auto scene_renderer_module::_build_packet() -> render_packet {
     packet.opaque_commands.push_back(std::move(command));
   }
 
-  // Instanced renderers: one command per submesh, reserving culled pool space per cull view (so local shadow views must be chosen before this).
+  packet.transparent_commands.reserve(_transparent_entries.size());
+
+  for (const auto& entry : _transparent_entries) {
+    auto command = draw_command{};
+    command.mesh = entry.mesh;
+    command.submesh_index = entry.submesh_index;
+    command.material = entry.material;
+    command.instance_count = 1u;
+    command.transform_offset = static_cast<std::uint32_t>(packet.transforms.size());
+    command.pipeline_id = entry.pipeline_id;
+    command.resident = assets_module.is_resident(entry.mesh) && assets_module.is_resident(entry.material);
+
+    packet.transforms.push_back(entry.transform);
+    packet.transparent_commands.push_back(std::move(command));
+  }
+
+  // Unbatched: opaque buckets merge selected and unselected instances, so selected ones get their own draws.
+  packet.selected_commands.reserve(_selected_entries.size());
+
+  for (const auto& entry : _selected_entries) {
+    auto command = draw_command{};
+    command.mesh = entry.mesh;
+    command.submesh_index = entry.submesh_index;
+    command.material = entry.material;
+    command.instance_count = 1u;
+    command.transform_offset = static_cast<std::uint32_t>(packet.transforms.size());
+    command.pipeline_id = entry.pipeline_id;
+    command.resident = assets_module.is_resident(entry.mesh) && assets_module.is_resident(entry.material);
+
+    packet.transforms.push_back(entry.transform);
+    packet.selected_commands.push_back(std::move(command));
+  }
+}
+
+auto scene_renderer_module::_extract_instanced(scenes::scene& scene, render_packet& packet) -> void {
+  SBX_PROFILE_SCOPE("scene_renderer_module::extract_instanced");
+
+  auto& assets_module = core::engine::get_module<assets::assets_module>();
+
+  // One command per submesh, reserving culled pool space per cull view.
   auto instanced_culled = std::uint32_t{0u};
 
   for (const auto [entity, world, renderer] : scene.query<scenes::world_transform, scenes::instanced_mesh_renderer>(ecs::exclude<scenes::inactive>).each()) {
@@ -746,39 +818,12 @@ auto scene_renderer_module::_build_packet() -> render_packet {
   }
 
   packet.instanced_culled_count = instanced_culled;
+}
 
-  packet.transparent_commands.reserve(_transparent_entries.size());
+auto scene_renderer_module::_extract_skinned(scenes::scene& scene, render_packet& packet) -> void {
+  SBX_PROFILE_SCOPE("scene_renderer_module::extract_skinned");
 
-  for (const auto& entry : _transparent_entries) {
-    auto command = draw_command{};
-    command.mesh = entry.mesh;
-    command.submesh_index = entry.submesh_index;
-    command.material = entry.material;
-    command.instance_count = 1u;
-    command.transform_offset = static_cast<std::uint32_t>(packet.transforms.size());
-    command.pipeline_id = entry.pipeline_id;
-    command.resident = assets_module.is_resident(entry.mesh) && assets_module.is_resident(entry.material);
-
-    packet.transforms.push_back(entry.transform);
-    packet.transparent_commands.push_back(std::move(command));
-  }
-
-  // Unbatched: opaque buckets merge selected and unselected instances, so selected ones get their own draws.
-  packet.selected_commands.reserve(_selected_entries.size());
-
-  for (const auto& entry : _selected_entries) {
-    auto command = draw_command{};
-    command.mesh = entry.mesh;
-    command.submesh_index = entry.submesh_index;
-    command.material = entry.material;
-    command.instance_count = 1u;
-    command.transform_offset = static_cast<std::uint32_t>(packet.transforms.size());
-    command.pipeline_id = entry.pipeline_id;
-    command.resident = assets_module.is_resident(entry.mesh) && assets_module.is_resident(entry.material);
-
-    packet.transforms.push_back(entry.transform);
-    packet.selected_commands.push_back(std::move(command));
-  }
+  auto& assets_module = core::engine::get_module<assets::assets_module>();
 
   auto skin_scratch_cursor = std::uint32_t{0u};
 
@@ -814,7 +859,7 @@ auto scene_renderer_module::_build_packet() -> render_packet {
     skin_scratch_cursor += instance_vertex_count;
 
     const auto& submeshes = renderer.mesh->submeshes();
-    const auto selected = is_selected(entity);
+    const auto selected = _is_selected(scene, entity);
 
     // Every submesh of the instance draws with the same transform.
     const auto transform_offset = static_cast<std::uint32_t>(packet.transforms.size());
@@ -859,6 +904,10 @@ auto scene_renderer_module::_build_packet() -> render_packet {
       }
     }
   }
+}
+
+auto scene_renderer_module::_extract_lights(scenes::scene& scene, render_packet& packet) -> void {
+  SBX_PROFILE_SCOPE("scene_renderer_module::extract_lights");
 
   auto directional_lights = std::vector<light_data>{};
   auto shadow_caster_found = false;
@@ -926,15 +975,12 @@ auto scene_renderer_module::_build_packet() -> render_packet {
     out.inner_cos = std::cos(light.inner_angle);
     out.outer_cos = std::cos(light.outer_angle);
   }
+}
 
-  _gather_decals(packet);
-  _gather_reflection_probes(packet);
+auto scene_renderer_module::_extract_particles(scenes::scene& scene, render_packet& packet) -> void {
+  SBX_PROFILE_SCOPE("scene_renderer_module::extract_particles");
 
-  const auto delta_time = scenes_module.simulation_delta_time().value();
-  const auto time = scenes_module.simulation_time().value();
-
-  packet.delta_time = delta_time;
-  packet.time = time;
+  auto& assets_module = core::engine::get_module<assets::assets_module>();
 
   // Members reused across frames like _opaque_buckets: buckets left empty by the previous build are pruned, the rest keep their storage.
   std::erase_if(_billboard_buckets, [](const auto& entry) { return entry.second.empty(); });
@@ -965,7 +1011,7 @@ auto scene_renderer_module::_build_packet() -> render_packet {
       const auto& config = configs[index];
 
       if (config.simulation_mode == assets::particle_simulation_mode::gpu) {
-        _extract_gpu_particle_emitter(packet, config, instance.emitters[index], instance, world.matrix, delta_time);
+        _extract_gpu_particle_emitter(packet, config, instance.emitters[index], instance, world.matrix, packet.delta_time);
         continue;
       }
 
@@ -1125,8 +1171,12 @@ auto scene_renderer_module::_build_packet() -> render_packet {
     packet.trail_vertices.insert(packet.trail_vertices.end(), vertices.begin(), vertices.end());
   }
 
-  _particle_pool_additive->tick(delta_time);
-  _particle_pool_alpha_blend->tick(delta_time);
+  _particle_pool_additive->tick(packet.delta_time);
+  _particle_pool_alpha_blend->tick(packet.delta_time);
+}
+
+auto scene_renderer_module::_layout_cull_views(render_packet& packet) -> void {
+  SBX_PROFILE_SCOPE("scene_renderer_module::layout_cull_views");
 
   // Every list is complete: lay out each one's culled output per view.
   const auto [opaque_args, opaque_transforms] = assign_lod_layout(packet.opaque_commands);
@@ -1143,13 +1193,6 @@ auto scene_renderer_module::_build_packet() -> render_packet {
 
   // Needs every shadow caster command, so it runs last.
   _update_local_shadow_cache(packet);
-
-  // A capture face sees the scene as the game does.
-  if (_capture_face) {
-    packet.selected_commands.clear();
-  }
-
-  return packet;
 }
 
 auto scene_renderer_module::_requested_sample_count() const -> graphics::samples {

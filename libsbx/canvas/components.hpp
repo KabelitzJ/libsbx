@@ -34,11 +34,11 @@ enum class [[=reflection::named]] text_align : std::uint8_t {
 
 struct canvas {
   render_mode mode{render_mode::screen_space_overlay};
-  [[=scenes::node_reference]] math::uuid camera{};      // screen_space_camera: which camera to project onto; world_space: unused (always whichever camera is actually rendering)
+  [[=scenes::node_reference]] math::uuid camera{};
   std::int32_t sort_order{0};
-  std::float_t plane_distance{10.0f}; // screen_space_camera: distance in front of camera the canvas plane sits at
-  std::float_t world_scale{0.001f};   // world_space: local units per canvas pixel
-  bool billboard{false};              // world_space: always face the camera, ignoring the node's own rotation
+  std::float_t plane_distance{10.0f};
+  std::float_t world_scale{0.001f};
+  bool billboard{false};
 }; // struct canvas
 
 enum class [[=reflection::named]] canvas_scale_mode : std::uint8_t {
@@ -62,7 +62,7 @@ struct rect_transform {
 }; // struct rect_transform
 
 struct canvas_group {
-  std::float_t alpha{1.0f};
+  [[=reflection::range(0.0f, 1.0f)]] std::float_t alpha{1.0f};
   bool interactable{true};
   bool blocks_raycasts{true};
   bool ignore_parent_groups{false};
@@ -126,8 +126,8 @@ struct ui_slider {
 }; // struct ui_slider
 
 struct ui_scrollbar {
-  std::float_t value{0.0f};
-  std::float_t size{0.2f};
+  [[=reflection::range(0.0f, 1.0f)]] std::float_t value{0.0f};
+  [[=reflection::range(0.0f, 1.0f)]] std::float_t size{0.2f};
   bool interactable{true};
   slider_direction direction{slider_direction::horizontal};
   math::color track_color{0.15f, 0.15f, 0.15f, 1.0f};
@@ -176,7 +176,7 @@ enum class [[=reflection::named]] layout_alignment : std::uint8_t {
 
 struct horizontal_layout_group {
   std::float_t spacing{0.0f};
-  math::vector4 padding{0.0f, 0.0f, 0.0f, 0.0f}; // left, top, right, bottom
+  math::vector4 padding{0.0f, 0.0f, 0.0f, 0.0f};
   layout_alignment child_alignment{layout_alignment::upper_left};
   bool control_child_width{true};
   bool control_child_height{true};
@@ -186,7 +186,7 @@ struct horizontal_layout_group {
 
 struct vertical_layout_group {
   std::float_t spacing{0.0f};
-  math::vector4 padding{0.0f, 0.0f, 0.0f, 0.0f}; // left, top, right, bottom
+  math::vector4 padding{0.0f, 0.0f, 0.0f, 0.0f};
   layout_alignment child_alignment{layout_alignment::upper_left};
   bool control_child_width{true};
   bool control_child_height{true};
@@ -215,7 +215,7 @@ enum class [[=reflection::named]] grid_constraint : std::uint8_t {
 struct grid_layout_group {
   math::vector2 cell_size{100.0f, 100.0f};
   math::vector2 spacing{0.0f, 0.0f};
-  math::vector4 padding{0.0f, 0.0f, 0.0f, 0.0f}; // left, top, right, bottom
+  math::vector4 padding{0.0f, 0.0f, 0.0f, 0.0f};
   layout_alignment child_alignment{layout_alignment::upper_left};
   grid_start_corner start_corner{grid_start_corner::upper_left};
   grid_start_axis start_axis{grid_start_axis::horizontal};

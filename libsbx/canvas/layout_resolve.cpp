@@ -15,8 +15,6 @@ auto layout_resolver::child_axis_size(scenes::scene& scene, scenes::node child, 
 
   auto result = axis_size{0.0f, natural, 0.0f};
 
-  // A nested layout group wants the size of its content -- without this, a box stacking rows
-  // reports its (unsized) rect and the parent group squashes it to nothing.
   if (child.has_component<horizontal_layout_group>() || child.has_component<vertical_layout_group>()) {
     const auto preferred = compute_preferred_size(scene, child, false);
     const auto minimum = compute_preferred_size(scene, child, true);
@@ -48,7 +46,6 @@ auto layout_resolver::child_axis_size(scenes::scene& scene, scenes::node child, 
 }
 
 auto is_layout_child(scenes::node child) -> bool {
-  // An inactive child takes no space, same as it draws nothing (canvas_module::_visit).
   if (!child.has_component<rect_transform>() || child.has_component<scenes::inactive>()) {
     return false;
   }

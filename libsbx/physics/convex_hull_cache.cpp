@@ -10,6 +10,10 @@
 #include <string_view>
 #include <vector>
 
+#include <libsbx/core/engine.hpp>
+
+#include <libsbx/assets/assets_module.hpp>
+
 #include <libsbx/utility/fourcc.hpp>
 #include <libsbx/utility/hash.hpp>
 
@@ -181,7 +185,7 @@ auto write_disk_cache(const math::uuid& mesh_id, const convex_hull_data& data, s
   return result;
 }
 
-auto convex_hull_cache::get_or_build(assets::assets_module& assets_module, const math::uuid& mesh_id) -> const convex_hull_data& {
+auto convex_hull_cache::get_or_build(const math::uuid& mesh_id) -> const convex_hull_data& {
   {
     auto lock = std::shared_lock{_mutex};
 
@@ -197,7 +201,7 @@ auto convex_hull_cache::get_or_build(assets::assets_module& assets_module, const
     return *entry->second;
   }
 
-  return *_cache.emplace(mesh_id, std::make_unique<const convex_hull_data>(_build(assets_module, mesh_id))).first->second;
+  return *_cache.emplace(mesh_id, std::make_unique<const convex_hull_data>(_build(mesh_id))).first->second;
 }
 
 auto convex_hull_cache::clear() -> void {
@@ -205,7 +209,9 @@ auto convex_hull_cache::clear() -> void {
   _cache.clear();
 }
 
-auto convex_hull_cache::_build(assets::assets_module& assets_module, const math::uuid& mesh_id) -> convex_hull_data {
+auto convex_hull_cache::_build(const math::uuid& mesh_id) -> convex_hull_data {
+  auto& assets_module = core::engine::get_module<assets::assets_module>();
+
   auto data = convex_hull_data{};
 
   const auto cooked = assets_module.resolve_mesh_collision_data(mesh_id);

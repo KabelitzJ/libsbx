@@ -39,12 +39,6 @@ auto canvas_module::update() -> void {
   auto& assets_module = core::engine::get_module<assets::assets_module>();
   const auto& scene_view = scenes_module.view();
 
-  // See _text_shape_cache's doc comment: a scene swap (e.g. exiting play mode) means every cached
-  // uuid names a node in a registry that may no longer even exist, so drop them all rather than
-  // look any of them up. Within the same scene, a ui_text node can still be individually destroyed
-  // without a swap -- prune those too, each frame, via scene::find (canvas never resolves a uuid to
-  // an entity itself). A uuid is a plain value either way, so this never risks touching live ECS
-  // state for an id that no longer resolves to anything.
   if (&scene != _last_scene) {
     _text_shape_cache.clear();
     _last_scene = &scene;
@@ -144,10 +138,6 @@ auto canvas_module::update() -> void {
     auto camera_fov_degrees = 60.0f;
 
     if (root.mode == render_mode::screen_space_camera) {
-      // Pinned to an explicit camera reference (Unity's Canvas.worldCamera equivalent) --
-      // deliberately NOT edit-mode-aware, unlike world_space below: a canvas authored to render
-      // through a specific camera should keep doing that regardless of which camera the editor
-      // itself happens to be previewing through right now.
       auto camera_node = scene.find(root.camera);
 
       if (!camera_node.is_valid() || !camera_node.has_component<scenes::camera>()) {
@@ -161,10 +151,6 @@ auto canvas_module::update() -> void {
       view = camera_node.get_component<scenes::world_transform>().inverse;
       projection = math::matrix4x4::perspective(math::degree{camera_settings.fov_degrees}, aspect, camera_settings.near_plane, camera_settings.far_plane);
     } else {
-      // world_space renders as part of the normal 3D view, so it must track whichever camera is
-      // *actually* rendering this frame -- the editor's own fly-camera while play_state is "edit",
-      // the scene's own active camera otherwise -- not just scene.active_camera() unconditionally,
-      // or a world-space canvas would only ever line up correctly once you press Play.
       const auto camera = scenes_module.effective_camera();
 
       if (!camera.is_active) {
@@ -199,10 +185,6 @@ auto canvas_module::update() -> void {
       auto placement = node.world_matrix();
 
       if (root.billboard) {
-        // Align to the camera's view plane (copy its rotation) rather than pointing at the camera's
-        // position: point-at billboards yaw by how far off-centre they are, so a row of them bends
-        // into an arch near the camera. The camera's own forward is -Z, matching the "+Z is the
-        // legible side" convention push_quad_world's winding relies on (see its comment).
         const auto position = placement[3];
 
         placement = camera_world_matrix;
@@ -274,7 +256,6 @@ auto canvas_module::_emit_glyph_quad(const math::vector2& position, const math::
   }
 }
 
-// rt with node's content_size_fitter applied (the size it lays out at).
 static auto fitted_rect_transform(scenes::scene& scene, scenes::node node, rect_transform rt) -> rect_transform {
   if (auto fitter = node.try_get_component<content_size_fitter>()) {
     if (fitter->horizontal_fit == content_fit_mode::preferred_size) {
@@ -300,9 +281,6 @@ auto canvas_module::_visit(scenes::scene& scene, scenes::node node, const resolv
     return;
   }
 
-  // An inactive node draws nothing and blocks nothing -- and since children are only ever reached
-  // by recursing further down in this same function, returning here skips its whole subtree too,
-  // same as Unity's SetActive(false) on a parent.
   if (node.has_component<scenes::inactive>()) {
     return;
   }

@@ -3,6 +3,7 @@
 #ifndef LIBSBX_REFLECTION_ANNOTATIONS_HPP_
 #define LIBSBX_REFLECTION_ANNOTATIONS_HPP_
 
+#include <cmath>
 #include <cstddef>
 #include <meta>
 #include <string_view>
@@ -88,15 +89,15 @@ struct format_t : string_annotation<format_t> {
 
 inline constexpr auto format = format_t{};
 
-/** @brief A numeric range annotation, e.g. for an editor inspector slider's min/max. */
+/** @brief A numeric range annotation, e.g. `[[=reflection::range(0.0f, 1.0f)]]` bounds an editor inspector drag. */
 struct range_t {
 
-  std::size_t min;
-  std::size_t max;
+  std::float_t min;
+  std::float_t max;
 
   consteval range_t()
-  : min{0},
-    max{0} {}
+  : min{0.0f},
+    max{0.0f} { }
 
   /**
    * @brief Constructs from explicit bounds.
@@ -104,19 +105,19 @@ struct range_t {
    * @param min The lower bound.
    * @param max The upper bound.
    */
-  consteval range_t(std::size_t min, std::size_t max)
+  consteval range_t(std::float_t min, std::float_t max)
   : min{min},
     max{max} { }
 
   /**
-   * @brief Builds a range_t annotation value, for use as `[[=reflection::range(0, 100)]]`.
+   * @brief Builds a range_t annotation value, for use as `[[=reflection::range(0.0f, 1.0f)]]`.
    *
    * @param min The lower bound.
    * @param max The upper bound.
    *
    * @return The constructed annotation value.
    */
-  consteval auto operator()(std::size_t min, std::size_t max) const -> range_t {
+  consteval auto operator()(std::float_t min, std::float_t max) const -> range_t {
     return range_t{min, max};
   }
 

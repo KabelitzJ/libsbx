@@ -233,9 +233,7 @@ auto inspector_panel::_draw_transform_section(editor_state& state, sbx::scenes::
   commit_after(scale_result);
 }
 
-auto inspector_panel::_draw_node_properties(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node, sbx::assets::assets_module& assets_module, bool draw_identity, std::span<const sbx::math::uuid> multi_selection) -> void {
-  auto& scripting_module = sbx::core::engine::get_module<sbx::scripting::scripting_module>();
-
+auto inspector_panel::_draw_node_properties(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node, bool draw_identity, std::span<const sbx::math::uuid> multi_selection) -> void {
   const auto is_multi = !multi_selection.empty();
 
   // Breathing room between sections.
@@ -273,7 +271,7 @@ auto inspector_panel::_draw_node_properties(editor_state& state, sbx::scenes::sc
     if (entry.has(node) && all_selected_have(entry)) {
       section_gap();
       ImGui::PushID(entry.name);
-      entry.draw(state, target, node, assets_module);
+      entry.draw(entry, state, target, node);
       ImGui::PopID();
     }
   }
@@ -309,7 +307,7 @@ auto inspector_panel::_draw_node_properties(editor_state& state, sbx::scenes::sc
   section_gap();
   ImGui::Separator();
   ImGui::Spacing();
-  draw_add_component_menu(state, target, node, scripting_module);
+  draw_add_component_menu(state, target, node);
 }
 
 auto inspector_panel::_draw_import_settings_section(const asset_selection& asset) -> void {
@@ -354,7 +352,9 @@ auto inspector_panel::_draw_import_settings_section(const asset_selection& asset
   ImGui::Separator();
 }
 
-auto inspector_panel::_draw_asset_properties(editor_state& state, const asset_selection& asset, sbx::assets::assets_module& assets_module) -> void {
+auto inspector_panel::_draw_asset_properties(editor_state& state, const asset_selection& asset) -> void {
+  auto& assets_module = sbx::core::engine::get_module<sbx::assets::assets_module>();
+
   if (_asset_cache.id.value() != asset.id.value()) {
     _asset_cache = asset_property_cache{};
     _asset_cache.id = asset.id;
@@ -425,12 +425,12 @@ auto inspector_panel::_draw_asset_properties(editor_state& state, const asset_se
         ImGui::Text("Uploaded: %s", handle->is_uploaded() ? "yes" : "no");
       }
 
-      _draw_clip_events(asset, assets_module);
+      _draw_clip_events(asset);
       break;
     }
     case sbx::assets::asset_type::material: {
       ImGui::Text("Type: Material");
-      _draw_material_properties(state, asset, assets_module);
+      _draw_material_properties(state, asset);
       break;
     }
     case sbx::assets::asset_type::environment_map: {
@@ -447,7 +447,7 @@ auto inspector_panel::_draw_asset_properties(editor_state& state, const asset_se
     }
     case sbx::assets::asset_type::particle_effect: {
       ImGui::Text("Type: Particle Effect");
-      _draw_particle_effect_properties(state, asset, assets_module);
+      _draw_particle_effect_properties(state, asset);
       break;
     }
     case sbx::assets::asset_type::animation_graph: {
@@ -609,8 +609,6 @@ auto inspector_panel::draw(editor_state& state) -> void {
   // Fields fill to a 40% label column instead of ImGui's 65%, so long labels don't clip.
   ImGui::PushItemWidth(-ImGui::GetContentRegionAvail().x * 0.4f);
 
-  auto& assets_module = sbx::core::engine::get_module<sbx::assets::assets_module>();
-
   if (std::holds_alternative<node_selection>(state.current_selection)) {
     auto& scenes_module = sbx::core::engine::get_module<sbx::scenes::scenes_module>();
 
@@ -619,11 +617,11 @@ auto inspector_panel::draw(editor_state& state) -> void {
       const auto selection = std::vector<sbx::math::uuid>{state.selected_node_ids().begin(), state.selected_node_ids().end()};
 
       state.broadcast_targets = selection;
-      _draw_node_properties(state, scenes_module.active_scene(), node, assets_module, true, selection);
+      _draw_node_properties(state, scenes_module.active_scene(), node, true, selection);
       state.broadcast_targets.clear();
     } else {
       if (node.is_valid()) {
-        _draw_node_properties(state, scenes_module.active_scene(), node, assets_module);
+        _draw_node_properties(state, scenes_module.active_scene(), node);
       } else {
         // The selected node no longer exists.
         state.clear_selection();
@@ -632,9 +630,9 @@ auto inspector_panel::draw(editor_state& state) -> void {
     }
   } else if (const auto* asset = std::get_if<asset_selection>(&state.current_selection); asset != nullptr) {
     if (asset->kind == sbx::assets::asset_type::prefab) {
-      _draw_prefab_edit(state, *asset, assets_module);
+      _draw_prefab_edit(state, *asset);
     } else {
-      _draw_asset_properties(state, *asset, assets_module);
+      _draw_asset_properties(state, *asset);
     }
   } else {
     ImGui::TextDisabled("Nothing selected.");

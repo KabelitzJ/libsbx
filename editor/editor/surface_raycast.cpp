@@ -45,7 +45,7 @@ auto surface_mesh_data(const sbx::assets::mesh_handle& mesh) -> const sbx::physi
 
   cache.generations.insert_or_assign(id, mesh.generation());
 
-  return cache.meshes.get_or_build(sbx::core::engine::get_module<sbx::assets::assets_module>(), id);
+  return cache.meshes.get_or_build(id);
 }
 
 // Whether the node or one of its ancestors is ignored.

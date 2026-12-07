@@ -37,7 +37,9 @@
 
 namespace editor {
 
-auto inspector_panel::_draw_material_properties(editor_state& state, const asset_selection& asset, sbx::assets::assets_module& assets_module) -> void {
+auto inspector_panel::_draw_material_properties(editor_state& state, const asset_selection& asset) -> void {
+  auto& assets_module = sbx::core::engine::get_module<sbx::assets::assets_module>();
+
   if (!_asset_cache.material.is_valid()) {
     ImGui::TextDisabled("Could not load this material.");
     return;
@@ -136,7 +138,7 @@ auto inspector_panel::_draw_material_properties(editor_state& state, const asset
       changed = true;
     }
 
-    changed |= _draw_shader_properties(state, graph->properties(), assets_module);
+    changed |= _draw_shader_properties(state, graph->properties());
 
     if (std::ranges::none_of(graph->properties(), &sbx::assets::shader_property::exposed)) {
       ImGui::TextDisabled("This graph exposes no parameters.");
@@ -173,7 +175,7 @@ auto inspector_panel::_draw_material_properties(editor_state& state, const asset
 
       if (has_properties) {
         ImGui::SeparatorText("Properties");
-        changed |= _draw_shader_properties(state, (*code)->properties(), assets_module);
+        changed |= _draw_shader_properties(state, (*code)->properties());
       } else {
         show_raw_slots = true;
         _shader_seed_pending = _shader_seed_pending && !code->is_valid();
@@ -190,7 +192,7 @@ auto inspector_panel::_draw_material_properties(editor_state& state, const asset
 
         ImGui::PushID(static_cast<std::int32_t>(i));
 
-        if (ImGui::DragFloat4(fmt::format("Param {}", i).c_str(), components.data(), 0.01f)) {
+        if (draw_vector4_control(fmt::format("Param {}", i).c_str(), components, 0.0f, 0.01f).changed) {
           value = sbx::math::vector4{components[0], components[1], components[2], components[3]};
           changed = true;
         }
@@ -201,7 +203,7 @@ auto inspector_panel::_draw_material_properties(editor_state& state, const asset
       for (auto i = std::size_t{0u}; i < _material_edit.generic_textures.size(); ++i) {
         ImGui::PushID(static_cast<std::int32_t>(100u + i));
         const auto label = fmt::format("Texture {}", i);
-        changed |= draw_property_row(label.c_str(), [&] { return draw_texture_picker(state, "##generic_texture_picker", _material_edit.generic_textures[i], assets_module, sbx::graphics::format::r8g8b8a8_srgb); });
+        changed |= draw_property_row(label.c_str(), [&] { return draw_texture_picker(state, "##generic_texture_picker", _material_edit.generic_textures[i], sbx::graphics::format::r8g8b8a8_srgb); });
         ImGui::PopID();
       }
     }
@@ -232,7 +234,7 @@ auto inspector_panel::_draw_material_properties(editor_state& state, const asset
     ImGui::SeparatorText("Textures");
 
     const auto texture_row = [&](const char* label, const char* popup_id, sbx::assets::texture2d_handle& slot, sbx::graphics::format format) {
-      changed |= draw_property_row(label, [&] { return draw_texture_picker(state, popup_id, slot, assets_module, format); });
+      changed |= draw_property_row(label, [&] { return draw_texture_picker(state, popup_id, slot, format); });
     };
 
     texture_row("Albedo", "##albedo_picker", _material_edit.albedo, sbx::graphics::format::r8g8b8a8_srgb);
@@ -258,7 +260,9 @@ auto inspector_panel::_draw_material_properties(editor_state& state, const asset
   }
 }
 
-auto inspector_panel::_draw_particle_effect_properties(editor_state& state, const asset_selection& asset, sbx::assets::assets_module& assets_module) -> void {
+auto inspector_panel::_draw_particle_effect_properties(editor_state& state, const asset_selection& asset) -> void {
+  auto& assets_module = sbx::core::engine::get_module<sbx::assets::assets_module>();
+
   if (!_asset_cache.particle_effect.is_valid()) {
     ImGui::TextDisabled("Could not load this particle effect.");
     return;
@@ -424,11 +428,11 @@ auto inspector_panel::_draw_particle_effect_properties(editor_state& state, cons
       }
 
       if (emitter.render_mode == sbx::assets::particle_render_mode::billboard) {
-        changed |= draw_property_row("Texture", [&] { return draw_texture_picker(state, "##particle_texture_picker", emitter.texture, assets_module, sbx::graphics::format::r8g8b8a8_srgb); });
+        changed |= draw_property_row("Texture", [&] { return draw_texture_picker(state, "##particle_texture_picker", emitter.texture, sbx::graphics::format::r8g8b8a8_srgb); });
       } else {
-        changed |= draw_property_row("Mesh", [&] { return draw_mesh_picker(state, "##particle_render_mesh_picker", emitter.render_mesh, assets_module); });
+        changed |= draw_property_row("Mesh", [&] { return draw_mesh_picker(state, "##particle_render_mesh_picker", emitter.render_mesh); });
 
-        changed |= draw_property_row("Material Override", [&] { return draw_material_picker(state, "##particle_render_material_picker", emitter.render_material, assets_module); });
+        changed |= draw_property_row("Material Override", [&] { return draw_material_picker(state, "##particle_render_material_picker", emitter.render_material); });
 
         if (ImGui::IsItemHovered()) {
           ImGui::SetTooltip("Leave unset to use each submesh's own authored material.");
@@ -527,7 +531,7 @@ auto inspector_panel::_draw_particle_effect_properties(editor_state& state, cons
           changed = true;
         }
 
-        changed |= draw_property_row("Effect", [&] { return draw_particle_effect_picker(state, "##sub_emitter_effect_picker", binding.effect, assets_module); });
+        changed |= draw_property_row("Effect", [&] { return draw_particle_effect_picker(state, "##sub_emitter_effect_picker", binding.effect); });
 
         changed |= ImGui::SliderFloat("Probability", &binding.probability, 0.0f, 1.0f);
         changed |= ImGui::Checkbox("Inherit Velocity", &binding.inherit_velocity);
@@ -593,7 +597,7 @@ auto inspector_panel::_draw_particle_effect_properties(editor_state& state, cons
   }
 }
 
-auto inspector_panel::_draw_shader_properties(editor_state& state, std::span<const sbx::assets::shader_property> properties, sbx::assets::assets_module& assets_module) -> bool {
+auto inspector_panel::_draw_shader_properties(editor_state& state, std::span<const sbx::assets::shader_property> properties) -> bool {
   auto changed = false;
 
   for (const auto& property : properties) {
@@ -611,7 +615,7 @@ auto inspector_panel::_draw_shader_properties(editor_state& state, std::span<con
         draw_property_row(label.c_str(), [] { ImGui::TextDisabled("Texture array, set from script"); return false; });
       } else if (property.slot < _material_edit.generic_textures.size()) {
         const auto format = property.is_linear ? sbx::graphics::format::r8g8b8a8_unorm : sbx::graphics::format::r8g8b8a8_srgb;
-        changed |= draw_property_row(label.c_str(), [&] { return draw_texture_picker(state, "##generic_texture_picker", _material_edit.generic_textures[property.slot], assets_module, format); });
+        changed |= draw_property_row(label.c_str(), [&] { return draw_texture_picker(state, "##generic_texture_picker", _material_edit.generic_textures[property.slot], format); });
       }
 
       ImGui::PopID();
@@ -652,7 +656,7 @@ auto inspector_panel::_draw_shader_properties(editor_state& state, std::span<con
       case sbx::assets::shader_property_type::vector4_value: {
         auto components = std::array<std::float_t, 4u>{value.x(), value.y(), value.z(), value.w()};
 
-        if (ImGui::DragFloat4(label.c_str(), components.data(), 0.01f)) {
+        if (draw_vector4_control(label.c_str(), components, 0.0f, 0.01f).changed) {
           value = sbx::math::vector4{components[0], components[1], components[2], components[3]};
           edited = true;
         }
@@ -661,8 +665,7 @@ auto inspector_panel::_draw_shader_properties(editor_state& state, std::span<con
       case sbx::assets::shader_property_type::color_value: {
         auto components = std::array<std::float_t, 4u>{value.x(), value.y(), value.z(), value.w()};
 
-        // draw_color_edit clamps to 0-255 per channel, so HDR colors use ImGui's float picker.
-        edited = property.is_hdr ? ImGui::ColorEdit4(label.c_str(), components.data(), ImGuiColorEditFlags_HDR | ImGuiColorEditFlags_Float) : draw_color_edit(label.c_str(), components.data(), 4);
+        edited = draw_color_edit(label.c_str(), components.data(), 4, property.is_hdr);
 
         if (edited) {
           value = sbx::math::vector4{components[0], components[1], components[2], components[3]};
@@ -684,7 +687,9 @@ auto inspector_panel::_draw_shader_properties(editor_state& state, std::span<con
   return changed;
 }
 
-auto inspector_panel::_draw_clip_events(const asset_selection& asset, sbx::assets::assets_module& assets_module) -> void {
+auto inspector_panel::_draw_clip_events(const asset_selection& asset) -> void {
+  auto& assets_module = sbx::core::engine::get_module<sbx::assets::assets_module>();
+
   const auto& mesh = _asset_cache.mesh;
 
   if (!mesh.is_valid() || mesh->animation_clips().empty()) {

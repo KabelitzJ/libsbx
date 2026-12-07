@@ -71,13 +71,13 @@ private:
    * @param draw_identity Whether to show the name and transform; false for prefab editing.
    * @param multi_selection Every selected node's id, or empty for a single selection.
    */
-  auto _draw_node_properties(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node, sbx::assets::assets_module& assets_module, bool draw_identity = true, std::span<const sbx::math::uuid> multi_selection = {}) -> void;
+  auto _draw_node_properties(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node, bool draw_identity = true, std::span<const sbx::math::uuid> multi_selection = {}) -> void;
   auto _draw_active_checkbox(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node) -> void;
   auto _draw_name_field(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node) -> void;
   auto _draw_layer_field(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node) -> void;
   auto _draw_transform_section(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node) -> void;
-  auto _draw_asset_properties(editor_state& state, const asset_selection& asset, sbx::assets::assets_module& assets_module) -> void;
-  auto _draw_material_properties(editor_state& state, const asset_selection& asset, sbx::assets::assets_module& assets_module) -> void;
+  auto _draw_asset_properties(editor_state& state, const asset_selection& asset) -> void;
+  auto _draw_material_properties(editor_state& state, const asset_selection& asset) -> void;
 
   /**
    * @brief Draws a shader's exposed properties as fields over the edited material's generic slots.
@@ -88,11 +88,11 @@ private:
    *
    * @return Whether any value changed.
    */
-  auto _draw_shader_properties(editor_state& state, std::span<const sbx::assets::shader_property> properties, sbx::assets::assets_module& assets_module) -> bool;
+  auto _draw_shader_properties(editor_state& state, std::span<const sbx::assets::shader_property> properties) -> bool;
 
   /** @brief The Unity-style Import Settings section: a working copy with Revert/Apply, plus Reimport. */
   auto _draw_import_settings_section(const asset_selection& asset) -> void;
-  auto _draw_particle_effect_properties(editor_state& state, const asset_selection& asset, sbx::assets::assets_module& assets_module) -> void;
+  auto _draw_particle_effect_properties(editor_state& state, const asset_selection& asset) -> void;
 
   /**
    * @brief A skinned mesh's animation events, per clip: a timeline strip (click to add an event there) and the events' fields. Saved to the mesh's `.meta` as each edit finishes.
@@ -100,7 +100,7 @@ private:
    * @param asset The selected mesh.
    * @param assets_module The assets module.
    */
-  auto _draw_clip_events(const asset_selection& asset, sbx::assets::assets_module& assets_module) -> void;
+  auto _draw_clip_events(const asset_selection& asset) -> void;
 
   // Edits a prefab directly: its snapshot is deserialized into a private scratch scene and drawn like any node. Repopulated whenever the selected prefab changes.
   struct prefab_edit_session {
@@ -109,7 +109,7 @@ private:
     sbx::math::uuid root_id{sbx::math::uuid::nil()};
   }; // struct prefab_edit_session
 
-  auto _draw_prefab_edit(editor_state& state, const asset_selection& asset, sbx::assets::assets_module& assets_module) -> void;
+  auto _draw_prefab_edit(editor_state& state, const asset_selection& asset) -> void;
 
   /** @brief For a prefab instance: the source prefab's name and an "Update Prefab" button that pushes this subtree back to it. */
   auto _draw_prefab_instance_header(sbx::scenes::scene& target, sbx::scenes::node& node) -> void;

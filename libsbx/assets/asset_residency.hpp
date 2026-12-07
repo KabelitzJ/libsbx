@@ -16,6 +16,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include <libsbx/utility/profiler.hpp>
 #include <libsbx/utility/noncopyable.hpp>
 
 #include <libsbx/math/uuid.hpp>
@@ -474,6 +475,9 @@ public:
 
 private:
 
+  using mutex_type = SBX_PROFILE_LOCKABLE_BASE(std::mutex);
+  using lock_type = std::lock_guard<mutex_type>;
+
   inline static constexpr auto material_capacity = std::uint32_t{1024u};
 
   // Shared budget across every category drained per frame, spreading load bursts over several frames.
@@ -579,12 +583,13 @@ private:
   auto _complete_texture_swaps(std::uint64_t frame_index) -> bool;
 
   /**
-   * @brief Retires the image at a sampled index and releases the index, both once @p frame_index completes. Call with _mutex held.
+   * @brief Retires the image at a sampled index and releases the index, both once @p frame_index completes.
    *
+   * @param lock Proof that _mutex is held.
    * @param index The bindless index.
    * @param frame_index The last frame that may still sample it.
    */
-  auto _discard_texture_index(std::uint32_t index, std::uint64_t frame_index) -> void;
+  auto _discard_texture_index(const lock_type& lock, std::uint32_t index, std::uint64_t frame_index) -> void;
 
   auto _apply_shader_reflection(shader& record, shader_reflection_result data) -> void;
   auto _submit_mesh(const math::uuid& id, bool force_recook) -> mesh_handle;
@@ -595,17 +600,19 @@ private:
   auto _finalize_animation_clip(asset_loader::animation_clip_result& result) -> void;
 
   /**
-   * @brief Gives a loaded clip the events its mesh's import settings list under its name (none if it has no name yet). Call with _mutex held.
+   * @brief Gives a loaded clip the events its mesh's import settings list under its name (none if it has no name yet).
    *
+   * @param lock Proof that _mutex is held.
    * @param clip The clip record.
    * @param mesh_id The mesh the clip was cooked from.
    */
-  auto _apply_clip_events(animation_clip& clip, const math::uuid& mesh_id) -> void;
+  auto _apply_clip_events(const lock_type& lock, animation_clip& clip, const math::uuid& mesh_id) -> void;
 
   asset_manifest& _manifest;
   ibl_baker& _ibl;
 
-  mutable std::mutex _mutex{};
+  // Tracy-lockable, so a profiler shows contention between main-thread loads and the render thread's process_uploads.
+  mutable SBX_PROFILE_LOCKABLE(std::mutex, _mutex);
 
   std::unordered_map<std::string, std::shared_ptr<texture2d>> _textures{};
   std::deque<pending_texture_upload> _pending_textures{};

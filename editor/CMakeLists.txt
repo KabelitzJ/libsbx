@@ -78,6 +78,6 @@ target_link_libraries(
     implot::implot
 )
 
-sbx_target_warnings(${PROJECT_NAME})
+sbx_target_set_compiler_warnings(${PROJECT_NAME})
 
 install(TARGETS ${PROJECT_NAME} RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})

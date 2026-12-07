@@ -32,6 +32,7 @@
 
 #include <editor/widgets/asset_path.hpp>
 #include <editor/widgets/text_field.hpp>
+#include <editor/widgets/vector_fields.hpp>
 
 namespace editor {
 
@@ -359,7 +360,7 @@ auto animation_graph_panel::_draw_motion(sbx::assets::animation_motion& motion) 
         case sbx::assets::animation_blend_type::freeform_cartesian_2d: {
           auto position = std::array<float, 2u>{child.position.x(), child.position.y()};
 
-          if (ImGui::DragFloat2("Position", position.data(), 0.01f)) {
+          if (draw_vector2_control("Position", position, 0.0f, 0.01f).changed) {
             child.position = sbx::math::vector2{position[0], position[1]};
             changed = true;
           }
@@ -502,7 +503,7 @@ auto animation_graph_panel::_draw_toolbar() -> void {
   ImGui::SameLine();
 
   // Editor-only: lets Clip Name list the preview mesh's real clips instead of free text.
-  const auto current = _preview_mesh.is_valid() ? sbx::render::asset_picker_item{_preview_mesh->id(), relative_asset_path(assets_module, _preview_mesh->id())} : sbx::render::asset_picker_item{};
+  const auto current = _preview_mesh.is_valid() ? sbx::render::asset_picker_item{_preview_mesh->id(), relative_asset_path(_preview_mesh->id())} : sbx::render::asset_picker_item{};
 
   const auto options = sbx::render::asset_picker_options{
     .kind = sbx::assets::asset_type::mesh,

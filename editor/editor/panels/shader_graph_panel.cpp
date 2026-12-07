@@ -1154,7 +1154,10 @@ auto shader_graph_panel::_draw_canvas() -> void {
         auto value = std::holds_alternative<sbx::math::color>(entry->value) ? std::get<sbx::math::color>(entry->value) : sbx::math::color{1.0f, 1.0f, 1.0f, 1.0f};
         auto components = std::array<std::float_t, 4u>{value.r(), value.g(), value.b(), value.a()};
 
-        if (ImGui::ColorPicker4("##value", components.data())) {
+        auto changed = ImGui::ColorPicker4("##value", components.data(), ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_AlphaBar);
+        changed |= draw_color_edit("##value_channels", components.data(), 4);
+
+        if (changed) {
           entry->value = sbx::math::color{components[0], components[1], components[2], components[3]};
           _apply_live();
         }
@@ -1335,9 +1338,7 @@ auto shader_graph_panel::_draw_selection_inspector(editor_state& state) -> void 
         ImGui::TextUnformatted("Default Texture");
         ImGui::SameLine(150.0f);
 
-        auto& assets_module = sbx::core::engine::get_module<sbx::assets::assets_module>();
-
-        if (draw_texture_picker(state, "##shader_graph_default_texture_picker", value, assets_module, sbx::graphics::format::r8g8b8a8_srgb)) {
+        if (draw_texture_picker(state, "##shader_graph_default_texture_picker", value, sbx::graphics::format::r8g8b8a8_srgb)) {
           node.value = value;
           _apply_live(false); // read from a material slot at runtime
         }
@@ -1646,7 +1647,7 @@ auto shader_graph_panel::_draw_property_inspector(editor_state& state, sbx::asse
       const auto value = std::holds_alternative<sbx::math::vector4>(property.value) ? std::get<sbx::math::vector4>(property.value) : sbx::math::vector4{};
       auto components = std::array<std::float_t, 4u>{value.x(), value.y(), value.z(), value.w()};
 
-      if (ImGui::DragFloat4("Value", components.data(), 0.01f)) {
+      if (draw_vector4_control("Value", components, 0.0f, 0.01f).changed) {
         property.value = sbx::math::vector4{components[0], components[1], components[2], components[3]};
         changed = true;
       }
@@ -1658,9 +1659,7 @@ auto shader_graph_panel::_draw_property_inspector(editor_state& state, sbx::asse
 
       const auto value = std::holds_alternative<sbx::math::color>(property.value) ? std::get<sbx::math::color>(property.value) : sbx::math::color{1.0f, 1.0f, 1.0f, 1.0f};
       auto components = std::array<std::float_t, 4u>{value.r(), value.g(), value.b(), value.a()};
-      const auto flags = property.is_hdr ? (ImGuiColorEditFlags_HDR | ImGuiColorEditFlags_Float) : ImGuiColorEditFlags_None;
-
-      if (ImGui::ColorEdit4("Value", components.data(), flags)) {
+      if (draw_color_edit("Value", components.data(), 4, property.is_hdr)) {
         property.value = sbx::math::color{components[0], components[1], components[2], components[3]};
         changed = true;
       }
@@ -1672,13 +1671,12 @@ auto shader_graph_panel::_draw_property_inspector(editor_state& state, sbx::asse
       ImGui::TextDisabled("Linear for data textures (normal, mask, roughness maps).");
 
       auto value = std::holds_alternative<sbx::assets::texture2d_handle>(property.value) ? std::get<sbx::assets::texture2d_handle>(property.value) : sbx::assets::texture2d_handle{};
-      auto& assets_module = sbx::core::engine::get_module<sbx::assets::assets_module>();
 
       ImGui::AlignTextToFramePadding();
       ImGui::TextUnformatted("Texture");
       ImGui::SameLine(150.0f);
 
-      if (draw_texture_picker(state, "##shader_graph_property_texture_picker", value, assets_module, property.is_linear ? sbx::graphics::format::r8g8b8a8_unorm : sbx::graphics::format::r8g8b8a8_srgb)) {
+      if (draw_texture_picker(state, "##shader_graph_property_texture_picker", value, property.is_linear ? sbx::graphics::format::r8g8b8a8_unorm : sbx::graphics::format::r8g8b8a8_srgb)) {
         property.value = value;
         changed = true;
       }

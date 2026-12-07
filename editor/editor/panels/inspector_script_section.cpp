@@ -384,7 +384,7 @@ auto draw_script_field_inspector(editor_state& state, sbx::scenes::scene& target
 
       auto slot = (current_uuid != sbx::math::uuid::nil()) ? assets_module.load_material(current_uuid) : sbx::assets::material_handle{};
 
-      const auto changed = draw_property_row(display_name.c_str(), [&] { return draw_material_picker(state, "##material_field_picker", slot, assets_module, {}, true); });
+      const auto changed = draw_property_row(display_name.c_str(), [&] { return draw_material_picker(state, "##material_field_picker", slot, {}, true); });
 
       capture_before();
 
@@ -430,7 +430,7 @@ auto draw_script_field_inspector(editor_state& state, sbx::scenes::scene& target
 
       auto slot = (current_uuid != sbx::math::uuid::nil()) ? assets_module.load_texture(current_uuid, sbx::graphics::format::r8g8b8a8_srgb) : sbx::assets::texture2d_handle{};
 
-      const auto changed = draw_property_row(display_name.c_str(), [&] { return draw_texture_picker(state, "##texture_field_picker", slot, assets_module, sbx::graphics::format::r8g8b8a8_srgb); });
+      const auto changed = draw_property_row(display_name.c_str(), [&] { return draw_texture_picker(state, "##texture_field_picker", slot, sbx::graphics::format::r8g8b8a8_srgb); });
 
       capture_before();
 
@@ -482,7 +482,7 @@ auto draw_script_field_inspector(editor_state& state, sbx::scenes::scene& target
 
       auto slot = (current_uuid != sbx::math::uuid::nil()) ? assets_module.load_mesh(current_uuid) : sbx::assets::mesh_handle{};
 
-      const auto changed = draw_property_row(display_name.c_str(), [&] { return draw_mesh_picker(state, "##mesh_field_picker", slot, assets_module); });
+      const auto changed = draw_property_row(display_name.c_str(), [&] { return draw_mesh_picker(state, "##mesh_field_picker", slot); });
 
       capture_before();
 

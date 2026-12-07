@@ -1,7 +1,8 @@
 include_guard(GLOBAL)
 
-# sbx_target_warnings(<target>): the warning set for libsbx and every project built on it.
-function(sbx_target_warnings target)
+
+# sbx_target_set_compiler_warnings(<target>): the warning set for libsbx and every project built on it.
+function(sbx_target_set_compiler_warnings target)
   set(warning_options_gnu_clang
     -Wall
     -Wextra

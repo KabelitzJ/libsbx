@@ -33,8 +33,7 @@ struct scene_blit_push {
   std::uint32_t sampler_index;
 }; // struct scene_blit_push
 
-scene_blit_compositor::scene_blit_compositor(scene_renderer_module& owner)
-: _owner{owner} {
+scene_blit_compositor::scene_blit_compositor() {
   auto& graphics_module = core::engine::get_module<graphics::graphics_module>();
 
   auto& shader_cache = graphics_module.shader_cache();
@@ -62,7 +61,10 @@ auto scene_blit_compositor::execute(compositor_context& context) -> void {
   SBX_PROFILE_SCOPE("scene_blit_compositor::execute");
   SBX_PROFILE_GPU_SCOPE((*context.command_buffer), "scene_blit_compositor::execute");
 
-  if (!_owner.has_rendered()) {
+  // Constructed inside scene_renderer_module's constructor, so the module is fetched here rather than there.
+  auto& scene_renderer = core::engine::get_module<scene_renderer_module>();
+
+  if (!scene_renderer.has_rendered()) {
     // Nothing rendered this frame: clear rather than present an undefined image.
     clear_swapchain(*context.command_buffer, context.swapchain_view, context.swapchain_extent);
     return;
@@ -100,7 +102,7 @@ auto scene_blit_compositor::execute(compositor_context& context) -> void {
 
   context.command_buffer->bind_pipeline(*_pipeline);
 
-  auto values = scene_blit_push{_owner.final_image_index(), _owner.sampler_index()};
+  auto values = scene_blit_push{scene_renderer.final_image_index(), scene_renderer.sampler_index()};
 
   context.command_buffer->push_constants(bindless_table.pipeline_layout(), graphics::bindless_table::push_constant_stages, 0u, memory::as_bytes(values));
 

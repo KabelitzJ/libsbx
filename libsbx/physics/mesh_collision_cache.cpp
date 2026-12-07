@@ -7,6 +7,10 @@
 #include <tuple>
 #include <vector>
 
+#include <libsbx/core/engine.hpp>
+
+#include <libsbx/assets/assets_module.hpp>
+
 #include <libsbx/utility/fourcc.hpp>
 #include <libsbx/utility/hash.hpp>
 
@@ -93,7 +97,7 @@ auto write_disk_cache(const math::uuid& mesh_id, const mesh_collision_data& data
   stream->write(reinterpret_cast<const char*>(&root), sizeof(root));
 }
 
-auto mesh_collision_cache::get_or_build(assets::assets_module& assets_module, const math::uuid& mesh_id) -> const mesh_collision_data& {
+auto mesh_collision_cache::get_or_build(const math::uuid& mesh_id) -> const mesh_collision_data& {
   {
     auto lock = std::shared_lock{_mutex};
 
@@ -109,7 +113,7 @@ auto mesh_collision_cache::get_or_build(assets::assets_module& assets_module, co
     return *entry->second;
   }
 
-  return *_cache.emplace(mesh_id, std::make_unique<const mesh_collision_data>(_build(assets_module, mesh_id))).first->second;
+  return *_cache.emplace(mesh_id, std::make_unique<const mesh_collision_data>(_build(mesh_id))).first->second;
 }
 
 auto mesh_collision_cache::clear() -> void {
@@ -117,7 +121,9 @@ auto mesh_collision_cache::clear() -> void {
   _cache.clear();
 }
 
-auto mesh_collision_cache::_build(assets::assets_module& assets_module, const math::uuid& mesh_id) -> mesh_collision_data {
+auto mesh_collision_cache::_build(const math::uuid& mesh_id) -> mesh_collision_data {
+  auto& assets_module = core::engine::get_module<assets::assets_module>();
+
   auto data = mesh_collision_data{};
 
   const auto cooked = assets_module.resolve_mesh_collision_data(mesh_id);

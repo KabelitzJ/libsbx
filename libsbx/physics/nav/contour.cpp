@@ -517,7 +517,7 @@ auto merge_region_holes(contour& outline, std::pmr::vector<memory::observer_ptr<
     std::int32_t min_x{0};
     std::int32_t min_z{0};
     std::int32_t leftmost{0};
-  };
+  }; // struct hole_info
 
   auto infos = std::pmr::vector<hole_info>{temp_resource};
   infos.reserve(holes.size());

@@ -32,6 +32,7 @@
 #include <editor/commands/script_commands.hpp>
 
 #include <editor/panels/inspector_component_sections.hpp>
+#include <editor/panels/inspector_reflected.hpp>
 
 namespace editor {
 
@@ -46,7 +47,9 @@ auto contains_ignore_case(std::string_view haystack, std::string_view needle) ->
 }
 
 // Whether any script class matches `filter`, so the Script submenu hides itself when empty.
-auto any_script_matches(sbx::scripting::scripting_module& scripting_module, std::string_view filter) -> bool {
+auto any_script_matches(std::string_view filter) -> bool {
+  auto& scripting_module = sbx::core::engine::get_module<sbx::scripting::scripting_module>();
+
   auto& behavior_type = scripting_module.game_assembly().get_type("Sbx.Core.Behavior");
 
   for (auto* candidate : scripting_module.game_assembly().get_types()) {
@@ -62,8 +65,9 @@ auto any_script_matches(sbx::scripting::scripting_module& scripting_module, std:
   return false;
 }
 
+// Without draw_fn the section is drawn from the component's reflected fields.
 template<typename Component>
-auto make_entry(const char* icon, const char* name, const char* category, int exclusion_group, void (*draw_fn)(editor_state&, sbx::scenes::scene&, sbx::scenes::node&, sbx::assets::assets_module&)) -> component_entry {
+auto make_entry(const char* icon, const char* name, const char* category, int exclusion_group, decltype(component_entry::draw) draw_fn = [](const component_entry& entry, editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node) { draw_reflected_section<Component>(state, target, node, entry.icon, entry.name); }) -> component_entry {
   return component_entry{
     name, icon, category, exclusion_group,
     [](const sbx::scenes::node& node) { return node.has_component<Component>(); },
@@ -81,116 +85,113 @@ constexpr auto layout_group_group = 2;
 auto component_entries() -> const std::vector<component_entry>& {
   static const auto entries = std::vector<component_entry>{
     make_entry<sbx::scenes::camera>(ICON_MDI_CAMERA_OUTLINE, "Camera", "Common", 0,
-      [](editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n, sbx::assets::assets_module&) { draw_camera_section(s, t, n); }),
+      [](const component_entry&, editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n) { draw_camera_section(s, t, n); }),
 
     make_entry<sbx::scenes::mesh_renderer>(ICON_MDI_CUBE_OUTLINE, "Mesh Renderer", "3D", 0,
-      [](editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n, sbx::assets::assets_module& a) { draw_mesh_renderer_section(s, t, n, a); }),
+      [](const component_entry&, editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n) { draw_mesh_renderer_section(s, t, n); }),
 
     make_entry<sbx::scenes::instanced_mesh_renderer>(ICON_MDI_CUBE_SCAN, "Instanced Mesh Renderer", "3D", 0,
-      [](editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n, sbx::assets::assets_module& a) { draw_instanced_mesh_renderer_section(s, t, n, a); }),
+      [](const component_entry&, editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n) { draw_instanced_mesh_renderer_section(s, t, n); }),
 
     // skeleton_pose is managed automatically by draw_mesh_renderer_section.
     make_entry<sbx::scenes::animator>(ICON_MDI_ANIMATION_PLAY, "Animator", "3D", 0,
-      [](editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n, sbx::assets::assets_module&) { draw_animator_section(s, t, n); }),
+      [](const component_entry&, editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n) { draw_animator_section(s, t, n); }),
 
     make_entry<sbx::scenes::directional_light>(ICON_MDI_WHITE_BALANCE_SUNNY, "Directional Light", "3D", 0,
-      [](editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n, sbx::assets::assets_module&) { draw_directional_light_section(s, t, n); }),
+      [](const component_entry&, editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n) { draw_directional_light_section(s, t, n); }),
 
     make_entry<sbx::scenes::point_light>(ICON_MDI_LIGHTBULB_OUTLINE, "Point Light", "3D", 0,
-      [](editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n, sbx::assets::assets_module&) { draw_point_light_section(s, t, n); }),
+      [](const component_entry&, editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n) { draw_point_light_section(s, t, n); }),
 
     make_entry<sbx::scenes::spot_light>(ICON_MDI_FLASHLIGHT, "Spot Light", "3D", 0,
-      [](editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n, sbx::assets::assets_module&) { draw_spot_light_section(s, t, n); }),
+      [](const component_entry&, editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n) { draw_spot_light_section(s, t, n); }),
 
     make_entry<sbx::scenes::decal>(ICON_MDI_STICKER_OUTLINE, "Decal", "3D", 0,
-      [](editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n, sbx::assets::assets_module& a) { draw_decal_section(s, t, n, a); }),
+      [](const component_entry&, editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n) { draw_decal_section(s, t, n); }),
 
     make_entry<sbx::scenes::reflection_probe>(ICON_MDI_MIRROR, "Reflection Probe", "3D", 0,
-      [](editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n, sbx::assets::assets_module&) { draw_reflection_probe_section(s, t, n); }),
+      [](const component_entry&, editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n) { draw_reflection_probe_section(s, t, n); }),
 
     make_entry<sbx::scenes::skybox>(ICON_MDI_EARTH, "Skybox", "3D", 0,
-      [](editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n, sbx::assets::assets_module& a) { draw_skybox_section(s, t, n, a); }),
+      [](const component_entry&, editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n) { draw_skybox_section(s, t, n); }),
 
     make_entry<sbx::particles::particle_effect>(ICON_MDI_FIREWORK, "Particle Effect", "3D", 0,
-      [](editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n, sbx::assets::assets_module& a) { draw_particle_effect_instance_section(s, t, n, a); }),
+      [](const component_entry&, editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n) { draw_particle_effect_instance_section(s, t, n); }),
 
     make_entry<sbx::scenes::audio_source>(ICON_MDI_VOLUME_HIGH, "Audio Source", "Audio", 0,
-      [](editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n, sbx::assets::assets_module&) { draw_audio_source_section(s, t, n); }),
+      [](const component_entry&, editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n) { draw_audio_source_section(s, t, n); }),
 
     make_entry<sbx::scenes::audio_listener>(ICON_MDI_EAR_HEARING, "Audio Listener", "Audio", 0,
-      [](editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n, sbx::assets::assets_module&) { draw_audio_listener_section(s, t, n); }),
+      [](const component_entry&, editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n) { draw_audio_listener_section(s, t, n); }),
 
     make_entry<sbx::physics::rigidbody>(ICON_MDI_SOCCER, "Rigidbody", "3D", 0,
-      [](editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n, sbx::assets::assets_module&) { draw_rigidbody_section(s, t, n); }),
+      [](const component_entry&, editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n) { draw_rigidbody_section(s, t, n); }),
 
     make_entry<sbx::physics::character_controller>(ICON_MDI_HUMAN_HANDSDOWN, "Character Controller", "3D", 0,
-      [](editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n, sbx::assets::assets_module&) { draw_character_controller_section(s, t, n); }),
+      [](const component_entry&, editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n) { draw_character_controller_section(s, t, n); }),
 
     make_entry<sbx::physics::nav_agent>(ICON_MDI_WALK, "Nav Agent", "3D", 0,
-      [](editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n, sbx::assets::assets_module&) { draw_nav_agent_section(s, t, n); }),
+      [](const component_entry&, editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n) { draw_nav_agent_section(s, t, n); }),
 
     make_entry<sbx::physics::shape_collider>(ICON_MDI_SHAPE_OUTLINE, "Shape Collider", "3D", collider_group,
-      [](editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n, sbx::assets::assets_module&) { draw_shape_collider_section(s, t, n); }),
+      [](const component_entry&, editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n) { draw_shape_collider_section(s, t, n); }),
 
     make_entry<sbx::physics::mesh_collider>(ICON_MDI_TERRAIN, "Mesh Collider", "3D", collider_group,
-      [](editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n, sbx::assets::assets_module& a) { draw_mesh_collider_section(s, t, n, a); }),
+      [](const component_entry&, editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n) { draw_mesh_collider_section(s, t, n); }),
 
     make_entry<sbx::canvas::canvas>(ICON_MDI_MONITOR, "Canvas", "2D", 0,
-      [](editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n, sbx::assets::assets_module&) { draw_canvas_section(s, t, n); }),
+      [](const component_entry&, editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n) { draw_canvas_section(s, t, n); }),
 
-    make_entry<sbx::canvas::canvas_group>(ICON_MDI_OPACITY, "Canvas Group", "2D", 0,
-      [](editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n, sbx::assets::assets_module&) { draw_canvas_group_section(s, t, n); }),
+    make_entry<sbx::canvas::canvas_group>(ICON_MDI_OPACITY, "Canvas Group", "2D", 0),
 
     make_entry<sbx::canvas::canvas_scaler>(ICON_MDI_FIT_TO_SCREEN, "Canvas Scaler", "2D", 0,
-      [](editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n, sbx::assets::assets_module&) { draw_canvas_scaler_section(s, t, n); }),
+      [](const component_entry&, editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n) { draw_canvas_scaler_section(s, t, n); }),
 
     make_entry<sbx::canvas::rect_transform>(ICON_MDI_ASPECT_RATIO, "Rect Transform", "2D", 0,
-      [](editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n, sbx::assets::assets_module&) { draw_rect_transform_section(s, t, n); }),
+      [](const component_entry&, editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n) { draw_rect_transform_section(s, t, n); }),
 
     make_entry<sbx::canvas::ui_image>(ICON_MDI_IMAGE, "UI Image", "2D", 0,
-      [](editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n, sbx::assets::assets_module&) { draw_ui_image_section(s, t, n); }),
+      [](const component_entry&, editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n) { draw_ui_image_section(s, t, n); }),
 
     make_entry<sbx::canvas::ui_text>(ICON_MDI_FORMAT_TEXT, "UI Text", "2D", 0,
-      [](editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n, sbx::assets::assets_module&) { draw_ui_text_section(s, t, n); }),
+      [](const component_entry&, editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n) { draw_ui_text_section(s, t, n); }),
 
-    make_entry<sbx::canvas::ui_button>(ICON_MDI_GESTURE_TAP_BUTTON, "UI Button", "2D", 0,
-      [](editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n, sbx::assets::assets_module&) { draw_ui_button_section(s, t, n); }),
+    make_entry<sbx::canvas::ui_button>(ICON_MDI_GESTURE_TAP_BUTTON, "UI Button", "2D", 0),
 
     make_entry<sbx::canvas::ui_toggle>(ICON_MDI_TOGGLE_SWITCH, "UI Toggle", "2D", 0,
-      [](editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n, sbx::assets::assets_module&) { draw_ui_toggle_section(s, t, n); }),
+      [](const component_entry&, editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n) { draw_ui_toggle_section(s, t, n); }),
 
     make_entry<sbx::canvas::ui_slider>(ICON_MDI_TUNE, "UI Slider", "2D", 0,
-      [](editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n, sbx::assets::assets_module&) { draw_ui_slider_section(s, t, n); }),
+      [](const component_entry&, editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n) { draw_ui_slider_section(s, t, n); }),
 
-    make_entry<sbx::canvas::ui_scrollbar>(ICON_MDI_DRAG_HORIZONTAL, "UI Scrollbar", "2D", 0,
-      [](editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n, sbx::assets::assets_module&) { draw_ui_scrollbar_section(s, t, n); }),
+    make_entry<sbx::canvas::ui_scrollbar>(ICON_MDI_DRAG_HORIZONTAL, "UI Scrollbar", "2D", 0),
 
     make_entry<sbx::canvas::ui_scroll_rect>(ICON_MDI_ARROW_ALL, "UI Scroll Rect", "2D", 0,
-      [](editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n, sbx::assets::assets_module&) { draw_ui_scroll_rect_section(s, t, n); }),
+      [](const component_entry&, editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n) { draw_ui_scroll_rect_section(s, t, n); }),
 
     make_entry<sbx::canvas::layout_element>(ICON_MDI_RULER, "Layout Element", "2D", 0,
-      [](editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n, sbx::assets::assets_module&) { draw_layout_element_section(s, t, n); }),
+      [](const component_entry&, editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n) { draw_layout_element_section(s, t, n); }),
 
-    make_entry<sbx::canvas::content_size_fitter>(ICON_MDI_ARROW_COLLAPSE_ALL, "Content Size Fitter", "2D", 0,
-      [](editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n, sbx::assets::assets_module&) { draw_content_size_fitter_section(s, t, n); }),
+    make_entry<sbx::canvas::content_size_fitter>(ICON_MDI_ARROW_COLLAPSE_ALL, "Content Size Fitter", "2D", 0),
 
     make_entry<sbx::canvas::horizontal_layout_group>(ICON_MDI_VIEW_COLUMN, "Horizontal Layout Group", "2D", layout_group_group,
-      [](editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n, sbx::assets::assets_module&) { draw_horizontal_layout_group_section(s, t, n); }),
+      [](const component_entry&, editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n) { draw_horizontal_layout_group_section(s, t, n); }),
 
     make_entry<sbx::canvas::vertical_layout_group>(ICON_MDI_VIEW_STREAM, "Vertical Layout Group", "2D", layout_group_group,
-      [](editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n, sbx::assets::assets_module&) { draw_vertical_layout_group_section(s, t, n); }),
+      [](const component_entry&, editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n) { draw_vertical_layout_group_section(s, t, n); }),
 
     make_entry<sbx::canvas::grid_layout_group>(ICON_MDI_VIEW_GRID, "Grid Layout Group", "2D", layout_group_group,
-      [](editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n, sbx::assets::assets_module&) { draw_grid_layout_group_section(s, t, n); }),
+      [](const component_entry&, editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n) { draw_grid_layout_group_section(s, t, n); }),
 
-    make_entry<sbx::canvas::ui_mask>(ICON_MDI_CROP, "UI Mask", "2D", 0,
-      [](editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n, sbx::assets::assets_module&) { draw_ui_mask_section(s, t, n); }),
+    make_entry<sbx::canvas::ui_mask>(ICON_MDI_CROP, "UI Mask", "2D", 0),
   };
 
   return entries;
 }
 
-auto draw_add_component_menu(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node, sbx::scripting::scripting_module& scripting_module) -> void {
+auto draw_add_component_menu(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node) -> void {
+  auto& scripting_module = sbx::core::engine::get_module<sbx::scripting::scripting_module>();
+
   static constexpr auto label = ICON_MDI_PLUS " Add Component";
 
   const auto button_width = ImGui::CalcTextSize(label).x + ImGui::GetStyle().FramePadding.x * 2.0f;
@@ -295,7 +296,7 @@ auto draw_add_component_menu(editor_state& state, sbx::scenes::scene& target, sb
     }
 
     // Shown when "Script" matches or any script name does.
-    if (passes("Script") || (filter_buffer[0] != '\0' && any_script_matches(scripting_module, filter_buffer.data()))) {
+    if (passes("Script") || (filter_buffer[0] != '\0' && any_script_matches(filter_buffer.data()))) {
       if (ImGui::BeginMenu(ICON_MDI_FILE_CODE_OUTLINE " Script")) {
         auto& behavior_type = scripting_module.game_assembly().get_type("Sbx.Core.Behavior");
         auto any_available = false;

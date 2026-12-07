@@ -16,6 +16,6 @@ target_include_directories(${PROJECT_NAME} PRIVATE ${PROJECT_SOURCE_DIR})
 
 target_link_libraries(${PROJECT_NAME} PRIVATE libsbx::libsbx)
 
-sbx_target_warnings(${PROJECT_NAME})
+sbx_target_set_compiler_warnings(${PROJECT_NAME})
 
 install(TARGETS ${PROJECT_NAME} RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})

@@ -28,6 +28,9 @@
 #define SBX_PROFILE_MESSAGE(text, size) TracyMessage(text, size)
 #define SBX_PROFILE_MESSAGE_LITERAL(text) TracyMessageL(text)
 
+#define SBX_PROFILE_LOCKABLE(type, name) TracyLockable(type, name)
+#define SBX_PROFILE_LOCKABLE_BASE(type) LockableBase(type)
+
 #else
 
 #define SBX_PROFILE_SCOPE(name) static_cast<void>(0)
@@ -49,6 +52,9 @@
 #define SBX_PROFILE_PLOT(name, value) static_cast<void>(0)
 #define SBX_PROFILE_MESSAGE(text, size) static_cast<void>(0)
 #define SBX_PROFILE_MESSAGE_LITERAL(text) static_cast<void>(0)
+
+#define SBX_PROFILE_LOCKABLE(type, name) type name
+#define SBX_PROFILE_LOCKABLE_BASE(type) type
 
 #endif // SBX_ENABLE_PROFILING
 

@@ -7,9 +7,9 @@
 
 #include <libsbx/utility/noncopyable.hpp>
 
-namespace sbx::graphics {
+#include <libsbx/graphics/devices/logical_device.hpp>
 
-class logical_device;
+namespace sbx::graphics {
 
 /**
  * @brief The engine-wide `VkPipelineCache`, seeded from (and persisted back to) the active project's `pipeline_cache.bin` on disk.

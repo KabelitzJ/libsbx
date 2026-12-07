@@ -77,8 +77,20 @@ auto draw_vector2_control(const char* label, std::array<std::float_t, 2u>& value
 /** @brief Per-axis reset values, e.g. a 1920x1080 reference resolution. */
 auto draw_vector2_control(const char* label, std::array<std::float_t, 2u>& values, const std::array<std::float_t, 2u>& reset_values, std::float_t speed, std::float_t min = 0.0f, std::float_t max = 0.0f) -> vector2_edit_result;
 
-/** @brief R/G/B(/A) 0-255 drags with axis markers and a picker swatch; components is 3 or 4. */
-auto draw_color_edit(const char* label, std::float_t* values, std::int32_t components) -> bool;
+/** @brief draw_vector3_control as an X/Y/Z/W row. */
+auto draw_vector4_control(const char* label, std::array<std::float_t, 4u>& values, std::float_t reset_value, std::float_t speed, std::float_t min = 0.0f, std::float_t max = 0.0f) -> vector_edit_result;
+
+/**
+ * @brief R/G/B(/A) drags with the editor's axis markers and a swatch opening a picker.
+ *
+ * @param label The row label.
+ * @param values The channels, 0-1 (unbounded above when @p hdr).
+ * @param components 3 or 4.
+ * @param hdr Float drags without an upper bound instead of 0-255 steps.
+ *
+ * @return Whether any channel changed.
+ */
+auto draw_color_edit(const char* label, std::float_t* values, std::int32_t components, bool hdr = false) -> bool;
 
 auto draw_color_field(const char* label, sbx::math::color& color) -> bool;
 

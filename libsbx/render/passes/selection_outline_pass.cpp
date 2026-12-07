@@ -31,8 +31,6 @@ struct jump_flood_push {
   std::float_t color_b;
 }; // struct jump_flood_push
 
-namespace {
-
 // Group indices, in declare() order.
 inline constexpr auto mask_group = std::uint32_t{0u};
 inline constexpr auto init_group = std::uint32_t{1u};
@@ -41,8 +39,6 @@ inline constexpr auto flood_group = std::uint32_t{2u};
 auto srgb_to_linear(std::float_t value) -> std::float_t {
   return value <= 0.04045f ? value / 12.92f : std::pow((value + 0.055f) / 1.055f, 2.4f);
 }
-
-} // namespace
 
 selection_outline_pass::selection_outline_pass() {
   auto& graphics_module = core::engine::get_module<graphics::graphics_module>();

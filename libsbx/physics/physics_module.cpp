@@ -218,8 +218,6 @@ auto physics_module::_forget_leaf(const scenes::node& leaf) -> void {
 }
 
 auto physics_module::_sync_broadphase(scenes::scene& scene) -> void {
-  auto& assets_module = core::engine::get_module<assets::assets_module>();
-
   _touched_dynamic.clear();
   _touched_static.clear();
   _dirty_leaves.clear();
@@ -301,7 +299,7 @@ auto physics_module::_sync_broadphase(scenes::scene& scene) -> void {
 
     _contributor_scratch.clear();
 
-    const auto shapes = resolve_body_shapes(scene, node, _hull_cache, assets_module, _pose_cache, std::pmr::get_default_resource(), memory::make_observer(_contributor_scratch));
+    const auto shapes = resolve_body_shapes(scene, node, _hull_cache, _pose_cache, std::pmr::get_default_resource(), memory::make_observer(_contributor_scratch));
 
     if (shapes.empty()) {
       continue;
@@ -336,8 +334,8 @@ auto physics_module::_sync_broadphase(scenes::scene& scene) -> void {
     const auto pose = compose_pose(compose_world_pose(scene, node, _pose_cache), collider.offset, collider.rotation);
 
     const auto local_bounds = collider.is_convex
-      ? _hull_cache.get_or_build(assets_module, collider.mesh->id()).local_bounds
-      : _mesh_cache.get_or_build(assets_module, collider.mesh->id()).local_bounds;
+      ? _hull_cache.get_or_build(collider.mesh->id()).local_bounds
+      : _mesh_cache.get_or_build(collider.mesh->id()).local_bounds;
 
     route(node, body.type, world_bounds_aabb(pose, local_bounds));
     _record_leaf(node, std::span<const scenes::node>{&node, 1u});
@@ -355,7 +353,7 @@ auto physics_module::_sync_broadphase(scenes::scene& scene) -> void {
       continue;
     }
 
-    if (auto resolved = resolve_convex(scene, node, _hull_cache, assets_module, _pose_cache)) {
+    if (auto resolved = resolve_convex(scene, node, _hull_cache, _pose_cache)) {
       route(node, body_type::static_body, world_shape_aabb(*resolved));
       _record_leaf(node, std::span<const scenes::node>{&node, 1u});
     }
@@ -379,8 +377,8 @@ auto physics_module::_sync_broadphase(scenes::scene& scene) -> void {
     const auto pose = compose_pose(compose_world_pose(scene, node, _pose_cache), collider.offset, collider.rotation);
 
     const auto local_bounds = collider.is_convex
-      ? _hull_cache.get_or_build(assets_module, collider.mesh->id()).local_bounds
-      : _mesh_cache.get_or_build(assets_module, collider.mesh->id()).local_bounds;
+      ? _hull_cache.get_or_build(collider.mesh->id()).local_bounds
+      : _mesh_cache.get_or_build(collider.mesh->id()).local_bounds;
 
     route(node, body_type::static_body, world_bounds_aabb(pose, local_bounds));
     _record_leaf(node, std::span<const scenes::node>{&node, 1u});
@@ -390,7 +388,7 @@ auto physics_module::_sync_broadphase(scenes::scene& scene) -> void {
   for (auto&& [entity, controller] : scene.query<character_controller>(ecs::exclude<rigidbody, scenes::inactive>).each()) {
     auto node = scene.node_of(entity);
 
-    if (auto resolved = resolve_convex(scene, node, _hull_cache, assets_module, _pose_cache)) {
+    if (auto resolved = resolve_convex(scene, node, _hull_cache, _pose_cache)) {
       route(node, body_type::kinematic, world_shape_aabb(*resolved));
 
       // Never kept unchanged (they move themselves); recorded once so discovery knows them.
@@ -590,8 +588,6 @@ auto physics_module::request_agent_move(scenes::node agent_node, const math::vec
 }
 
 auto physics_module::_narrowphase(scenes::scene& scene) -> void {
-  auto& assets_module = core::engine::get_module<assets::assets_module>();
-
   // Static and sleeping bodies; pairs where both are at rest are skipped, so the wake checks below always see an awake mover.
   const auto is_at_rest = [](const rigidbody& body) {
     return body.type == body_type::static_body || (body.type == body_type::dynamic_body && body.is_sleeping);
@@ -621,7 +617,7 @@ auto physics_module::_narrowphase(scenes::scene& scene) -> void {
       }
     }
 
-    auto manifold = generate_pair_contact(scene, node_a, node_b, _mesh_cache, _hull_cache, assets_module, _pose_cache);
+    auto manifold = generate_pair_contact(scene, node_a, node_b, _mesh_cache, _hull_cache, _pose_cache);
 
     if (!manifold) {
       continue;
@@ -657,7 +653,7 @@ auto physics_module::_narrowphase(scenes::scene& scene) -> void {
         continue;
       }
 
-      auto manifold = generate_heightfield_contact(scene, body_node, heightfield_node, _hull_cache, assets_module, _pose_cache);
+      auto manifold = generate_heightfield_contact(scene, body_node, heightfield_node, _hull_cache, _pose_cache);
 
       if (!manifold) {
         continue;
@@ -791,14 +787,14 @@ auto physics_module::query_sphere_contacts(scenes::scene& scene, const math::vec
 }
 
 // The convex shapes a broadphase leaf stands for: a rigidbody's whole compound subtree, or a lone collider's own shape.
-[[nodiscard]] auto leaf_shapes(scenes::scene& scene, const scenes::node& node, convex_hull_cache& hull_cache, assets::assets_module& assets_module, pose_cache& cache) -> std::pmr::vector<body_shape> {
+[[nodiscard]] auto leaf_shapes(scenes::scene& scene, const scenes::node& node, convex_hull_cache& hull_cache, pose_cache& cache) -> std::pmr::vector<body_shape> {
   if (node.has_component<rigidbody>()) {
-    return resolve_body_shapes(scene, node, hull_cache, assets_module, cache);
+    return resolve_body_shapes(scene, node, hull_cache, cache);
   }
 
   auto shapes = std::pmr::vector<body_shape>{};
 
-  if (auto resolved = resolve_convex(scene, node, hull_cache, assets_module, cache)) {
+  if (auto resolved = resolve_convex(scene, node, hull_cache, cache)) {
     shapes.push_back(std::move(*resolved));
   }
 
@@ -809,8 +805,6 @@ auto physics_module::overlap_shape(scenes::scene& scene, const convex_shape& sha
   out_hits.clear();
 
   _ensure_broadphase(scene);
-
-  auto& assets_module = core::engine::get_module<assets::assets_module>();
 
   const auto bounds = world_aabb(shape, pose);
 
@@ -846,14 +840,14 @@ auto physics_module::overlap_shape(scenes::scene& scene, const convex_shape& sha
     if (const auto mesh = raw_mesh_collider_of(candidate)) {
       const auto mesh_pose = compose_pose(compose_world_pose(scene, candidate, cache), mesh->offset, mesh->rotation);
 
-      for_each_mesh_triangle(_mesh_cache.get_or_build(assets_module, mesh->mesh->id()), mesh_pose, bounds, [&](const triangle& candidate_triangle, const transform& triangle_pose) {
+      for_each_mesh_triangle(_mesh_cache.get_or_build(mesh->mesh->id()), mesh_pose, bounds, [&](const triangle& candidate_triangle, const transform& triangle_pose) {
         test(candidate, convex_shape{candidate_triangle}, triangle_pose);
       });
 
       return;
     }
 
-    for (const auto& target : leaf_shapes(scene, candidate, _hull_cache, assets_module, cache)) {
+    for (const auto& target : leaf_shapes(scene, candidate, _hull_cache, cache)) {
       test(candidate, target.shape, target.pose);
     }
   };
@@ -881,8 +875,6 @@ auto physics_module::shape_cast(scenes::scene& scene, const convex_shape& shape,
 
   _ensure_broadphase(scene);
 
-  auto& assets_module = core::engine::get_module<assets::assets_module>();
-
   const auto unit_direction = math::vector3::normalized(direction);
   const auto bounds = swept_aabb(shape, pose, unit_direction * max_distance);
 
@@ -909,12 +901,12 @@ auto physics_module::shape_cast(scenes::scene& scene, const convex_shape& shape,
     if (const auto mesh = raw_mesh_collider_of(candidate)) {
       const auto mesh_pose = compose_pose(compose_world_pose(scene, candidate, cache), mesh->offset, mesh->rotation);
 
-      consider(candidate, cast_against_triangle_mesh(shape, pose, unit_direction, max_distance, _mesh_cache.get_or_build(assets_module, mesh->mesh->id()), mesh_pose));
+      consider(candidate, cast_against_triangle_mesh(shape, pose, unit_direction, max_distance, _mesh_cache.get_or_build(mesh->mesh->id()), mesh_pose));
 
       return;
     }
 
-    for (const auto& target : leaf_shapes(scene, candidate, _hull_cache, assets_module, cache)) {
+    for (const auto& target : leaf_shapes(scene, candidate, _hull_cache, cache)) {
       consider(candidate, cast_convex(shape, pose, unit_direction, max_distance, target.shape, target.pose));
     }
   };
@@ -940,8 +932,6 @@ auto physics_module::shape_cast(scenes::scene& scene, const convex_shape& shape,
 
 auto physics_module::raycast(scenes::scene& scene, const math::ray& ray, std::float_t max_distance, const scenes::layer_mask& mask) -> std::optional<raycast_hit> {
   _ensure_broadphase(scene);
-
-  auto& assets_module = core::engine::get_module<assets::assets_module>();
 
   auto nearest = std::optional<raycast_hit>{};
 
@@ -975,14 +965,14 @@ auto physics_module::raycast(scenes::scene& scene, const math::ray& ray, std::fl
     if (const auto mesh = raw_mesh_collider_of(candidate)) {
       const auto mesh_pose = compose_pose(compose_world_pose(scene, candidate, cache), mesh->offset, mesh->rotation);
 
-      if (const auto hit = raycast_triangle_mesh(_mesh_cache.get_or_build(assets_module, mesh->mesh->id()), mesh_pose, ray, max_distance)) {
+      if (const auto hit = raycast_triangle_mesh(_mesh_cache.get_or_build(mesh->mesh->id()), mesh_pose, ray, max_distance)) {
         consider(candidate, *hit);
       }
 
       return;
     }
 
-    for (const auto& target : leaf_shapes(scene, candidate, _hull_cache, assets_module, cache)) {
+    for (const auto& target : leaf_shapes(scene, candidate, _hull_cache, cache)) {
       if (const auto hit = raycast_convex_shape(target.shape, target.pose, ray, max_distance)) {
         consider(candidate, *hit);
       }
@@ -1011,8 +1001,6 @@ auto physics_module::raycast(scenes::scene& scene, const math::ray& ray, std::fl
 }
 
 auto physics_module::_sweep_continuous_bodies(scenes::scene& scene, std::float_t dt) -> std::vector<continuous_clamp> {
-  auto& assets_module = core::engine::get_module<assets::assets_module>();
-
   auto clamps = std::vector<continuous_clamp>{};
 
   for (auto&& [entity, body, local] : scene.query<rigidbody, scenes::local_transform>(ecs::exclude<scenes::inactive>).each()) {
@@ -1030,7 +1018,7 @@ auto physics_module::_sweep_continuous_bodies(scenes::scene& scene, std::float_t
     auto node = scene.node_of(entity);
 
     // Shape poses come from this step's pose cache, so they're still the pre-integration ones.
-    const auto shapes = resolve_body_shapes(scene, node, _hull_cache, assets_module, _pose_cache);
+    const auto shapes = resolve_body_shapes(scene, node, _hull_cache, _pose_cache);
 
     if (shapes.empty()) {
       continue;
@@ -1316,8 +1304,6 @@ auto physics_module::_submit_debug_draw(scenes::scene& scene) -> void {
   auto& debug_draw = core::engine::get_module<scenes::scenes_module>().debug_draw();
 
   if (_debug_draw_flags.colliders) {
-    auto& assets_module = core::engine::get_module<assets::assets_module>();
-
     // A local cache: debug draw runs at render cadence.
     auto cache = pose_cache{};
 
@@ -1326,7 +1312,7 @@ auto physics_module::_submit_debug_draw(scenes::scene& scene) -> void {
       auto node = scene.node_of(entity);
       const auto color = debug_color_for(body.type, body.is_sleeping);
 
-      for (const auto& shape : resolve_body_shapes(scene, node, _hull_cache, assets_module, cache)) {
+      for (const auto& shape : resolve_body_shapes(scene, node, _hull_cache, cache)) {
         draw_convex_shape(debug_draw, shape.shape, world_pose_matrix(shape.pose.position, shape.pose.rotation), shape.pose.scale, color);
       }
     }
@@ -1340,11 +1326,11 @@ auto physics_module::_submit_debug_draw(scenes::scene& scene) -> void {
       const auto matrix = world_pose_matrix(pose.position, pose.rotation);
 
       if (collider.is_convex) {
-        const auto& hull_data = _hull_cache.get_or_build(assets_module, collider.mesh->id());
+        const auto& hull_data = _hull_cache.get_or_build(collider.mesh->id());
 
         draw_convex_shape(debug_draw, convex_shape{convex_hull{hull_data.points, hull_data.faces}}, matrix, pose.scale, color);
       } else {
-        const auto& mesh_data = _mesh_cache.get_or_build(assets_module, collider.mesh->id());
+        const auto& mesh_data = _mesh_cache.get_or_build(collider.mesh->id());
         const auto triangle_count = mesh_data.indices.size() / 3u;
 
         for (auto triangle_index = std::size_t{0}; triangle_index < triangle_count; ++triangle_index) {
@@ -1377,7 +1363,7 @@ auto physics_module::_submit_debug_draw(scenes::scene& scene) -> void {
         continue;
       }
 
-      if (auto resolved = resolve_convex(scene, node, _hull_cache, assets_module, cache)) {
+      if (auto resolved = resolve_convex(scene, node, _hull_cache, cache)) {
         draw_convex_shape(debug_draw, resolved->shape, world_pose_matrix(resolved->pose.position, resolved->pose.rotation), resolved->pose.scale, implicit_static_color);
       }
     }
@@ -1395,7 +1381,7 @@ auto physics_module::_submit_debug_draw(scenes::scene& scene) -> void {
     const auto controller_color = debug_color_for(body_type::kinematic, false);
 
     for (auto&& [entity, controller] : scene.query<character_controller>(ecs::exclude<rigidbody>).each()) {
-      if (auto resolved = resolve_convex(scene, scene.node_of(entity), _hull_cache, assets_module, cache)) {
+      if (auto resolved = resolve_convex(scene, scene.node_of(entity), _hull_cache, cache)) {
         draw_convex_shape(debug_draw, resolved->shape, world_pose_matrix(resolved->pose.position, resolved->pose.rotation), resolved->pose.scale, controller_color);
       }
     }

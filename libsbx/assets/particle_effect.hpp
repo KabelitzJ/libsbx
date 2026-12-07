@@ -156,6 +156,7 @@ enum class sub_emitter_event : std::uint8_t {
   collision
 }; // enum class sub_emitter_event
 
+// Declared ahead because a sub-emitter names the effect type that contains it through its emitters.
 class particle_effect;
 
 /** @brief Spawns a pooled, one-shot child particle_effect whenever a particle fires @p event, so frequent events don't churn scene nodes. */

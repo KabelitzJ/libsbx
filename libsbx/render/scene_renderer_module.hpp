@@ -327,7 +327,77 @@ private:
    */
   auto _update_local_shadow_cache(render_packet& packet) -> void;
 
+  /**
+   * @brief Builds the next frame's packet from the active scene by running each extraction step in order.
+   *
+   * @return The packet, its storage recycled from the previous one.
+   */
   [[nodiscard]] auto _build_packet() -> render_packet;
+
+  /**
+   * @brief Fills the camera, viewport, debug draw and canvas lists, the camera's skybox and post processing, and the frame times; a cubemap capture face overrides the camera.
+   *
+   * @param scene The active scene.
+   * @param packet The packet being built.
+   */
+  auto _extract_camera(scenes::scene& scene, render_packet& packet) -> void;
+
+  /**
+   * @brief Whether a node or any of its ancestors is selected, so selecting a parent outlines its whole subtree.
+   *
+   * @param scene The active scene.
+   * @param entity The node's entity.
+   *
+   * @return True if outlined.
+   */
+  [[nodiscard]] auto _is_selected(scenes::scene& scene, ecs::entity entity) const -> bool;
+
+  /**
+   * @brief Batches unskinned mesh renderers into opaque buckets by mesh, submesh, material and LOD bias, and emits their opaque, shadow caster, transparent and selected commands.
+   *
+   * @param scene The active scene.
+   * @param packet The packet being built.
+   */
+  auto _extract_static_meshes(scenes::scene& scene, render_packet& packet) -> void;
+
+  /**
+   * @brief Emits one command per submesh of every instanced mesh renderer, reserving culled pool space per cull view; needs the local shadow views chosen.
+   *
+   * @param scene The active scene.
+   * @param packet The packet being built.
+   */
+  auto _extract_instanced(scenes::scene& scene, render_packet& packet) -> void;
+
+  /**
+   * @brief Emits the skinning dispatches and per-submesh commands of every posed skinned mesh, within this frame's skin scratch buffer.
+   *
+   * @param scene The active scene.
+   * @param packet The packet being built.
+   */
+  auto _extract_skinned(scenes::scene& scene, render_packet& packet) -> void;
+
+  /**
+   * @brief Fills the light list: directional lights first (the shadow caster at the front), then point and spot lights with their shadow tile indices.
+   *
+   * @param scene The active scene.
+   * @param packet The packet being built; its local shadows must be selected.
+   */
+  auto _extract_lights(scenes::scene& scene, render_packet& packet) -> void;
+
+  /**
+   * @brief Buckets CPU particles into billboard, mesh and trail commands, snapshots GPU emitters, and ticks the GPU particle pools.
+   *
+   * @param scene The active scene.
+   * @param packet The packet being built; its camera and delta time must be set.
+   */
+  auto _extract_particles(scenes::scene& scene, render_packet& packet) -> void;
+
+  /**
+   * @brief Lays out every command list's culled output per view, assigns occlusion flags, and marks which local shadow tiles must redraw.
+   *
+   * @param packet The packet being built; every command list must be complete.
+   */
+  auto _layout_cull_views(render_packet& packet) -> void;
 
   // GPU-path emitters: claims or keeps alive the emitter's pool slot and appends a snapshot if it is playing. Runs at render cadence.
   auto _extract_gpu_particle_emitter(render_packet& packet, const assets::particle_emitter& config, particles::particle_emitter& runtime, const particles::particle_effect& instance, const math::matrix4x4& world, std::float_t delta_time) -> void;

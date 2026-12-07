@@ -32,7 +32,7 @@ namespace sbx::physics {
   struct open_entry {
     std::float_t f_score;
     poly_reference reference;
-  };
+  }; // struct open_entry
 
   const auto compare = [](const open_entry& a, const open_entry& b) {
     return a.f_score > b.f_score;

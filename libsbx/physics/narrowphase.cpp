@@ -116,7 +116,7 @@ auto compose_pose(const transform& world_pose, const math::vector3& offset, cons
   };
 }
 
-auto resolve_convex(scenes::scene& scene, const scenes::node& node, convex_hull_cache& hull_cache, assets::assets_module& assets_module, pose_cache& cache) -> std::optional<body_shape> {
+auto resolve_convex(scenes::scene& scene, const scenes::node& node, convex_hull_cache& hull_cache, pose_cache& cache) -> std::optional<body_shape> {
   if (node.has_component<shape_collider>()) {
     const auto& collider = node.get_component<shape_collider>();
     const auto world_pose = compose_world_pose(scene, node, cache);
@@ -135,7 +135,7 @@ auto resolve_convex(scenes::scene& scene, const scenes::node& node, convex_hull_
       return std::nullopt;
     }
 
-    const auto& hull_data = hull_cache.get_or_build(assets_module, collider.mesh->id());
+    const auto& hull_data = hull_cache.get_or_build(collider.mesh->id());
 
     if (hull_data.points.is_empty()) {
       return std::nullopt;
@@ -157,11 +157,11 @@ auto resolve_convex(scenes::scene& scene, const scenes::node& node, convex_hull_
   return std::nullopt;
 }
 
-auto resolve_body_shapes(scenes::scene& scene, const scenes::node& rigidbody_node, convex_hull_cache& hull_cache, assets::assets_module& assets_module, pose_cache& cache, std::pmr::memory_resource* resource, memory::observer_ptr<std::vector<scenes::node>> contributors) -> std::pmr::vector<body_shape> {
+auto resolve_body_shapes(scenes::scene& scene, const scenes::node& rigidbody_node, convex_hull_cache& hull_cache, pose_cache& cache, std::pmr::memory_resource* resource, memory::observer_ptr<std::vector<scenes::node>> contributors) -> std::pmr::vector<body_shape> {
   auto shapes = std::pmr::vector<body_shape>{resource};
 
   const auto add = [&](const scenes::node& node) {
-    if (auto resolved = resolve_convex(scene, node, hull_cache, assets_module, cache)) {
+    if (auto resolved = resolve_convex(scene, node, hull_cache, cache)) {
       shapes.push_back(std::move(*resolved));
 
       if (contributors) {
@@ -821,12 +821,12 @@ struct narrow_touch {
 }
 
 // Both sides resolve to convex shape lists, cross-tested via dispatch() and combined into one manifold.
-[[nodiscard]] auto generate_convex_pair_contact(scenes::scene& scene, const scenes::node& node_a, const scenes::node& node_b, convex_hull_cache& hull_cache, assets::assets_module& assets_module, pose_cache& cache) -> std::optional<contact_manifold> {
+[[nodiscard]] auto generate_convex_pair_contact(scenes::scene& scene, const scenes::node& node_a, const scenes::node& node_b, convex_hull_cache& hull_cache, pose_cache& cache) -> std::optional<contact_manifold> {
   pair_scratch scratch; // uninitialized: zeroing would cost more than the allocations it saves
   auto arena = std::pmr::monotonic_buffer_resource{scratch.data(), scratch.size()};
 
-  const auto shapes_a = resolve_body_shapes(scene, node_a, hull_cache, assets_module, cache, &arena);
-  const auto shapes_b = resolve_body_shapes(scene, node_b, hull_cache, assets_module, cache, &arena);
+  const auto shapes_a = resolve_body_shapes(scene, node_a, hull_cache, cache, &arena);
+  const auto shapes_b = resolve_body_shapes(scene, node_b, hull_cache, cache, &arena);
 
   if (shapes_a.empty() || shapes_b.empty()) {
     return std::nullopt;
@@ -855,11 +855,11 @@ struct narrow_touch {
 }
 
 // shape_node's convex shapes against mesh_node's non-convex mesh BVH, triangle by triangle, combined into one manifold.
-[[nodiscard]] auto generate_mesh_contact(scenes::scene& scene, const scenes::node& shape_node, const scenes::node& mesh_node, mesh_collision_cache& mesh_cache, convex_hull_cache& hull_cache, assets::assets_module& assets_module, pose_cache& cache) -> std::optional<contact_manifold> {
+[[nodiscard]] auto generate_mesh_contact(scenes::scene& scene, const scenes::node& shape_node, const scenes::node& mesh_node, mesh_collision_cache& mesh_cache, convex_hull_cache& hull_cache, pose_cache& cache) -> std::optional<contact_manifold> {
   pair_scratch scratch; // uninitialized: zeroing would cost more than the allocations it saves
   auto arena = std::pmr::monotonic_buffer_resource{scratch.data(), scratch.size()};
 
-  const auto shapes = resolve_body_shapes(scene, shape_node, hull_cache, assets_module, cache, &arena);
+  const auto shapes = resolve_body_shapes(scene, shape_node, hull_cache, cache, &arena);
 
   if (shapes.empty()) {
     return std::nullopt;
@@ -873,7 +873,7 @@ struct narrow_touch {
 
   const auto mesh_pose = compose_pose(compose_world_pose(scene, mesh_node, cache), mesh_collider_component.offset, mesh_collider_component.rotation);
 
-  const auto& mesh_data = mesh_cache.get_or_build(assets_module, mesh_collider_component.mesh->id());
+  const auto& mesh_data = mesh_cache.get_or_build(mesh_collider_component.mesh->id());
 
   if (mesh_data.indices.empty()) {
     return std::nullopt;
@@ -927,7 +927,7 @@ struct narrow_touch {
   return build_manifold(scene, shape_node, mesh_node, friction, restitution, raw, cache);
 }
 
-auto generate_heightfield_contact(scenes::scene& scene, const scenes::node& shape_node, const scenes::node& heightfield_node, convex_hull_cache& hull_cache, assets::assets_module& assets_module, pose_cache& cache) -> std::optional<contact_manifold> {
+auto generate_heightfield_contact(scenes::scene& scene, const scenes::node& shape_node, const scenes::node& heightfield_node, convex_hull_cache& hull_cache, pose_cache& cache) -> std::optional<contact_manifold> {
   const auto& collider = heightfield_node.get_component<heightfield_collider>();
 
   if (!collider.data) {
@@ -937,7 +937,7 @@ auto generate_heightfield_contact(scenes::scene& scene, const scenes::node& shap
   pair_scratch scratch; // uninitialized: zeroing would cost more than the allocations it saves
   auto arena = std::pmr::monotonic_buffer_resource{scratch.data(), scratch.size()};
 
-  const auto shapes = resolve_body_shapes(scene, shape_node, hull_cache, assets_module, cache, &arena);
+  const auto shapes = resolve_body_shapes(scene, shape_node, hull_cache, cache, &arena);
 
   auto touches = std::pmr::vector<narrow_touch>{&arena};
 
@@ -974,7 +974,7 @@ auto generate_heightfield_contact(scenes::scene& scene, const scenes::node& shap
   return manifold;
 }
 
-auto generate_pair_contact(scenes::scene& scene, const sbx::scenes::node& node_a, const sbx::scenes::node& node_b, mesh_collision_cache& mesh_cache, convex_hull_cache& hull_cache, assets::assets_module& assets_module, pose_cache& cache) -> std::optional<contact_manifold> {
+auto generate_pair_contact(scenes::scene& scene, const sbx::scenes::node& node_a, const sbx::scenes::node& node_b, mesh_collision_cache& mesh_cache, convex_hull_cache& hull_cache, pose_cache& cache) -> std::optional<contact_manifold> {
   const auto a_is_raw_mesh = node_a.has_component<mesh_collider>() && !node_a.get_component<mesh_collider>().is_convex;
   const auto b_is_raw_mesh = node_b.has_component<mesh_collider>() && !node_b.get_component<mesh_collider>().is_convex;
 
@@ -983,15 +983,15 @@ auto generate_pair_contact(scenes::scene& scene, const sbx::scenes::node& node_a
   }
 
   if (a_is_raw_mesh) {
-    const auto result = generate_mesh_contact(scene, node_b, node_a, mesh_cache, hull_cache, assets_module, cache);
+    const auto result = generate_mesh_contact(scene, node_b, node_a, mesh_cache, hull_cache, cache);
     return result ? std::optional{flip_manifold(*result, node_a, node_b)} : std::nullopt;
   }
 
   if (b_is_raw_mesh) {
-    return generate_mesh_contact(scene, node_a, node_b, mesh_cache, hull_cache, assets_module, cache);
+    return generate_mesh_contact(scene, node_a, node_b, mesh_cache, hull_cache, cache);
   }
 
-  return generate_convex_pair_contact(scene, node_a, node_b, hull_cache, assets_module, cache);
+  return generate_convex_pair_contact(scene, node_a, node_b, hull_cache, cache);
 }
 
 } // namespace sbx::physics

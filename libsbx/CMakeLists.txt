@@ -720,7 +720,7 @@ if(MINGW)
   target_link_options(libsbx PUBLIC -Wl,--disable-dynamicbase,--default-image-base-low)
 endif()
 
-sbx_target_warnings(libsbx)
+sbx_target_set_compiler_warnings(libsbx)
 
 add_dependencies(libsbx sbx_shaders sbx_dotnet)
 

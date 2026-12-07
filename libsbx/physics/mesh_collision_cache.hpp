@@ -17,7 +17,6 @@
 
 #include <libsbx/utility/noncopyable.hpp>
 
-#include <libsbx/assets/assets_module.hpp>
 
 namespace sbx::physics {
 
@@ -34,13 +33,13 @@ class mesh_collision_cache final : public utility::noncopyable {
 
 public:
 
-  [[nodiscard]] auto get_or_build(assets::assets_module& assets_module, const math::uuid& mesh_id) -> const mesh_collision_data&;
+  [[nodiscard]] auto get_or_build(const math::uuid& mesh_id) -> const mesh_collision_data&;
 
   auto clear() -> void;
 
 private:
 
-  [[nodiscard]] auto _build(assets::assets_module& assets_module, const math::uuid& mesh_id) -> mesh_collision_data;
+  [[nodiscard]] auto _build(const math::uuid& mesh_id) -> mesh_collision_data;
 
   // Readers share the lock; a miss builds under the exclusive one. Entries are boxed, so references handed out survive later inserts.
   std::shared_mutex _mutex{};

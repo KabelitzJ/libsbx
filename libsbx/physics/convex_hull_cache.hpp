@@ -24,8 +24,6 @@
 
 #include <libsbx/utility/noncopyable.hpp>
 
-#include <libsbx/assets/assets_module.hpp>
-
 #include <libsbx/physics/shapes.hpp>
 
 namespace sbx::physics {
@@ -42,13 +40,13 @@ class convex_hull_cache final : public utility::noncopyable {
 
 public:
 
-  [[nodiscard]] auto get_or_build(assets::assets_module& assets_module, const math::uuid& mesh_id) -> const convex_hull_data&;
+  [[nodiscard]] auto get_or_build(const math::uuid& mesh_id) -> const convex_hull_data&;
 
   auto clear() -> void;
 
 private:
 
-  [[nodiscard]] auto _build(assets::assets_module& assets_module, const math::uuid& mesh_id) -> convex_hull_data;
+  [[nodiscard]] auto _build(const math::uuid& mesh_id) -> convex_hull_data;
 
   // Readers share the lock; a miss builds under the exclusive one.
   std::shared_mutex _mutex{};

@@ -507,7 +507,6 @@ using level_stack = std::pmr::vector<level_entry>;
   return static_cast<std::int32_t>(chf.cells[static_cast<std::size_t>(neighbor_x + neighbor_z * chf.width)].index) + get_connection(span, direction);
 }
 
-/** Chamfer distance (2 straight, 3 diagonal) from every span to the nearest unwalkable or area boundary. Returns the maximum. */
 [[nodiscard]] auto calculate_distance_field(const compact_heightfield& chf, std::pmr::vector<std::uint16_t>& distance) -> std::uint16_t {
   const auto width = chf.width;
   const auto height = chf.height;
@@ -581,7 +580,6 @@ using level_stack = std::pmr::vector<level_entry>;
   return distance.empty() ? std::uint16_t{0} : *std::max_element(distance.begin(), distance.end());
 }
 
-/** 3x3 box blur of the distance field, skipping spans within @p threshold of a boundary so thin corridors keep their shape. */
 auto blur_distance_field(const compact_heightfield& chf, std::int32_t threshold, const std::pmr::vector<std::uint16_t>& source, std::pmr::vector<std::uint16_t>& destination) -> void {
   threshold *= 2;
 
@@ -625,7 +623,6 @@ auto blur_distance_field(const compact_heightfield& chf, std::int32_t threshold,
   }
 }
 
-/** Grows a new region from one seed span over spans at least two levels below @p level, stopping where it would touch another region. */
 [[nodiscard]] auto flood_region(std::int32_t x, std::int32_t z, std::int32_t i, std::uint16_t level, std::uint16_t region, const compact_heightfield& chf, const std::pmr::vector<std::uint16_t>& distance, std::pmr::vector<std::uint16_t>& src_regions, std::pmr::vector<std::uint16_t>& src_distance, level_stack& stack) -> bool {
   const auto area = chf.areas[static_cast<std::size_t>(i)];
   const auto lowest = static_cast<std::uint16_t>(level >= 2 ? level - 2 : 0);
@@ -643,7 +640,6 @@ auto blur_distance_field(const compact_heightfield& chf, std::int32_t threshold,
 
     const auto& span = chf.spans[static_cast<std::size_t>(current.index)];
 
-    // A span next to a different region stays unassigned, so neighboring floods don't merge.
     auto touches_other = false;
 
     for (auto direction = std::int32_t{0}; direction < 4 && !touches_other; ++direction) {
@@ -717,7 +713,6 @@ auto blur_distance_field(const compact_heightfield& chf, std::int32_t threshold,
   return count > 0;
 }
 
-/** Grows existing regions into the unassigned spans of @p stack (or of every span at or above @p level when @p fill_stack), nearest region first. */
 auto expand_regions(std::int32_t max_iterations, std::uint16_t level, const compact_heightfield& chf, const std::pmr::vector<std::uint16_t>& distance, std::pmr::vector<std::uint16_t>& src_regions, std::pmr::vector<std::uint16_t>& src_distance, level_stack& stack, bool fill_stack, bake_arena& arena) -> void {
   if (fill_stack) {
     stack.clear();
@@ -807,7 +802,6 @@ auto expand_regions(std::int32_t max_iterations, std::uint16_t level, const comp
   }
 }
 
-/** Buckets unassigned spans by distance level, two levels per stack, starting at @p start_level. */
 auto sort_cells_by_level(std::uint16_t start_level, const compact_heightfield& chf, const std::pmr::vector<std::uint16_t>& distance, const std::pmr::vector<std::uint16_t>& src_regions, std::span<level_stack> stacks) -> void {
   constexpr auto log_levels_per_stack = 1;
 
@@ -860,7 +854,6 @@ auto sort_cells_by_level(std::uint16_t start_level, const compact_heightfield& c
 
   chf.border_size = 0;
 
-  // Flood from the deepest (most open) spans downwards, two distance levels at a time, so regions start at the centres of open areas.
   while (level > 0) {
     level = static_cast<std::uint16_t>(level >= 2 ? level - 2 : 0);
     stack_index = (stack_index + 1u) % stack_count;

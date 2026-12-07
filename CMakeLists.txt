@@ -8,8 +8,13 @@ if(NOT SBX_IS_MULTI_CONFIG AND NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE "Debug" CACHE STRING "Build type" FORCE)
 endif()
 
+list(APPEND CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/cmake" "${PROJECT_SOURCE_DIR}/cmake/modules")
+
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
+include(CompilerWarnings)
+include(Git)
+include(Platform)
 
 set(CMAKE_CXX_STANDARD 26)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -27,48 +32,15 @@ set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/lib)
 set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/lib)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/bin)
 
-if(APPLE)
-  set(CMAKE_INSTALL_RPATH "@loader_path")
-elseif(UNIX)
-  set(CMAKE_INSTALL_RPATH "$ORIGIN")
-endif()
+sbx_detect_target_platform(
+  BUILD_TYPE SBX_BUILD_TYPE
+  PLATFORM SBX_PLATFORM
+  COMPILER SBX_COMPILER
+)
 
-list(APPEND CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/cmake/modules")
-
-# Build type
-
-if (CMAKE_BUILD_TYPE STREQUAL "Debug")
-  set(SBX_BUILD_TYPE "DEBUG")
-else()
-  set(SBX_BUILD_TYPE "RELEASE")
-endif()
-
-# Operating system
-
-if(WIN32)
-  set(SBX_PLATFORM "WIN32")
-elseif(APPLE)
-  set(SBX_PLATFORM "APPLE")
-elseif(UNIX)
-  set(SBX_PLATFORM "LINUX")
-else()
-  message(FATAL_ERROR "Unsupported operating system")
-endif()
+sbx_set_install_rpath()
 
 message(STATUS "SBX_PLATFORM: ${SBX_PLATFORM}")
-
-# Compiler
-
-if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang" OR CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang")
-  set(SBX_COMPILER "CLANG")
-elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-  set(SBX_COMPILER "GNU")
-elseif(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
-  set(SBX_COMPILER "MSC")
-else()
-  message(FATAL_ERROR "Unsupported compiler: ${CMAKE_CXX_COMPILER_ID}")
-endif()
-
 message(STATUS "SBX_COMPILER: ${SBX_COMPILER}")
 
 set(_SBX_ENABLE_PROFILING_DEFAULT OFF)
@@ -97,18 +69,7 @@ message(STATUS "SBX_PREFER_CPU_DEVICE: ${SBX_PREFER_CPU_DEVICE}")
 
 # Build metadata
 
-set(SBX_COMMIT_HASH "unknown")
-
-find_package(Git QUIET)
-
-if(GIT_FOUND AND EXISTS "${PROJECT_SOURCE_DIR}/.git")
-  execute_process(
-    COMMAND ${GIT_EXECUTABLE} rev-parse --short HEAD
-    WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
-    OUTPUT_VARIABLE SBX_COMMIT_HASH
-    OUTPUT_STRIP_TRAILING_WHITESPACE
-  )
-endif()
+sbx_get_commit_hash(HASH SBX_COMMIT_HASH)
 
 message(STATUS "Git commit: ${SBX_COMMIT_HASH}")
 
@@ -155,9 +116,7 @@ if(SBX_BUILD_TESTS)
   find_package(GTest CONFIG REQUIRED)
 endif()
 
-include(Warnings)
-
-# Engine data and library
+# Engine library
 
 add_subdirectory(shaders)
 add_subdirectory(dotnet)
@@ -213,7 +172,7 @@ install(
   DESTINATION ${CMAKE_INSTALL_BINDIR}
 )
 
-# Demo
+# Executables
 
 if(SBX_BUILD_RUNTIME AND EXISTS "${PROJECT_SOURCE_DIR}/runtime")
   add_subdirectory(runtime)

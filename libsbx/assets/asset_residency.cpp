@@ -295,7 +295,7 @@ auto asset_residency::release_texture(const texture2d_handle& texture) -> void {
       return false;
     }
 
-    _discard_texture_index(swap.new_index, graphics_module.frame_context().frame_index());
+    _discard_texture_index(lock, swap.new_index, graphics_module.frame_context().frame_index());
     return true;
   });
 
@@ -2202,7 +2202,7 @@ auto asset_residency::_finalize_mesh(asset_loader::mesh_result& result) -> void 
         _clip_meshes[clip_id] = request.id;
 
         if (const auto clip = _animation_clips.find(clip_id); clip != _animation_clips.end()) {
-          _apply_clip_events(*clip->second, request.id);
+          _apply_clip_events(lock, *clip->second, request.id);
         }
       }
     }
@@ -2576,11 +2576,11 @@ auto asset_residency::_finalize_animation_clip(asset_loader::animation_clip_resu
   entry->second->_finalize_content(std::move(data.name), data.duration, std::move(data.channels));
 
   if (const auto mesh = _clip_meshes.find(request.id); mesh != _clip_meshes.end()) {
-    _apply_clip_events(*entry->second, mesh->second);
+    _apply_clip_events(lock, *entry->second, mesh->second);
   }
 }
 
-auto asset_residency::_apply_clip_events(animation_clip& clip, const math::uuid& mesh_id) -> void {
+auto asset_residency::_apply_clip_events([[maybe_unused]] const lock_type& lock, animation_clip& clip, const math::uuid& mesh_id) -> void {
   clip._events.clear();
 
   if (clip.name().empty()) {
@@ -2614,7 +2614,7 @@ auto asset_residency::reapply_clip_events(const math::uuid& mesh_id) -> void {
     }
 
     if (const auto clip = _animation_clips.find(clip_id); clip != _animation_clips.end()) {
-      _apply_clip_events(*clip->second, mesh_id);
+      _apply_clip_events(lock, *clip->second, mesh_id);
     }
   }
 }
@@ -2716,7 +2716,7 @@ auto asset_residency::process_uploads(std::uint64_t frame_index) -> void {
         return false;
       }
 
-      _discard_texture_index(swap.new_index, frame_index);
+      _discard_texture_index(lock, swap.new_index, frame_index);
       return true;
     });
 
@@ -2824,7 +2824,7 @@ auto asset_residency::_complete_texture_swaps(std::uint64_t frame_index) -> bool
     swap.record->_bindless_index.store(swap.new_index, std::memory_order_release);
 
     // Frames up to this one may still sample the old index; both are only reused after this frame completes.
-    _discard_texture_index(swap.old_index, frame_index);
+    _discard_texture_index(lock, swap.old_index, frame_index);
   }
 
   _texture_swaps.erase(completed.begin(), completed.end());
@@ -2832,7 +2832,7 @@ auto asset_residency::_complete_texture_swaps(std::uint64_t frame_index) -> bool
   return true;
 }
 
-auto asset_residency::_discard_texture_index(std::uint32_t index, std::uint64_t frame_index) -> void {
+auto asset_residency::_discard_texture_index([[maybe_unused]] const lock_type& lock, std::uint32_t index, std::uint64_t frame_index) -> void {
   auto& graphics_module = core::engine::get_module<graphics::graphics_module>();
 
   if (const auto image = _images.find(index); image != _images.end()) {

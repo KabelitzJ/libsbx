@@ -249,7 +249,6 @@ auto triangulate_heightfield(const physics::heightmap& map, std::pmr::vector<mat
     }
   }
 
-  // Same winding as terrain::build_terrain_mesh, so is_walkable_triangle sees +Y normals.
   for (auto z = std::uint32_t{0u}; z < depth - 1u; ++z) {
     for (auto x = std::uint32_t{0u}; x < width - 1u; ++x) {
       const auto i00 = base + z * width + x;
@@ -262,8 +261,7 @@ auto triangulate_heightfield(const physics::heightmap& map, std::pmr::vector<mat
   }
 }
 
-auto gather_walkable_triangles(scenes::scene& scene, mesh_collision_cache& mesh_cache, convex_hull_cache& hull_cache, assets::assets_module& assets_module, pose_cache& cache, std::pmr::vector<math::vector3>& vertices, std::pmr::vector<std::uint32_t>& indices) -> void {
-  // Heightfields are world space and ignore the node's transform, matching physics_module::raycast.
+auto gather_walkable_triangles(scenes::scene& scene, mesh_collision_cache& mesh_cache, convex_hull_cache& hull_cache, pose_cache& cache, std::pmr::vector<math::vector3>& vertices, std::pmr::vector<std::uint32_t>& indices) -> void {
   for (auto&& [entity, collider] : scene.query<heightfield_collider>(ecs::exclude<scenes::inactive>).each()) {
     if (collider.data) {
       triangulate_heightfield(*collider.data, vertices, indices);
@@ -278,7 +276,7 @@ auto gather_walkable_triangles(scenes::scene& scene, mesh_collision_cache& mesh_
     }
 
     const auto pose = compose_pose(compose_world_pose(scene, node, cache), collider.offset, collider.rotation);
-    const auto& data = mesh_cache.get_or_build(assets_module, collider.mesh->id());
+    const auto& data = mesh_cache.get_or_build(collider.mesh->id());
 
     append_triangle_mesh(data.vertices, data.indices, pose, vertices, indices);
   }
@@ -291,7 +289,7 @@ auto gather_walkable_triangles(scenes::scene& scene, mesh_collision_cache& mesh_
     auto node = scene.node_of(entity);
 
     const auto pose = compose_pose(compose_world_pose(scene, node, cache), collider.offset, collider.rotation);
-    const auto& data = mesh_cache.get_or_build(assets_module, collider.mesh->id());
+    const auto& data = mesh_cache.get_or_build(collider.mesh->id());
 
     append_triangle_mesh(data.vertices, data.indices, pose, vertices, indices);
   }
@@ -305,7 +303,7 @@ auto gather_walkable_triangles(scenes::scene& scene, mesh_collision_cache& mesh_
       continue;
     }
 
-    if (auto resolved = resolve_convex(scene, node, hull_cache, assets_module, cache)) {
+    if (auto resolved = resolve_convex(scene, node, hull_cache, cache)) {
       gather_convex_shape(resolved->shape, resolved->pose, vertices, indices);
     }
   }
@@ -317,7 +315,7 @@ auto gather_walkable_triangles(scenes::scene& scene, mesh_collision_cache& mesh_
 
     auto node = scene.node_of(entity);
 
-    for (const auto& shape : resolve_body_shapes(scene, node, hull_cache, assets_module, cache)) {
+    for (const auto& shape : resolve_body_shapes(scene, node, hull_cache, cache)) {
       gather_convex_shape(shape.shape, shape.pose, vertices, indices);
     }
   }
@@ -325,7 +323,6 @@ auto gather_walkable_triangles(scenes::scene& scene, mesh_collision_cache& mesh_
 
 [[nodiscard]] auto build_navmesh(const config& cfg, scenes::scene& scene) -> navmesh_build_result {
   auto& physics = core::engine::get_module<physics_module>();
-  auto& assets_module = core::engine::get_module<assets::assets_module>();
 
   auto arena = bake_arena{};
   auto cache = pose_cache{};
@@ -333,7 +330,7 @@ auto gather_walkable_triangles(scenes::scene& scene, mesh_collision_cache& mesh_
   auto vertices = std::pmr::vector<math::vector3>{arena.temp()};
   auto indices = std::pmr::vector<std::uint32_t>{arena.temp()};
 
-  gather_walkable_triangles(scene, physics.mesh_cache(), physics.hull_cache(), assets_module, cache, vertices, indices);
+  gather_walkable_triangles(scene, physics.mesh_cache(), physics.hull_cache(), cache, vertices, indices);
 
   if (vertices.empty() || indices.empty()) {
     return navmesh_build_result{};

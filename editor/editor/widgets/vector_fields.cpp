@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <optional>
 
 #include <imgui.h>
@@ -90,7 +91,11 @@ auto draw_vector2_control(const char* label, std::array<std::float_t, 2u>& value
   return draw_vector_control<2u>(label, values, reset_values, speed, min, max);
 }
 
-auto draw_color_edit(const char* label, std::float_t* values, std::int32_t components) -> bool {
+auto draw_vector4_control(const char* label, std::array<std::float_t, 4u>& values, std::float_t reset_value, std::float_t speed, std::float_t min, std::float_t max) -> vector_edit_result {
+  return draw_vector_control<4u>(label, values, {reset_value, reset_value, reset_value, reset_value}, speed, min, max);
+}
+
+auto draw_color_edit(const char* label, std::float_t* values, std::int32_t components, bool hdr) -> bool {
   const auto& style = ImGui::GetStyle();
   auto changed = false;
 
@@ -105,13 +110,17 @@ auto draw_color_edit(const char* label, std::float_t* values, std::int32_t compo
       ImGui::SameLine(0.0f, style.ItemInnerSpacing.x);
     }
 
-    auto value = static_cast<std::int32_t>(std::round(std::clamp(values[channel], 0.0f, 1.0f) * 255.0f));
-
     ImGui::SetNextItemColorMarker(axis_colors()[static_cast<std::size_t>(channel)]);
 
-    if (ImGui::DragInt("", &value, 1.0f, 0, 255)) {
-      values[channel] = static_cast<std::float_t>(value) / 255.0f;
-      changed = true;
+    if (hdr) {
+      changed |= ImGui::DragFloat("", &values[channel], 0.01f, 0.0f, std::numeric_limits<std::float_t>::max(), "%.3f");
+    } else {
+      auto value = static_cast<std::int32_t>(std::round(std::clamp(values[channel], 0.0f, 1.0f) * 255.0f));
+
+      if (ImGui::DragInt("", &value, 1.0f, 0, 255)) {
+        values[channel] = static_cast<std::float_t>(value) / 255.0f;
+        changed = true;
+      }
     }
 
     ImGui::PopID();
@@ -120,8 +129,22 @@ auto draw_color_edit(const char* label, std::float_t* values, std::int32_t compo
 
   ImGui::SameLine(0.0f, style.ItemInnerSpacing.x);
 
-  const auto swatch_flags = ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_NoLabel;
-  changed |= (components == 4) ? ImGui::ColorEdit4("##swatch", values, swatch_flags) : ImGui::ColorEdit3("##swatch", values, swatch_flags);
+  // ImGui's own ColorEdit popup draws input rows with its fixed marker colors, so the swatch opens a picker without inputs instead; the drags above are the inputs.
+  const auto alpha_flags = (components == 4) ? ImGuiColorEditFlags_AlphaBar | ImGuiColorEditFlags_AlphaPreviewHalf : ImGuiColorEditFlags_NoAlpha;
+  const auto range_flags = hdr ? ImGuiColorEditFlags_HDR | ImGuiColorEditFlags_Float : ImGuiColorEditFlags_None;
+  const auto swatch_color = ImVec4{values[0], values[1], values[2], (components == 4) ? values[3] : 1.0f};
+
+  if (ImGui::ColorButton("##swatch", swatch_color, alpha_flags | range_flags)) {
+    ImGui::OpenPopup("##picker_popup");
+  }
+
+  if (ImGui::BeginPopup("##picker_popup")) {
+    const auto picker_flags = alpha_flags | range_flags | ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_NoLabel;
+
+    changed |= (components == 4) ? ImGui::ColorPicker4("##picker", values, picker_flags) : ImGui::ColorPicker3("##picker", values, picker_flags);
+
+    ImGui::EndPopup();
+  }
 
   ImGui::PopID();
   draw_trailing_label(label);

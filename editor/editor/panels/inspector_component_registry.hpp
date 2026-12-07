@@ -27,7 +27,7 @@ struct component_entry {
 
   bool (*has)(const sbx::scenes::node&);
   void (*add)(editor_state&, sbx::scenes::scene&, const sbx::scenes::node&, const std::string&);
-  void (*draw)(editor_state&, sbx::scenes::scene&, sbx::scenes::node&, sbx::assets::assets_module&);
+  void (*draw)(const component_entry&, editor_state&, sbx::scenes::scene&, sbx::scenes::node&);
 }; // struct component_entry
 
 /**
@@ -38,7 +38,7 @@ struct component_entry {
 auto component_entries() -> const std::vector<component_entry>&;
 
 /** @brief The Add Component button and popup, grouped by category, plus a Script submenu discovered from the compiled game assembly. */
-auto draw_add_component_menu(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node, sbx::scripting::scripting_module& scripting_module) -> void;
+auto draw_add_component_menu(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node) -> void;
 
 } // namespace editor
 

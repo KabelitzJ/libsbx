@@ -22,7 +22,7 @@
 
 namespace editor {
 
-auto to_picker_item(const sbx::assets::assets_module& assets_module, const sbx::math::uuid& id) -> sbx::render::asset_picker_item {
+auto to_picker_item(const sbx::math::uuid& id) -> sbx::render::asset_picker_item {
   if (id == sbx::math::uuid::nil()) {
     return {};
   }
@@ -31,7 +31,7 @@ auto to_picker_item(const sbx::assets::assets_module& assets_module, const sbx::
     return sbx::render::asset_picker_item{id, std::filesystem::path{sbx::assets::primitive_mesh_name(*kind)}};
   }
 
-  return sbx::render::asset_picker_item{id, relative_asset_path(assets_module, id)};
+  return sbx::render::asset_picker_item{id, relative_asset_path(id)};
 }
 
 auto thumbnail_provider(editor_state& state, sbx::assets::asset_type type) -> std::function<std::optional<ImTextureID>(const sbx::math::uuid&)> {
@@ -42,9 +42,11 @@ auto thumbnail_provider(editor_state& state, sbx::assets::asset_type type) -> st
   return [thumbnails = state.thumbnails, type](const sbx::math::uuid& id) mutable { return thumbnails->get(id, type); };
 }
 
-auto draw_material_picker(editor_state& state, const char* popup_id, sbx::assets::material_handle& slot, sbx::assets::assets_module& assets_module, const sbx::assets::material_handle& mesh_default, bool allow_none, std::float_t preview_size, std::function<void()> extra_buttons) -> bool {
-  const auto current = slot.is_valid() ? to_picker_item(assets_module, slot->id()) : sbx::render::asset_picker_item{};
-  const auto default_item = mesh_default.is_valid() ? to_picker_item(assets_module, mesh_default->id()) : sbx::render::asset_picker_item{};
+auto draw_material_picker(editor_state& state, const char* popup_id, sbx::assets::material_handle& slot, const sbx::assets::material_handle& mesh_default, bool allow_none, std::float_t preview_size, std::function<void()> extra_buttons) -> bool {
+  auto& assets_module = sbx::core::engine::get_module<sbx::assets::assets_module>();
+
+  const auto current = slot.is_valid() ? to_picker_item(slot->id()) : sbx::render::asset_picker_item{};
+  const auto default_item = mesh_default.is_valid() ? to_picker_item(mesh_default->id()) : sbx::render::asset_picker_item{};
 
   const auto options = sbx::render::asset_picker_options{
     .kind = sbx::assets::asset_type::material,
@@ -69,20 +71,22 @@ auto draw_material_picker(editor_state& state, const char* popup_id, sbx::assets
   }
 
   if (result.edit_requested && slot.is_valid()) {
-    state.select_asset(slot->id(), relative_asset_path(assets_module, slot->id()), sbx::assets::asset_type::material);
+    state.select_asset(slot->id(), relative_asset_path(slot->id()), sbx::assets::asset_type::material);
   }
 
   if (result.reveal_requested && slot.is_valid()) {
-    state.request_reveal_in_browser(relative_asset_path(assets_module, slot->id()));
+    state.request_reveal_in_browser(relative_asset_path(slot->id()));
   }
 
   return result.changed;
 }
 
-auto extract_material_to_asset(sbx::assets::assets_module& assets_module, const sbx::assets::material_handle& source, const sbx::math::uuid& mesh_id) -> sbx::assets::material_handle {
+auto extract_material_to_asset(const sbx::assets::material_handle& source, const sbx::math::uuid& mesh_id) -> sbx::assets::material_handle {
+  auto& assets_module = sbx::core::engine::get_module<sbx::assets::assets_module>();
+
   auto& project = sbx::core::engine::project();
 
-  const auto directory = relative_asset_path(assets_module, mesh_id).parent_path();
+  const auto directory = relative_asset_path(mesh_id).parent_path();
 
   auto info = sbx::assets::material::create_info{};
   info.name = source->name();
@@ -118,8 +122,10 @@ auto extract_material_to_asset(sbx::assets::assets_module& assets_module, const 
   return handle;
 }
 
-auto draw_texture_picker(editor_state& state, const char* popup_id, sbx::assets::texture2d_handle& slot, sbx::assets::assets_module& assets_module, sbx::graphics::format format) -> bool {
-  const auto current = slot.is_valid() ? to_picker_item(assets_module, slot->id()) : sbx::render::asset_picker_item{};
+auto draw_texture_picker(editor_state& state, const char* popup_id, sbx::assets::texture2d_handle& slot, sbx::graphics::format format) -> bool {
+  auto& assets_module = sbx::core::engine::get_module<sbx::assets::assets_module>();
+
+  const auto current = slot.is_valid() ? to_picker_item(slot->id()) : sbx::render::asset_picker_item{};
 
   const auto options = sbx::render::asset_picker_options{
     .kind = sbx::assets::asset_type::texture,
@@ -138,7 +144,7 @@ auto draw_texture_picker(editor_state& state, const char* popup_id, sbx::assets:
   }
 
   if (result.reveal_requested && slot.is_valid()) {
-    state.request_reveal_in_browser(relative_asset_path(assets_module, slot->id()));
+    state.request_reveal_in_browser(relative_asset_path(slot->id()));
   }
 
   return result.changed;
@@ -147,7 +153,7 @@ auto draw_texture_picker(editor_state& state, const char* popup_id, sbx::assets:
 auto draw_font_picker(editor_state& state, const char* popup_id, sbx::assets::font_handle& slot) -> bool {
   auto& assets_module = sbx::core::engine::get_module<sbx::assets::assets_module>();
 
-  const auto current = slot.is_valid() ? to_picker_item(assets_module, slot->id()) : sbx::render::asset_picker_item{};
+  const auto current = slot.is_valid() ? to_picker_item(slot->id()) : sbx::render::asset_picker_item{};
 
   const auto options = sbx::render::asset_picker_options{
     .kind = sbx::assets::asset_type::font,
@@ -165,7 +171,7 @@ auto draw_font_picker(editor_state& state, const char* popup_id, sbx::assets::fo
   }
 
   if (result.reveal_requested && slot.is_valid()) {
-    state.request_reveal_in_browser(relative_asset_path(assets_module, slot->id()));
+    state.request_reveal_in_browser(relative_asset_path(slot->id()));
   }
 
   return result.changed;
@@ -175,7 +181,7 @@ auto draw_audio_clip_picker(editor_state& state, const char* popup_id, sbx::asse
   auto& assets_module = sbx::core::engine::get_module<sbx::assets::assets_module>();
   auto& audio_module = sbx::core::engine::get_module<sbx::audio::audio_module>();
 
-  const auto current = slot.is_valid() ? to_picker_item(assets_module, slot->id()) : sbx::render::asset_picker_item{};
+  const auto current = slot.is_valid() ? to_picker_item(slot->id()) : sbx::render::asset_picker_item{};
 
   const auto options = sbx::render::asset_picker_options{
     .kind = sbx::assets::asset_type::audio_clip,
@@ -216,14 +222,16 @@ auto draw_audio_clip_picker(editor_state& state, const char* popup_id, sbx::asse
   }
 
   if (result.reveal_requested && slot.is_valid()) {
-    state.request_reveal_in_browser(relative_asset_path(assets_module, slot->id()));
+    state.request_reveal_in_browser(relative_asset_path(slot->id()));
   }
 
   return result.changed;
 }
 
-auto draw_mesh_picker(editor_state& state, const char* popup_id, sbx::assets::mesh_handle& slot, sbx::assets::assets_module& assets_module, std::float_t preview_size) -> bool {
-  const auto current = slot.is_valid() ? to_picker_item(assets_module, slot->id()) : sbx::render::asset_picker_item{};
+auto draw_mesh_picker(editor_state& state, const char* popup_id, sbx::assets::mesh_handle& slot, std::float_t preview_size) -> bool {
+  auto& assets_module = sbx::core::engine::get_module<sbx::assets::assets_module>();
+
+  const auto current = slot.is_valid() ? to_picker_item(slot->id()) : sbx::render::asset_picker_item{};
 
   // "(None)" like every other optional asset field: a mesh renderer without a mesh draws nothing.
   const auto options = sbx::render::asset_picker_options{
@@ -246,18 +254,20 @@ auto draw_mesh_picker(editor_state& state, const char* popup_id, sbx::assets::me
   }
 
   if (result.edit_requested && slot.is_valid() && !sbx::assets::primitive_mesh_kind_of(slot->id()).has_value()) {
-    state.select_asset(slot->id(), relative_asset_path(assets_module, slot->id()), sbx::assets::asset_type::mesh);
+    state.select_asset(slot->id(), relative_asset_path(slot->id()), sbx::assets::asset_type::mesh);
   }
 
   if (result.reveal_requested && slot.is_valid() && !sbx::assets::primitive_mesh_kind_of(slot->id()).has_value()) {
-    state.request_reveal_in_browser(relative_asset_path(assets_module, slot->id()));
+    state.request_reveal_in_browser(relative_asset_path(slot->id()));
   }
 
   return result.changed;
 }
 
-auto draw_particle_effect_picker(editor_state& state, const char* popup_id, sbx::assets::particle_effect_handle& slot, sbx::assets::assets_module& assets_module) -> bool {
-  const auto current = slot.is_valid() ? to_picker_item(assets_module, slot->id()) : sbx::render::asset_picker_item{};
+auto draw_particle_effect_picker(editor_state& state, const char* popup_id, sbx::assets::particle_effect_handle& slot) -> bool {
+  auto& assets_module = sbx::core::engine::get_module<sbx::assets::assets_module>();
+
+  const auto current = slot.is_valid() ? to_picker_item(slot->id()) : sbx::render::asset_picker_item{};
 
   const auto options = sbx::render::asset_picker_options{
     .kind = sbx::assets::asset_type::particle_effect,
@@ -276,11 +286,11 @@ auto draw_particle_effect_picker(editor_state& state, const char* popup_id, sbx:
   }
 
   if (result.edit_requested && slot.is_valid()) {
-    state.select_asset(slot->id(), relative_asset_path(assets_module, slot->id()), sbx::assets::asset_type::particle_effect);
+    state.select_asset(slot->id(), relative_asset_path(slot->id()), sbx::assets::asset_type::particle_effect);
   }
 
   if (result.reveal_requested && slot.is_valid()) {
-    state.request_reveal_in_browser(relative_asset_path(assets_module, slot->id()));
+    state.request_reveal_in_browser(relative_asset_path(slot->id()));
   }
 
   return result.changed;
@@ -289,7 +299,7 @@ auto draw_particle_effect_picker(editor_state& state, const char* popup_id, sbx:
 auto draw_animation_graph_picker(editor_state& state, const char* popup_id, sbx::assets::animation_graph_handle& slot, sbx::math::uuid preview_mesh_id) -> bool {
   auto& assets_module = sbx::core::engine::get_module<sbx::assets::assets_module>();
 
-  const auto current = slot.is_valid() ? to_picker_item(assets_module, slot->id()) : sbx::render::asset_picker_item{};
+  const auto current = slot.is_valid() ? to_picker_item(slot->id()) : sbx::render::asset_picker_item{};
 
   const auto options = sbx::render::asset_picker_options{
     .kind = sbx::assets::asset_type::animation_graph,
@@ -309,11 +319,11 @@ auto draw_animation_graph_picker(editor_state& state, const char* popup_id, sbx:
 
   if (result.edit_requested && slot.is_valid()) {
     // Opens the graph editor directly, since assigning a graph usually means building it next.
-    state.request_open_animation_graph_editor(slot->id(), relative_asset_path(assets_module, slot->id()), preview_mesh_id);
+    state.request_open_animation_graph_editor(slot->id(), relative_asset_path(slot->id()), preview_mesh_id);
   }
 
   if (result.reveal_requested && slot.is_valid()) {
-    state.request_reveal_in_browser(relative_asset_path(assets_module, slot->id()));
+    state.request_reveal_in_browser(relative_asset_path(slot->id()));
   }
 
   return result.changed;
@@ -322,7 +332,7 @@ auto draw_animation_graph_picker(editor_state& state, const char* popup_id, sbx:
 auto draw_environment_map_picker(editor_state& state, const char* popup_id, sbx::assets::environment_map_handle& slot) -> bool {
   auto& assets_module = sbx::core::engine::get_module<sbx::assets::assets_module>();
 
-  const auto current = slot.is_valid() ? to_picker_item(assets_module, slot->id()) : sbx::render::asset_picker_item{};
+  const auto current = slot.is_valid() ? to_picker_item(slot->id()) : sbx::render::asset_picker_item{};
 
   const auto options = sbx::render::asset_picker_options{
     .kind = sbx::assets::asset_type::environment_map,
@@ -340,7 +350,7 @@ auto draw_environment_map_picker(editor_state& state, const char* popup_id, sbx:
   }
 
   if (result.reveal_requested && slot.is_valid()) {
-    state.request_reveal_in_browser(relative_asset_path(assets_module, slot->id()));
+    state.request_reveal_in_browser(relative_asset_path(slot->id()));
   }
 
   return result.changed;
@@ -360,7 +370,7 @@ auto draw_shader_picker(editor_state& state, const char* popup_id, sbx::assets::
     current_id = (*code)->id();
   }
 
-  const auto current = current_id != sbx::math::uuid::nil() ? to_picker_item(assets_module, current_id) : sbx::render::asset_picker_item{};
+  const auto current = current_id != sbx::math::uuid::nil() ? to_picker_item(current_id) : sbx::render::asset_picker_item{};
 
   const auto options = sbx::render::asset_picker_options{
     .kind = sbx::assets::asset_type::shader_graph,
@@ -384,11 +394,11 @@ auto draw_shader_picker(editor_state& state, const char* popup_id, sbx::assets::
   }
 
   if (result.edit_requested && graph != nullptr && graph->is_valid()) {
-    state.request_open_shader_graph_editor((*graph)->id(), relative_asset_path(assets_module, (*graph)->id()));
+    state.request_open_shader_graph_editor((*graph)->id(), relative_asset_path((*graph)->id()));
   }
 
   if (result.reveal_requested && current_id != sbx::math::uuid::nil()) {
-    state.request_reveal_in_browser(relative_asset_path(assets_module, current_id));
+    state.request_reveal_in_browser(relative_asset_path(current_id));
   }
 
   return result.changed;

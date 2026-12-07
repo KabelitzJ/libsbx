@@ -67,7 +67,7 @@ struct body_shape {
 [[nodiscard]] auto compose_pose(const transform& world_pose, const math::vector3& offset, const math::quaternion& rotation) -> transform;
 
 /** @brief The node's own collider as one world-posed body_shape: a shape_collider or a convex mesh_collider's hull. nullopt for neither, a non-convex mesh collider, or an unresolvable one. */
-[[nodiscard]] auto resolve_convex(scenes::scene& scene, const scenes::node& node, convex_hull_cache& hull_cache, assets::assets_module& assets_module, pose_cache& cache) -> std::optional<body_shape>;
+[[nodiscard]] auto resolve_convex(scenes::scene& scene, const scenes::node& node, convex_hull_cache& hull_cache, pose_cache& cache) -> std::optional<body_shape>;
 
 /**
  * @brief Every convex shape of a rigidbody: its own plus its descendants', stopping at descendants with their own rigidbody.
@@ -75,14 +75,13 @@ struct body_shape {
  * @param scene The scene.
  * @param rigidbody_node The body's node.
  * @param hull_cache Convex hulls of mesh colliders.
- * @param assets_module The assets module, for meshes not yet in @p hull_cache.
  * @param cache World poses composed so far this step.
  * @param resource Lets callers keep the list on a stack arena.
  * @param contributors If given, receives the node of every returned shape, in the same order.
  *
  * @return The shapes.
  */
-[[nodiscard]] auto resolve_body_shapes(scenes::scene& scene, const scenes::node& rigidbody_node, convex_hull_cache& hull_cache, assets::assets_module& assets_module, pose_cache& cache, std::pmr::memory_resource* resource = std::pmr::get_default_resource(), memory::observer_ptr<std::vector<scenes::node>> contributors = nullptr) -> std::pmr::vector<body_shape>;
+[[nodiscard]] auto resolve_body_shapes(scenes::scene& scene, const scenes::node& rigidbody_node, convex_hull_cache& hull_cache, pose_cache& cache, std::pmr::memory_resource* resource = std::pmr::get_default_resource(), memory::observer_ptr<std::vector<scenes::node>> contributors = nullptr) -> std::pmr::vector<body_shape>;
 
 /**
  * @brief The nearest ancestor (inclusive) with a rigidbody, telling compound children apart from implicit-static colliders.
@@ -96,9 +95,9 @@ struct body_shape {
 
 /** @brief Narrowphase for a candidate pair of bodies (compound rigidbodies or bare colliders), combining every shape-vs-shape (or shape-vs-triangle) touch into one manifold in the given node order. nullopt for two non-convex mesh colliders (like Unity) or no overlap. */
 /** @brief shape_node's convex shapes against the terrain triangles under them, combined into one manifold with the heightfield node as B. */
-[[nodiscard]] auto generate_heightfield_contact(scenes::scene& scene, const scenes::node& shape_node, const scenes::node& heightfield_node, convex_hull_cache& hull_cache, assets::assets_module& assets_module, pose_cache& cache) -> std::optional<contact_manifold>;
+[[nodiscard]] auto generate_heightfield_contact(scenes::scene& scene, const scenes::node& shape_node, const scenes::node& heightfield_node, convex_hull_cache& hull_cache, pose_cache& cache) -> std::optional<contact_manifold>;
 
-[[nodiscard]] auto generate_pair_contact(scenes::scene& scene, const sbx::scenes::node& node_a, const sbx::scenes::node& node_b, mesh_collision_cache& mesh_cache, convex_hull_cache& hull_cache, assets::assets_module& assets_module, pose_cache& cache) -> std::optional<contact_manifold>;
+[[nodiscard]] auto generate_pair_contact(scenes::scene& scene, const sbx::scenes::node& node_a, const sbx::scenes::node& node_b, mesh_collision_cache& mesh_cache, convex_hull_cache& hull_cache, pose_cache& cache) -> std::optional<contact_manifold>;
 
 } // namespace sbx::physics
 

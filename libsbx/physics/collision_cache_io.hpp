@@ -20,6 +20,8 @@
 
 #include <libsbx/math/uuid.hpp>
 
+#include <libsbx/filesystem/packed_files.hpp>
+
 namespace sbx::physics {
 
 /**
@@ -42,7 +44,7 @@ namespace sbx::physics {
  *
  * @return The stream positioned after the header, or nullopt for any miss (missing, mismatched or truncated).
  */
-[[nodiscard]] auto open_collision_cache_for_read(const std::filesystem::path& path, std::uint32_t expected_magic, std::uint32_t expected_format_version, std::uint64_t expected_source_hash) -> std::optional<std::ifstream>;
+[[nodiscard]] auto open_collision_cache_for_read(const std::filesystem::path& path, std::uint32_t expected_magic, std::uint32_t expected_format_version, std::uint64_t expected_source_hash) -> std::optional<filesystem::input_file>;
 
 /**
  * @brief Creates a cache file (and its directories) and writes the header; the caller appends the payload.
@@ -52,7 +54,7 @@ namespace sbx::physics {
  * @param format_version The format version.
  * @param source_hash The hash of the source data.
  *
- * @return The stream, or nullopt if it couldn't be opened, which just means no warm cache next run.
+ * @return The stream, or nullopt if it couldn't be opened or the build is packaged, which just means no warm cache next run.
  */
 [[nodiscard]] auto open_collision_cache_for_write(const std::filesystem::path& path, std::uint32_t magic, std::uint32_t format_version, std::uint64_t source_hash) -> std::optional<std::ofstream>;
 

@@ -21,10 +21,10 @@ auto collision_cache_path(std::string_view extension, const math::uuid& mesh_id)
   return core::engine::project().library_directory() / fmt::format("{}{}", mesh_id.value(), extension);
 }
 
-auto open_collision_cache_for_read(const std::filesystem::path& path, std::uint32_t expected_magic, std::uint32_t expected_format_version, std::uint64_t expected_source_hash) -> std::optional<std::ifstream> {
-  auto stream = std::ifstream{path, std::ios::binary};
+auto open_collision_cache_for_read(const std::filesystem::path& path, std::uint32_t expected_magic, std::uint32_t expected_format_version, std::uint64_t expected_source_hash) -> std::optional<filesystem::input_file> {
+  auto stream = filesystem::input_file{path};
 
-  if (!stream.is_open()) {
+  if (!stream) {
     return std::nullopt;
   }
 
@@ -39,6 +39,11 @@ auto open_collision_cache_for_read(const std::filesystem::path& path, std::uint3
 }
 
 auto open_collision_cache_for_write(const std::filesystem::path& path, std::uint32_t magic, std::uint32_t format_version, std::uint64_t source_hash) -> std::optional<std::ofstream> {
+  // A packaged build's library is read-only content: a cache it doesn't ship is built in memory every run instead.
+  if (core::engine::is_packaged()) {
+    return std::nullopt;
+  }
+
   auto error = std::error_code{};
   std::filesystem::create_directories(path.parent_path(), error);
 

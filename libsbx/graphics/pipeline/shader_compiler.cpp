@@ -4,8 +4,10 @@
 
 #include <array>
 #include <cstring>
-#include <fstream>
+#include <cstdint>
+#include <exception>
 #include <string_view>
+#include <utility>
 
 #include <fmt/format.h>
 
@@ -13,7 +15,10 @@
 #include <libsbx/utility/exception.hpp>
 #include <libsbx/utility/hash.hpp>
 
+#include <libsbx/core/engine.hpp>
+
 #include <libsbx/filesystem/filesystem_module.hpp>
+#include <libsbx/filesystem/packed_files.hpp>
 
 namespace sbx::graphics {
 
@@ -39,23 +44,67 @@ auto _shaders_root(const std::filesystem::path& path) -> std::filesystem::path {
 }
 
 auto _read_file(const std::filesystem::path& path) -> std::string {
-  auto file = std::ifstream{path, std::ios::binary | std::ios::ate};
+  auto file = filesystem::read_file(path);
 
   if (!file) {
     throw utility::runtime_error{"Could not open shader file '{}'", path.string()};
   }
 
-  const auto size = static_cast<std::streamsize>(file.tellg());
-
-  file.seekg(0, std::ios::beg);
-
-  auto buffer = std::string{};
-  buffer.resize(static_cast<std::size_t>(size));
-
-  file.read(buffer.data(), size);
-
-  return buffer;
+  return std::move(*file);
 }
+
+// SlangUUID has no operator==.
+auto is_same_uuid(const SlangUUID& lhs, const SlangUUID& rhs) -> bool {
+  return std::memcmp(&lhs, &rhs, sizeof(SlangUUID)) == 0;
+}
+
+/** @brief Lets Slang resolve `import` and `#include` inside a packaged game's packs; Slang's own file access only sees the disk. */
+class packed_slang_file_system final : public ISlangFileSystem {
+
+public:
+
+  auto SLANG_MCALL queryInterface(const SlangUUID& uuid, void** object) -> SlangResult override {
+    *object = castAs(uuid);
+
+    return *object != nullptr ? SLANG_OK : SLANG_E_NO_INTERFACE;
+  }
+
+  // A process-lifetime singleton, so the reference count is never needed.
+  auto SLANG_MCALL addRef() -> std::uint32_t override {
+    return 1u;
+  }
+
+  auto SLANG_MCALL release() -> std::uint32_t override {
+    return 1u;
+  }
+
+  auto SLANG_MCALL castAs(const SlangUUID& uuid) -> void* override {
+    if (is_same_uuid(uuid, ISlangUnknown::getTypeGuid()) || is_same_uuid(uuid, ISlangCastable::getTypeGuid()) || is_same_uuid(uuid, ISlangFileSystem::getTypeGuid())) {
+      return static_cast<ISlangFileSystem*>(this);
+    }
+
+    return nullptr;
+  }
+
+  auto SLANG_MCALL loadFile(const char* path, ISlangBlob** blob) -> SlangResult override {
+    try {
+      const auto file = filesystem::read_file(std::filesystem::path{path});
+
+      if (!file) {
+        return SLANG_E_NOT_FOUND;
+      }
+
+      *blob = slang_createBlob(file->data(), file->size());
+
+      return SLANG_OK;
+    } catch (const std::exception& exception) {
+      utility::logger<"graphics">::error("Could not read shader file '{}': {}", path, exception.what());
+
+      return SLANG_FAIL;
+    }
+  }
+
+}; // class packed_slang_file_system
 
 auto _default_options() -> std::array<slang::CompilerOptionEntry, 3u> {
   return std::array<slang::CompilerOptionEntry, 3u>{
@@ -152,6 +201,11 @@ auto shader_compiler::_create_session(const std::filesystem::path& path, std::sp
   session_description.targetCount = 1u;
   session_description.searchPaths = search_paths.data();
   session_description.searchPathCount = static_cast<SlangInt>(search_paths.size());
+
+  if (core::engine::is_packaged()) {
+    static auto packed_file_system = packed_slang_file_system{};
+    session_description.fileSystem = &packed_file_system;
+  }
   session_description.compilerOptionEntries = const_cast<slang::CompilerOptionEntry*>(options.data());
   session_description.compilerOptionEntryCount = static_cast<std::uint32_t>(options.size());
 
@@ -444,7 +498,11 @@ auto shader_compiler::compile(const std::filesystem::path& path, std::span<const
 
     auto blob = std::string{dependency_path};
     blob.push_back('\0');
-    blob.append(_read_file(dependency_path));
+
+    // Under packed_slang_file_system, Slang names the files it loaded `<file>:<content hash>` instead of by path; that name already changes with the source, so it is the key.
+    if (!core::engine::is_packaged() || filesystem::file_exists(dependency_path)) {
+      blob.append(_read_file(dependency_path));
+    }
 
     dependencies.push_back(std::move(blob));
   }

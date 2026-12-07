@@ -5,6 +5,7 @@
 #include <array>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <string>
 #include <system_error>
 #include <utility>
@@ -19,6 +20,7 @@
 #include <libsbx/core/project.hpp>
 
 #include <libsbx/assets/primitive_meshes.hpp>
+#include <libsbx/filesystem/packed_files.hpp>
 
 namespace sbx::assets {
 
@@ -239,6 +241,70 @@ auto assets_module::create_dynamic_mesh(std::span<const vertex> vertices, std::s
 
 auto assets_module::release_mesh(const mesh_handle& mesh) -> void {
   _residency.release_mesh(mesh);
+}
+
+template<typename Settings>
+auto settings_or_default(const import_settings& settings) -> Settings {
+  const auto* typed = std::get_if<Settings>(&settings);
+
+  return typed != nullptr ? *typed : Settings{};
+}
+
+auto assets_module::cook(const math::uuid& id) -> bool {
+  _manifest.ensure_loaded();
+
+  const auto source = _manifest.path_of(id);
+
+  if (source.empty()) {
+    return false;
+  }
+
+  const auto settings = _manifest.import_settings_of(id);
+
+  // Each resolve_* also reads the blob back; that's wasted work here, but it keeps one cook path for the loader and the build.
+  const auto resolve = [&](std::string_view extension, std::uint32_t version, auto&& cook_with) -> bool {
+    const auto cooked = _manifest.cooked_path(id, extension);
+
+    auto did_cook = false;
+    const auto succeeded = std::invoke(cook_with, cooked, _manifest.is_cooked_stale(id, source, cooked, version), did_cook);
+
+    if (did_cook) {
+      _manifest.record_cook(id, version, source);
+    }
+
+    return succeeded;
+  };
+
+  switch (asset_type_of(source)) {
+    case asset_type::texture: {
+      return resolve(".sbxtex", texture_cook_version, [&](const auto& cooked, bool needs_cook, bool& did_cook) {
+        return asset_cooker::resolve_texture(source, cooked, settings_or_default<texture_import_settings>(settings), needs_cook, did_cook).has_value();
+      });
+    }
+    case asset_type::mesh: {
+      return resolve(".sbxmsh", mesh_cooker_version, [&](const auto& cooked, bool needs_cook, bool& did_cook) {
+        return asset_cooker::resolve_mesh(source, id, cooked, settings_or_default<mesh_import_options>(settings), needs_cook, did_cook).has_value();
+      });
+    }
+    case asset_type::font: {
+      return resolve(".sbxfnt", font_cook_version, [&](const auto& cooked, bool needs_cook, bool& did_cook) {
+        return asset_cooker::resolve_font(source, cooked, settings_or_default<font_import_settings>(settings), needs_cook, did_cook).has_value();
+      });
+    }
+    case asset_type::audio_clip: {
+      return resolve(".sbxaud", audio_clip_cook_version, [&](const auto& cooked, bool needs_cook, bool& did_cook) {
+        return asset_cooker::resolve_audio_clip(source, cooked, settings_or_default<audio_clip_import_settings>(settings), needs_cook, did_cook).has_value();
+      });
+    }
+    case asset_type::environment_map: {
+      return resolve(".sbxenv", environment_cook_version, [&](const auto& cooked, bool needs_cook, bool& did_cook) {
+        return asset_cooker::resolve_environment(source, cooked, needs_cook, did_cook).has_value();
+      });
+    }
+    default: {
+      return true;
+    }
+  }
 }
 
 auto assets_module::resolve_mesh_collision_data(const math::uuid& id) -> std::optional<cooked_mesh_data> {
@@ -490,7 +556,7 @@ auto assets_module::load_prefab(const math::uuid& id) -> prefab_handle {
   auto root = YAML::Node{};
 
   try {
-    root = YAML::LoadFile(source_path.string());
+    root = filesystem::load_yaml(source_path);
   } catch (const YAML::Exception& exception) {
     utility::logger<"assets">::warn("Failed to parse prefab '{}': {}", source_path.generic_string(), exception.what());
     return prefab_handle{};
@@ -589,7 +655,7 @@ auto assets_module::load_scene(const math::uuid& id) -> scene_handle {
   auto root = YAML::Node{};
 
   try {
-    root = YAML::LoadFile(source_path.string());
+    root = filesystem::load_yaml(source_path);
   } catch (const YAML::Exception& exception) {
     utility::logger<"assets">::warn("Failed to parse scene '{}': {}", source_path.generic_string(), exception.what());
     return scene_handle{};

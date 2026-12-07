@@ -5,6 +5,7 @@
 #include <yaml-cpp/yaml.h>
 
 #include <libsbx/utility/logger.hpp>
+#include <libsbx/filesystem/packed_files.hpp>
 
 namespace sbx::assets {
 
@@ -156,7 +157,7 @@ auto asset_cooker::parse_animation_graph_file(const std::filesystem::path& sourc
   auto root = YAML::Node{};
 
   try {
-    root = YAML::LoadFile(source.string());
+    root = filesystem::load_yaml(source);
   } catch (const std::exception& exception) {
     utility::logger<"assets">::warn("Could not parse animation_graph '{}' ({})", source.generic_string(), exception.what());
     return std::nullopt;

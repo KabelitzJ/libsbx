@@ -23,11 +23,16 @@ auto shader_source_of(const assets::material& material) -> std::optional<materia
     return std::nullopt;
   }
 
+  // Until its shader has loaded, a custom material isn't drawn: a graph's source is only generated once it loads, and a code shader's reflected loader only exists then.
   if (const auto* graph = std::get_if<assets::shader_graph_handle>(&material.shader()); graph != nullptr && graph->is_valid()) {
+    if (!graph->is_loaded()) {
+      return std::nullopt;
+    }
+
     return material_shader_source{assets::shader_graph_generated_path((*graph)->id(), (*graph)->generation())};
   }
 
-  if (const auto* code = std::get_if<assets::shader_handle>(&material.shader()); code != nullptr && code->is_valid() && (*code)->kind() == assets::shader_kind::surface) {
+  if (const auto* code = std::get_if<assets::shader_handle>(&material.shader()); code != nullptr && code->is_valid() && code->is_loaded() && (*code)->kind() == assets::shader_kind::surface) {
     return material_shader_source{(*code)->path().generic_string(), (*code)->generation(), (*code)->has_depth_entry_points(), (*code)->material_loader()};
   }
 

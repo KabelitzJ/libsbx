@@ -18,6 +18,7 @@
 #include <libsbx/filesystem/filesystem_module.hpp>
 
 #include <libsbx/assets/shader_graph_codegen.hpp>
+#include <libsbx/filesystem/packed_files.hpp>
 
 namespace sbx::assets {
 
@@ -130,7 +131,7 @@ auto asset_cooker::parse_shader_graph_file(const std::filesystem::path& source) 
   auto root = YAML::Node{};
 
   try {
-    root = YAML::LoadFile(source.string());
+    root = filesystem::load_yaml(source);
   } catch (const std::exception& exception) {
     utility::logger<"assets">::warn("Could not parse shader_graph '{}' ({})", source.generic_string(), exception.what());
     return std::nullopt;
@@ -249,8 +250,9 @@ auto asset_cooker::cook_shader_graph(const math::uuid& id, std::uint64_t generat
     return false;
   }
 
-  // Inside the engine's shaders tree so its #includes resolve. Named after graph_name, since a numeric file stem may not be a valid Slang module name.
-  const auto directory = filesystem::engine_data_directory() / "shaders" / "generated";
+  // What engine://shaders/generated/ resolves to; the engine's shaders root is always a Slang search path, so its #includes resolve from there too.
+  // Named after graph_name, since a numeric file stem may not be a valid Slang module name.
+  const auto directory = filesystem::generated_shaders_directory();
   const auto path = directory / fmt::format("{}.slang", graph_name);
 
   auto error = std::error_code{};

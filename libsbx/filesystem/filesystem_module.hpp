@@ -3,8 +3,12 @@
 #ifndef LIBSBX_FILESYSTEM_FILESYSTEM_MODULE_HPP_
 #define LIBSBX_FILESYSTEM_FILESYSTEM_MODULE_HPP_
 
+#include <cstddef>
 #include <memory>
+#include <optional>
 #include <string>
+#include <unordered_map>
+#include <utility>
 #include <vector>
 #include <filesystem>
 
@@ -15,18 +19,9 @@
 #include <libsbx/filesystem/virtual_filesystem.hpp>
 #include <libsbx/filesystem/filesystem_base.hpp>
 #include <libsbx/filesystem/file_base.hpp>
+#include <libsbx/filesystem/pack.hpp>
 
 namespace sbx::filesystem {
-
-/**
- * @brief The directory containing the currently running executable — resolved via the OS
- * (`GetModuleFileNameW` on Windows, `_NSGetExecutablePath` on macOS, `/proc/self/exe` on Linux),
- * not derived from `argv[0]` or the process's current working directory, so it's correct
- * regardless of how or from where the executable was launched. Used for locating files that
- * ship alongside the binary rather than inside any project (e.g. the editor's own scripting
- * assembly, or a launcher locating the `editor` binary next to itself).
- */
-[[nodiscard]] auto executable_directory() -> std::filesystem::path;
 
 /**
  * @brief The root of the engine's shipped runtime data (`shaders/`, `dotnet/`, ...) — the same
@@ -34,11 +29,23 @@ namespace sbx::filesystem {
  * instance (and of whether its `engine://` mount succeeded), so it can be called from anywhere,
  * including before the module exists.
  *
- * Search order: the `SBX_DATA_DIR` environment variable, else `<executable_directory()>/../share/libsbx`
+ * Search order: `<data>/engine` in a packaged game (see core::packaged_data_directory), else the `SBX_DATA_DIR` environment variable, else `<core::executable_directory()>/../share/libsbx`
  * — the same relative layout in both the build tree and an installed prefix, validated by the
  * presence of a `manifest.txt`. Throws if neither is found.
  */
 [[nodiscard]] auto engine_data_directory() -> std::filesystem::path;
+
+/**
+ * @brief Where shader graphs write their generated Slang source, which `engine://shaders/generated/` resolves to.
+ *
+ * `<engine data>/shaders/generated` in a dev build.
+ * A packaged build's engine data is read-only, so there it's `<persistent data>/cache/shaders/generated`, mounted over that alias by filesystem_module.
+ *
+ * @return The generated shader directory, not necessarily created yet.
+ *
+ * @throws std::runtime_error If the engine data directory or the per-user directory can't be found.
+ */
+[[nodiscard]] auto generated_shaders_directory() -> std::filesystem::path;
 
 class filesystem_module final : public utility::noncopyable {
     
@@ -93,9 +100,50 @@ public:
     return _filesystem->native_path_of(virtual_path);
   }
 
+  /**
+   * @brief Reads a packaged game's file from its `override/` folder or, failing that, its packs.
+   *
+   * Safe from any thread: the packs are mounted once, when the module is constructed.
+   *
+   * @param path An absolute path under the packaged data folder, e.g. `<data>/content/scenes/demo.scene`.
+   *
+   * @return The file's bytes, or nullopt if neither has it, in which case it may still be a loose file on disk.
+   *
+   * @throws std::runtime_error If the file is packed but can't be read back.
+   */
+  [[nodiscard]] auto read_packed(const std::filesystem::path& path) const -> std::optional<std::string>;
+
+  /**
+   * @brief Whether read_packed() would find a file, without reading it.
+   *
+   * @param path An absolute path under the packaged data folder.
+   *
+   * @return True if the file is in the `override/` folder or a pack.
+   */
+  [[nodiscard]] auto is_packed(const std::filesystem::path& path) const -> bool;
+
 private:
 
+  /**
+   * @brief Opens every `*.sbxpak` in the packaged data folder; on a key in two packs, the one whose name sorts last wins.
+   *
+   * @throws std::runtime_error If a pack can't be read.
+   */
+  auto _mount_packs() -> void;
+
+  /**
+   * @brief A path's key in the packs: its place under the packaged data folder.
+   *
+   * @param path An absolute path.
+   *
+   * @return The key with forward slashes, or nullopt if the path is outside the data folder.
+   */
+  [[nodiscard]] auto _pack_key(const std::filesystem::path& path) const -> std::optional<std::string>;
+
   std::unique_ptr<virtual_filesystem> _filesystem;
+  std::vector<std::unique_ptr<pack_reader>> _packs{};
+  std::unordered_map<std::string, std::pair<std::size_t, pack_entry>> _packed_files{};
+  std::filesystem::path _override_directory{};
 
 }; // class filesystem_module
 

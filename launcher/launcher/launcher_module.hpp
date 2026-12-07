@@ -26,7 +26,7 @@ namespace launcher {
  * @brief The Project Manager window: title, the recent-projects list (sbx::core::projects_module),
  * and New/Open Project — draws it all as one sbx::render::ui_layer, registered with ui_module the
  * same way editor_ui_layer is. Picking or creating a project spawns either `editor` (Edit) or
- * `runtime` (Play) as a new process (`--project <root>`, see filesystem::executable_directory)
+ * `runtime` (Play) as a new process (`--project <root>`, see core::executable_directory)
  * and quits the launcher — it never actually opens the project itself,
  * projects_module::open()/create() here exist only to update the recents list.
  *

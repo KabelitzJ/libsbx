@@ -2,13 +2,17 @@
 // Copyright (c) 2026 Jonas Kabelitz
 #include <libsbx/scripting/managed/runtime.hpp>
 
+#include <array>
 #include <iostream>
+#include <system_error>
 
 #include <libsbx/utility/target.hpp>
 #include <libsbx/utility/logger.hpp>
 
 #include <libsbx/scripting/managed/detail/backend.hpp>
 #include <libsbx/scripting/managed/detail/type_cache.hpp>
+
+#include <libsbx/core/executable_directory.hpp>
 
 #include <libsbx/scripting/managed/platform.hpp>
 
@@ -246,54 +250,36 @@ auto load_function_ptr(void* library_handle, const char* function_name) -> Funct
 #endif
 }
 
-auto get_host_fxr_path() -> std::filesystem::path {
-#if defined(SBX_PLATFORM_WIN32)
-  std::filesystem::path base_path = "";
-		
+auto bundled_dotnet_root() -> std::filesystem::path {
+  const auto& packaged = core::packaged_data_directory();
 
-  TCHAR buffer[MAX_PATH];
-
-  SHGetSpecialFolderPath(nullptr, buffer, CSIDL_PROGRAM_FILES, FALSE);
-
-  base_path = buffer;
-  base_path /= "dotnet/host/fxr/";
-
-  auto search_paths = std::array{
-    base_path
-  };
-
-#elif defined(SBX_PLATFORM_LINUX)
-  auto search_paths = std::array{
-    std::filesystem::path("/usr/lib/dotnet/host/fxr/"),
-    std::filesystem::path("/usr/share/dotnet/host/fxr/"),
-  };
-#endif
-
-  for (const auto& path : search_paths) {
-    if (!std::filesystem::exists(path)) {
-      continue;
-    }
-
-    for (const auto& directory : std::filesystem::recursive_directory_iterator(path)) {
-      if (!directory.is_directory()) {
-        continue;
-      }
-
-      auto directory_path = directory.path().filename().string();
-
-      if (!directory_path.starts_with(SBX_SCRIPTING_DOTNET_TARGET_VERSION_MAJOR_STR)) {
-        continue;
-      }
-
-      return directory / std::filesystem::path(SBX_SCRIPTING_HOSTFXR_NAME );
-    }
+  if (!packaged) {
+    return {};
   }
 
-  return "";
+  auto root = *packaged / "dotnet";
+  auto error = std::error_code{};
+
+  return std::filesystem::is_directory(root / "host" / "fxr", error) ? root : std::filesystem::path{};
+}
+
+auto get_host_fxr_path(const std::filesystem::path& dotnet_root) -> std::filesystem::path {
+  const auto& root = dotnet_root.native();
+
+  auto parameters = get_hostfxr_parameters{sizeof(get_hostfxr_parameters), nullptr, dotnet_root.empty() ? nullptr : root.c_str()};
+
+  auto buffer = std::array<char_t, 4096u>{};
+  auto size = buffer.size();
+
+  if (::get_hostfxr_path(buffer.data(), &size, &parameters) != 0) {
+    return {};
+  }
+
+  return std::filesystem::path{buffer.data()};
 }
 
 auto runtime::load_host_fxr() const -> bool {
-  auto hostfxr_path = get_host_fxr_path();
+  auto hostfxr_path = get_host_fxr_path(bundled_dotnet_root());
 
   if (hostfxr_path.empty()) {
     return false;
@@ -333,7 +319,19 @@ auto runtime::initialize_managed() -> bool {
       return false;
     }
 
-    core_clr.init_host_fxr_for_runtime_config(runtime_config_path.c_str(), nullptr, &_host_fxr_context);
+    // The same root hostfxr came from, so a packaged game resolves the framework from its own bundle and never from a system install.
+    const auto dotnet_root = bundled_dotnet_root();
+    const auto& root = dotnet_root.native();
+
+    auto parameters = hostfxr_initialize_parameters{sizeof(hostfxr_initialize_parameters), nullptr, dotnet_root.empty() ? nullptr : root.c_str()};
+
+    const auto status = core_clr.init_host_fxr_for_runtime_config(runtime_config_path.c_str(), &parameters, &_host_fxr_context);
+
+    if (status < 0) {
+      message_callback(fmt::format("hostfxr_initialize_for_runtime_config failed with {:#x}; is the .NET {} runtime installed or bundled?", static_cast<std::uint32_t>(status), SBX_SCRIPTING_DOTNET_TARGET_VERSION_MAJOR), message_level::error);
+
+      return false;
+    }
 
     core_clr.get_runtime_delegate(_host_fxr_context, hdt_load_assembly_and_get_function_pointer, reinterpret_cast<void**>(&core_clr.get_managed_function_ptr));
   }

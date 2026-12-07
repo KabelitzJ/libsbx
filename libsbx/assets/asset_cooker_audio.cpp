@@ -13,6 +13,7 @@
 
 #include <libsbx/utility/fourcc.hpp>
 #include <libsbx/utility/logger.hpp>
+#include <libsbx/filesystem/packed_files.hpp>
 
 #define DR_WAV_IMPLEMENTATION
 #include <dr_wav.h>
@@ -318,7 +319,7 @@ auto asset_cooker::_cook_audio_clip(const std::filesystem::path& source, const s
 }
 
 auto asset_cooker::_load_cooked_audio_clip(const std::filesystem::path& cooked, cooked_audio_clip_data& data) -> bool {
-  auto in = std::ifstream{cooked, std::ios::binary};
+  auto in = filesystem::input_file{cooked};
 
   if (!in) {
     return false;

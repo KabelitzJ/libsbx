@@ -39,7 +39,11 @@ application::application()
   auto& project = sbx::core::engine::project();
 
   auto& assets_module = sbx::core::engine::get_module<sbx::assets::assets_module>();
-  assets_module.import_directory(project.assets_directory());
+
+  // A packaged game ships cooked content only, with nothing to import.
+  if (!sbx::core::engine::is_packaged()) {
+    assets_module.import_directory(project.assets_directory());
+  }
 
   auto& scenes_module = sbx::core::engine::get_module<sbx::scenes::scenes_module>();
 

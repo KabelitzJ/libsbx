@@ -23,6 +23,8 @@ namespace sbx::assets {
  * @brief The asset database: uuid <-> source path, plus what was cooked (content hash and cooker version) for staleness checks.
  *
  * Main thread only and deliberately lock-free: asset_residency resolves paths and staleness up front and hands only the results to asset_loader's thread.
+ *
+ * In a packaged build (core::engine::is_packaged) it is read-only: it loads `content.yaml` (uuid and assets-relative path per asset) from the library directory, nothing is ever stale, and nothing is written.
  */
 class asset_manifest final : public utility::noncopyable {
 
@@ -35,9 +37,11 @@ public:
   /**
    * @brief Registers an asset by path.
    *
+   * A packaged build only looks the path up, warning when it isn't part of the build.
+   *
    * @param path A cwd-resolvable path, not assets-relative.
    *
-   * @return The asset's stable uuid.
+   * @return The asset's stable uuid, or nil in a packaged build for a path outside it.
    */
   auto import(const std::filesystem::path& path) -> math::uuid;
 
@@ -58,7 +62,7 @@ public:
   [[nodiscard]] auto path_of(const math::uuid& id) const -> std::filesystem::path;
 
   /**
-   * @brief Every known asset of a type whose source still exists, as (uuid, assets-relative path).
+   * @brief Every known asset of a type whose source still exists (in a packaged build, every one in the build), as (uuid, assets-relative path).
    *
    * @param type The asset type.
    *
@@ -116,7 +120,7 @@ public:
    */
   [[nodiscard]] auto cooked_path(const math::uuid& id, std::string_view extension) const -> std::filesystem::path;
 
-  /** @brief Whether `cooked` must be (re)produced: it's missing, the cooker version or import settings changed, or the source changed since the last cook. */
+  /** @brief Whether `cooked` must be (re)produced: it's missing, the cooker version or import settings changed, or the source changed since the last cook. Always false in a packaged build. */
   [[nodiscard]] auto is_cooked_stale(const math::uuid& id, const std::filesystem::path& source, const std::filesystem::path& cooked, std::uint32_t cooker_version) -> bool;
 
   /**

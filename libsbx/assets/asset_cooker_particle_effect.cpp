@@ -5,6 +5,7 @@
 #include <yaml-cpp/yaml.h>
 
 #include <libsbx/utility/logger.hpp>
+#include <libsbx/filesystem/packed_files.hpp>
 
 namespace sbx::assets {
 
@@ -12,7 +13,7 @@ auto asset_cooker::parse_particle_effect_file(const std::filesystem::path& sourc
   auto root = YAML::Node{};
 
   try {
-    root = YAML::LoadFile(source.string());
+    root = filesystem::load_yaml(source);
   } catch (const std::exception& exception) {
     utility::logger<"assets">::warn("Could not parse particle_effect '{}' ({})", source.generic_string(), exception.what());
     return std::nullopt;

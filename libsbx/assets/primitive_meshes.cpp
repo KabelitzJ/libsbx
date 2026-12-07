@@ -11,6 +11,8 @@
 
 #include <libsbx/utility/logger.hpp>
 
+#include <libsbx/core/engine.hpp>
+
 #include <libsbx/math/color.hpp>
 
 #include <libsbx/assets/asset_cooker.hpp>
@@ -338,6 +340,11 @@ auto ensure_primitive_mesh_cooked(primitive_mesh_kind kind) -> void {
     return;
   }
 
+  if (core::engine::is_packaged()) {
+    utility::logger<"assets">::error("Built-in mesh '{}' is missing from this build", cooked.filename().generic_string());
+    return;
+  }
+
   auto [vertices, indices] = [&]() -> std::pair<std::vector<vertex>, std::vector<std::uint32_t>> {
     switch (kind) {
       case primitive_mesh_kind::cube: return generate_cube();
@@ -374,6 +381,11 @@ auto ensure_default_material_cooked() -> void {
   const auto cooked = asset_cooker::cooked_path(id, ".sbxmat");
 
   if (asset_cooker::is_cooked_material_current(cooked)) {
+    return;
+  }
+
+  if (core::engine::is_packaged()) {
+    utility::logger<"assets">::error("Built-in default material '{}' is missing from this build", cooked.filename().generic_string());
     return;
   }
 

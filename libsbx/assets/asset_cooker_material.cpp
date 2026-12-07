@@ -9,6 +9,7 @@
 
 #include <libsbx/utility/fourcc.hpp>
 #include <libsbx/utility/logger.hpp>
+#include <libsbx/filesystem/packed_files.hpp>
 
 namespace sbx::assets {
 
@@ -43,11 +44,11 @@ struct material_file_header {
 auto asset_cooker::resolve_cooked_material(const math::uuid& id) -> std::optional<material_description> {
   const auto cooked = cooked_path(id, ".sbxmat");
 
-  if (!std::filesystem::exists(cooked)) {
+  if (!filesystem::file_exists(cooked)) {
     return std::nullopt;
   }
 
-  auto in = std::ifstream{cooked, std::ios::binary};
+  auto in = filesystem::input_file{cooked};
 
   if (!in) {
     utility::logger<"assets">::warn("Could not open cooked material '{}'", cooked.generic_string());
@@ -126,7 +127,7 @@ auto asset_cooker::parse_material_file(const std::filesystem::path& source) -> s
   auto root = YAML::Node{};
 
   try {
-    root = YAML::LoadFile(source.string());
+    root = filesystem::load_yaml(source);
   } catch (const std::exception& exception) {
     utility::logger<"assets">::warn("Could not parse material '{}' ({})", source.generic_string(), exception.what());
     return std::nullopt;
@@ -318,7 +319,7 @@ auto asset_cooker::_cook_material(const math::uuid& id, const material_descripti
 
 
 auto asset_cooker::is_cooked_material_current(const std::filesystem::path& cooked) -> bool {
-  auto in = std::ifstream{cooked, std::ios::binary};
+  auto in = filesystem::input_file{cooked};
 
   auto header = material_file_header{};
   in.read(reinterpret_cast<char*>(&header), sizeof(header));

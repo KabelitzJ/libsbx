@@ -9,9 +9,11 @@
 #include <yaml-cpp/yaml.h>
 
 #include <libsbx/utility/logger.hpp>
+#include <libsbx/utility/assert.hpp>
 #include <libsbx/utility/hash.hpp>
 
 #include <libsbx/core/engine.hpp>
+#include <libsbx/filesystem/packed_files.hpp>
 
 namespace sbx::assets {
 
@@ -23,6 +25,17 @@ asset_manifest::~asset_manifest() {
 
 auto asset_manifest::import(const std::filesystem::path& path) -> math::uuid {
   ensure_loaded();
+
+  // A packaged build's content is fixed: a path either is in the build or isn't, and nothing gets a new .meta.
+  if (core::engine::is_packaged()) {
+    const auto uuid = find(path);
+
+    if (uuid == math::uuid::nil()) {
+      utility::logger<"assets">::warn("'{}' is not part of this build", relative(path).generic_string());
+    }
+
+    return uuid;
+  }
 
   const auto key = path.generic_string();
 
@@ -70,7 +83,8 @@ auto asset_manifest::entries_of(asset_type type) const -> std::vector<std::pair<
   for (const auto& [id, path] : _paths) {
     auto error = std::error_code{};
 
-    if (asset_type_of(path) == type && std::filesystem::exists(path, error)) {
+    // A packaged build ships only the cooked form of most assets, so their sources are never on disk there.
+    if (asset_type_of(path) == type && (core::engine::is_packaged() || std::filesystem::exists(path, error))) {
       entries.emplace_back(id, relative(path));
     }
   }
@@ -94,7 +108,7 @@ auto asset_manifest::import_settings_of(const math::uuid& id) -> import_settings
 
   if (has_import_settings(type)) {
     try {
-      settings = decode_import_settings(type, YAML::LoadFile(_meta_path(path).string())["importer"]);
+      settings = decode_import_settings(type, filesystem::load_yaml(_meta_path(path))["importer"]);
     } catch (const std::exception& exception) {
       utility::logger<"assets">::warn("Could not read import settings from '{}' ({}); using defaults", _meta_path(path).generic_string(), exception.what());
     }
@@ -106,6 +120,8 @@ auto asset_manifest::import_settings_of(const math::uuid& id) -> import_settings
 }
 
 auto asset_manifest::set_import_settings(const math::uuid& id, const import_settings& settings) -> void {
+  utility::assert_that(!core::engine::is_packaged(), "A packaged build's import settings are read-only");
+
   const auto path = path_of(id);
 
   if (path.empty()) {
@@ -190,6 +206,11 @@ auto asset_manifest::cooked_path(const math::uuid& id, std::string_view extensio
 }
 
 auto asset_manifest::is_cooked_stale(const math::uuid& id, const std::filesystem::path& source, const std::filesystem::path& cooked, std::uint32_t cooker_version) -> bool {
+  // A packaged build has no sources to recook from; a missing cooked file fails at load instead.
+  if (core::engine::is_packaged()) {
+    return false;
+  }
+
   if (!std::filesystem::exists(cooked)) {
     return true;
   }
@@ -250,20 +271,21 @@ auto asset_manifest::record_cook(const math::uuid& id, std::uint32_t cooker_vers
 }
 
 auto asset_manifest::_manifest_path() const -> std::filesystem::path {
-  return core::engine::project().library_directory() / "manifest.yaml";
+  // A packaged build's manifest is its content index, written by the build step.
+  return core::engine::project().library_directory() / (core::engine::is_packaged() ? "content.yaml" : "manifest.yaml");
 }
 
 auto asset_manifest::_load_manifest() -> void {
   const auto path = _manifest_path();
 
-  if (!std::filesystem::exists(path)) {
+  if (!filesystem::file_exists(path)) {
     return;
   }
 
   auto root = YAML::Node{};
 
   try {
-    root = YAML::LoadFile(path.string());
+    root = filesystem::load_yaml(path);
   } catch (const std::exception& exception) {
     utility::logger<"assets">::warn("Could not read asset manifest '{}' ({})", path.generic_string(), exception.what());
     return;
@@ -275,15 +297,23 @@ auto asset_manifest::_load_manifest() -> void {
     return;
   }
 
+  const auto is_packaged = core::engine::is_packaged();
+
   for (const auto node : assets) {
     const auto uuid = node["uuid"].as<math::uuid>();
 
     auto entry = manifest_entry{};
-    entry.path = node["path"].as<std::string>();
-    entry.cooker_version = node["cooker_version"].as<std::uint32_t>();
-    entry.source_hash = node["source_hash"].as<std::uint64_t>();
-    entry.source_mtime = node["source_mtime"].as<std::int64_t>();
-    entry.settings_hash = node["settings_hash"].as<std::uint64_t>(unknown_settings_hash);
+
+    // content.yaml stores assets-relative paths and nothing about cooking, since a packaged build never recooks.
+    if (is_packaged) {
+      entry.path = absolute(node["path"].as<std::string>());
+    } else {
+      entry.path = node["path"].as<std::string>();
+      entry.cooker_version = node["cooker_version"].as<std::uint32_t>();
+      entry.source_hash = node["source_hash"].as<std::uint64_t>();
+      entry.source_mtime = node["source_mtime"].as<std::int64_t>();
+      entry.settings_hash = node["settings_hash"].as<std::uint64_t>(unknown_settings_hash);
+    }
 
     _uuids.emplace(entry.path.generic_string(), uuid);
     _paths.emplace(uuid, entry.path);
@@ -294,7 +324,7 @@ auto asset_manifest::_load_manifest() -> void {
 }
 
 auto asset_manifest::_save_manifest() -> void {
-  if (!_manifest_dirty) {
+  if (!_manifest_dirty || core::engine::is_packaged()) {
     return;
   }
 
@@ -328,6 +358,8 @@ auto asset_manifest::_save_manifest() -> void {
 }
 
 auto asset_manifest::move(const std::filesystem::path& old_path, const std::filesystem::path& new_path, std::vector<std::pair<std::filesystem::path, std::filesystem::path>>& moved_assets) -> bool {
+  utility::assert_that(!core::engine::is_packaged(), "A packaged build's content can't be moved");
+
   ensure_loaded();
 
   auto ec = std::error_code{};
@@ -398,6 +430,8 @@ auto asset_manifest::move(const std::filesystem::path& old_path, const std::file
 }
 
 auto asset_manifest::remove(const std::filesystem::path& path) -> void {
+  utility::assert_that(!core::engine::is_packaged(), "A packaged build's content can't be removed");
+
   ensure_loaded();
 
   auto ec = std::error_code{};

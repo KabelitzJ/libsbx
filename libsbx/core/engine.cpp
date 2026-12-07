@@ -2,6 +2,9 @@
 // Copyright (c) 2026 Jonas Kabelitz
 #include <libsbx/core/engine.hpp>
 
+#include <libsbx/core/executable_directory.hpp>
+#include <libsbx/core/user_data_directory.hpp>
+
 #include <libsbx/utility/logger.hpp>
 #include <libsbx/utility/target.hpp>
 #include <libsbx/utility/assert.hpp>
@@ -17,7 +20,12 @@ engine::engine(const engine_config& config)
   _instance = this;
 
   // Resolved before any module constructs, since some modules (e.g. graphics_module) build project-relative state in their own constructor.
-  if (_config.project.has_value()) {
+  // A packaged game's project is its build.yaml, whatever the config asked for.
+  if (const auto& packaged = packaged_data_directory()) {
+    _config.is_game = true;
+
+    set_project(core::project::load(*packaged / packaged_build_file_name));
+  } else if (_config.project.has_value()) {
     const auto& initial = *_config.project;
 
     set_project(core::project::open_or_create(initial.root, initial.name));
@@ -74,6 +82,22 @@ auto engine::project() -> core::project& {
   utility::assert_that(_instance->_active_project.has_value(), "No active project — a project is required");
 
   return _instance->_projects[*_instance->_active_project];
+}
+
+auto engine::is_packaged() -> bool {
+  return packaged_data_directory().has_value();
+}
+
+auto engine::persistent_data_directory() -> std::filesystem::path {
+  utility::assert_that(_instance != nullptr, "Engine instance does not exist");
+
+  if (_instance->_config.is_game && has_project()) {
+    const auto& active = project();
+
+    return game_data_directory(active.company(), active.product());
+  }
+
+  return user_data_directory();
 }
 
 } // namespace sbx::core

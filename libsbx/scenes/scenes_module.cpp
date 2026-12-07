@@ -15,6 +15,7 @@
 
 #include <libsbx/scenes/scene_serializer.hpp>
 #include <libsbx/scenes/components.hpp>
+#include <libsbx/filesystem/packed_files.hpp>
 
 namespace sbx::scenes {
 
@@ -94,7 +95,7 @@ auto scenes_module::load_scene_async(const std::filesystem::path& path, load_sce
   const auto file = core::engine::project().assets_directory() / path;
 
   // Rejected up front, which leaves the operation done with nothing loaded.
-  if (path.extension() != ".scene" || !std::filesystem::exists(file)) {
+  if (path.extension() != ".scene" || !filesystem::file_exists(file)) {
     utility::logger<"scenes">::error("Cannot load scene '{}': no such scene file", path.generic_string());
     return queued;
   }
@@ -103,7 +104,7 @@ auto scenes_module::load_scene_async(const std::filesystem::path& path, load_sce
     return queued;
   }
 
-  pending.parse = std::async(std::launch::async, [file] { return YAML::LoadFile(file.string()); });
+  pending.parse = std::async(std::launch::async, [file] { return filesystem::load_yaml(file); });
 
   _async_loads.push_back(std::move(pending));
 

@@ -13,6 +13,7 @@
 #include <libsbx/utility/exception.hpp>
 
 #include <libsbx/core/engine.hpp>
+#include <libsbx/core/executable_directory.hpp>
 
 #include <libsbx/assets/assets_module.hpp>
 
@@ -1041,12 +1042,15 @@ auto scripting_module::_dotnet_directory() const -> std::filesystem::path {
 }
 
 auto scripting_module::_load_game_assembly() -> void {
-  const auto core_assembly_path = _dotnet_directory() / "Sbx.Core.dll";
+  const auto& packaged = core::packaged_data_directory();
 
-  _script_compiler.compile_if_stale(_runtime, core_assembly_path);
+  // A packaged game ships its scripts prebuilt, so it never compiles and never loads Roslyn.
+  if (!packaged) {
+    _script_compiler.compile_if_stale(_runtime, _dotnet_directory() / "Sbx.Core.dll");
 
-  if (!_script_compiler.last_compile_succeeded()) {
-    return;
+    if (!_script_compiler.last_compile_succeeded()) {
+      return;
+    }
   }
 
   if (_has_game_assembly) {
@@ -1062,10 +1066,10 @@ auto scripting_module::_load_game_assembly() -> void {
 
   _game_context = _runtime.create_assembly_load_context("GameScripts");
 
-  if (std::filesystem::exists(_script_compiler.output_path())) {
-    const auto& output_path = _script_compiler.output_path();
+  const auto game_assembly_path = packaged ? *packaged / "managed" / "Game.dll" : _script_compiler.output_path();
 
-    _game_assembly = _game_context.load_assembly(output_path.string());
+  if (std::filesystem::exists(game_assembly_path)) {
+    _game_assembly = _game_context.load_assembly(game_assembly_path.string());
     _has_game_assembly = true;
   }
 }

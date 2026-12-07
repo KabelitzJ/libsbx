@@ -32,6 +32,7 @@
 #include <libsbx/graphics/pipeline/compute_pipeline_cache.hpp>
 
 #include <libsbx/scripting/scripting_module.hpp>
+#include <libsbx/filesystem/packed_files.hpp>
 
 namespace sbx::scripting {
 
@@ -214,7 +215,7 @@ auto interop::compute_buffer_release(std::uint64_t id) -> void {
 auto interop::compute_shader_load(managed::string path) -> std::uint64_t {
   const auto relative = std::filesystem::path{std::string{path}};
 
-  if (!std::filesystem::exists(core::engine::project().assets_directory() / relative)) {
+  if (!filesystem::file_exists(core::engine::project().assets_directory() / relative)) {
     utility::logger<"scripting">::error("compute_shader_load: '{}' does not exist", relative.generic_string());
     return 0u;
   }

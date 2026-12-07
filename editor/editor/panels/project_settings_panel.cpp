@@ -110,6 +110,30 @@ auto project_settings_panel::_draw_general_tab() -> void {
     project.save();
   }
 
+  auto company = std::array<char, 128u>{};
+  std::strncpy(company.data(), project.company().c_str(), company.size() - 1u);
+
+  if (ImGui::InputText("Company Name", company.data(), company.size())) {
+    project.set_company(std::string{company.data()});
+  }
+
+  if (ImGui::IsItemDeactivatedAfterEdit()) {
+    project.save();
+  }
+
+  auto product = std::array<char, 128u>{};
+  std::strncpy(product.data(), project.product().c_str(), product.size() - 1u);
+
+  if (ImGui::InputText("Product Name", product.data(), product.size())) {
+    project.set_product(std::string{product.data()});
+  }
+
+  if (ImGui::IsItemDeactivatedAfterEdit()) {
+    project.save();
+  }
+
+  ImGui::TextDisabled("Name the shipped game's executable and its per-user data folder (logs, caches, saves).");
+
   const auto startup_scene = project.startup_scene();
 
   ImGui::LabelText("Startup Scene", "%s", startup_scene ? startup_scene->generic_string().c_str() : "(None)");

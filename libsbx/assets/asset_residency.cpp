@@ -32,6 +32,7 @@
 
 #include <libsbx/assets/primitive_meshes.hpp>
 #include <libsbx/assets/shader_reflection.hpp>
+#include <libsbx/filesystem/packed_files.hpp>
 
 namespace sbx::assets {
 
@@ -3086,7 +3087,7 @@ auto asset_residency::_extract_gltf_material(const math::uuid& cooked_material_i
   const auto relative_path = directory / (sanitize_file_name(description->name.empty() ? "material" : description->name) + ".material");
 
   // Already extracted (possibly hand-edited since): reuse it, never overwrite.
-  if (std::filesystem::exists(_manifest.absolute(relative_path))) {
+  if (filesystem::file_exists(_manifest.absolute(relative_path))) {
     if (auto existing = load_material(relative_path); existing.is_valid()) {
       return existing;
     }

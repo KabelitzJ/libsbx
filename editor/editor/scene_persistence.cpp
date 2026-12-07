@@ -220,6 +220,18 @@ auto editor_ui_layer::_save_all() -> void {
   _open_next_save_all_dialog();
 }
 
+auto editor_ui_layer::_save_scenes_and_build(bool run_after) -> void {
+  auto& scenes_module = sbx::core::engine::get_module<sbx::scenes::scenes_module>();
+
+  for (const auto& loaded : scenes_module.loaded_scenes()) {
+    if (loaded.handle != sbx::scenes::persistent_scene_handle && !loaded.path.empty() && _is_scene_dirty(loaded.handle)) {
+      _save_scene(loaded.handle, loaded.path);
+    }
+  }
+
+  _build_settings_panel->build(run_after);
+}
+
 auto editor_ui_layer::_open_next_save_all_dialog() -> void {
   if (_save_all_queue.empty()) {
     return;

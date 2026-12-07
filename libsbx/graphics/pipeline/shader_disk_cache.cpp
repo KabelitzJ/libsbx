@@ -17,7 +17,6 @@
 #endif
 
 #include <libsbx/core/engine.hpp>
-#include <libsbx/core/user_data_directory.hpp>
 
 #include <libsbx/utility/logger.hpp>
 #include <libsbx/utility/fourcc.hpp>
@@ -84,14 +83,14 @@ auto _is_project_shader(const std::filesystem::path& source) -> bool {
 }
 
 auto cache_path(const std::string& key, const std::filesystem::path& source) -> std::filesystem::path {
-  if (_is_project_shader(source)) {
+  // A packaged game's library is read-only content, so its project shaders cache per user like engine shaders.
+  if (!core::engine::is_packaged() && _is_project_shader(source)) {
     return core::engine::project().library_directory() / "shaders" / (key + ".spvcache");
   }
 
-  // Engine-shipped shader (today, every shader) — shared globally across every app/project.
-  // See shader_compiler.cpp's cache key: content-hashed, so a shared cache can only ever hit for
-  // byte-identical source, never serve something stale.
-  return core::user_data_directory() / "cache" / "shaders" / (key + ".spvcache");
+  // Engine-shipped shader: shared by every tool and project, or per game for a game (see engine::persistent_data_directory).
+  // See shader_compiler.cpp's cache key: content-hashed, so a shared cache can only ever hit for byte-identical source, never serve something stale.
+  return core::engine::persistent_data_directory() / "cache" / "shaders" / (key + ".spvcache");
 }
 
 auto shader_disk_cache::try_load(const std::string& key, const std::filesystem::path& source) const -> std::optional<std::vector<shader_binary_entry>> {

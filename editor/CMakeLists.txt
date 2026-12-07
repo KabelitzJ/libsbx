@@ -54,6 +54,8 @@ target_sources(
     "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/panels/shader_graph_node_preview_manager.cpp"
     "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/panels/navigation_panel.cpp"
     "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/panels/project_settings_panel.cpp"
+    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/panels/build_settings_panel.cpp"
+    "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/build_pipeline.cpp"
     "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/panels/preferences_panel.cpp"
     "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/panels/statistics_panel.cpp"
     "${PROJECT_SOURCE_DIR}/${PROJECT_NAME}/panels/scene_renderer_panel.cpp"

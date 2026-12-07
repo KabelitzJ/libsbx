@@ -35,6 +35,8 @@ auto project::load(const std::filesystem::path& file) -> project {
 
   result._root = file.parent_path();
   result._name = node["name"] ? node["name"].as<std::string>() : std::string{"Untitled"};
+  result._company = node["company"].as<std::string>(std::string{default_company});
+  result._product = node["product"].as<std::string>(std::string{});
 
   if (node["assets"]) {
     result._assets = node["assets"].as<std::string>();
@@ -229,6 +231,7 @@ auto project::open_or_create(const std::filesystem::path& root, std::string name
     stream << "assets/Game.csproj\n";
     stream << "assets/bin/\n";
     stream << "assets/obj/\n";
+    stream << "Builds/\n";
   }
 
   created.save();
@@ -247,6 +250,8 @@ auto project::save(const std::filesystem::path& file) const -> void {
   emitter << YAML::Key << "project" << YAML::Value << YAML::BeginMap;
   emitter << YAML::Key << "format_version" << YAML::Value << current_format_version;
   emitter << YAML::Key << "name" << YAML::Value << _name;
+  emitter << YAML::Key << "company" << YAML::Value << _company;
+  emitter << YAML::Key << "product" << YAML::Value << _product;
   emitter << YAML::Key << "assets" << YAML::Value << _assets.generic_string();
   emitter << YAML::Key << "library" << YAML::Value << _library.generic_string();
   emitter << YAML::Key << "logs" << YAML::Value << _logs.generic_string();

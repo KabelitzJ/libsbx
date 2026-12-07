@@ -23,6 +23,7 @@
 #include <libsbx/math/matrix_cast.hpp>
 
 #include <libsbx/core/engine.hpp>
+#include <libsbx/filesystem/packed_files.hpp>
 
 namespace sbx::assets {
 
@@ -1027,7 +1028,7 @@ auto asset_cooker::_cook_mesh(const std::filesystem::path& source, const math::u
 }
 
 auto asset_cooker::is_cooked_mesh_current(const std::filesystem::path& cooked) -> bool {
-  auto in = std::ifstream{cooked, std::ios::binary};
+  auto in = filesystem::input_file{cooked};
 
   auto header = mesh_file_header{};
   in.read(reinterpret_cast<char*>(&header), sizeof(header));
@@ -1036,7 +1037,7 @@ auto asset_cooker::is_cooked_mesh_current(const std::filesystem::path& cooked) -
 }
 
 auto asset_cooker::_load_cooked_mesh(const std::filesystem::path& cooked, std::vector<vertex>& vertices, std::vector<std::uint32_t>& indices, std::vector<cooked_submesh>& submeshes, math::volume& bounds, std::vector<skin_vertex>& skin_vertices, std::vector<std::uint32_t>& animation_clip_original_indices) -> bool {
-  auto in = std::ifstream{cooked, std::ios::binary};
+  auto in = filesystem::input_file{cooked};
 
   if (!in) {
     return false;

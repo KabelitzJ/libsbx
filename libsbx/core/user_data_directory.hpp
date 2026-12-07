@@ -4,6 +4,8 @@
 #define LIBSBX_CORE_USER_DATA_DIRECTORY_HPP_
 
 #include <filesystem>
+#include <string>
+#include <string_view>
 
 namespace sbx::core {
 
@@ -16,6 +18,33 @@ namespace sbx::core {
  * Linux. Does not create the directory — callers create it on first write.
  */
 [[nodiscard]] auto user_data_directory() -> std::filesystem::path;
+
+/**
+ * @brief A user-entered name made safe as one file or directory name on every platform.
+ *
+ * Characters invalid in Windows file names (`<>:"/\\|?*` and control characters) and a trailing dot or space become `_`; empty becomes `_`; case is kept.
+ *
+ * @param name The name, e.g. a product name.
+ *
+ * @return The safe name.
+ */
+[[nodiscard]] auto file_name_safe(std::string_view name) -> std::string;
+
+/**
+ * @brief Where a game keeps its per-user data (logs, caches, saves), like Unity's persistentDataPath.
+ *
+ * `%APPDATA%\\<company>\\<product>` on Windows, `$XDG_DATA_HOME/<company>/<product>` (falling back to `~/.local/share/<company>/<product>`) on Linux.
+ * Characters that can't appear in a file name are replaced by `_`; case is kept.
+ * Does not create the directory.
+ *
+ * @param company The project's company name.
+ * @param product The project's product name.
+ *
+ * @return The game's per-user data directory.
+ *
+ * @throws std::runtime_error If the platform's base directory can't be determined.
+ */
+[[nodiscard]] auto game_data_directory(std::string_view company, std::string_view product) -> std::filesystem::path;
 
 /**
  * @brief The current user's home directory (`%USERPROFILE%` on Windows, `$HOME` elsewhere) —

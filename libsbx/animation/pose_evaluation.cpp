@@ -384,6 +384,11 @@ auto resolve_state_clips(const scenes::mesh_renderer& renderer, const assets::an
   }
 }
 
+// A clip's name is only known once it has loaded, so a state looked up before then is looked up again until every clip resolves.
+auto has_unresolved_clips(const std::vector<assets::animation_clip_handle>& clips) -> bool {
+  return clips.empty() || std::ranges::any_of(clips, [](const auto& clip) { return !clip.is_valid(); });
+}
+
 auto state_leaf_weights(const assets::animation_state* state, const std::vector<std::pair<std::string, assets::animation_parameter_value>>& parameters, std::vector<std::float_t>& weights) -> void {
   weights.clear();
 
@@ -611,7 +616,7 @@ auto advance_layer(const scenes::mesh_renderer& renderer, const assets::animatio
 
   const auto* current_state = find_animation_state(layer, runtime.current_state_id);
 
-  if (runtime.current_clips.empty()) {
+  if (has_unresolved_clips(runtime.current_clips)) {
     resolve_state_clips(renderer, current_state, runtime.current_clips);
   }
 
@@ -654,7 +659,7 @@ auto advance_layer(const scenes::mesh_renderer& renderer, const assets::animatio
 
   const auto* target_state = find_animation_state(layer, *runtime.transition_target_state_id);
 
-  if (runtime.transition_target_clips.empty()) {
+  if (has_unresolved_clips(runtime.transition_target_clips)) {
     resolve_state_clips(renderer, target_state, runtime.transition_target_clips);
   }
 

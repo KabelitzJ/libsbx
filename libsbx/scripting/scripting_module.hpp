@@ -236,6 +236,15 @@ public:
   }
 
   /**
+   * @brief Where the editor's compiled game assembly lives; it doesn't exist when the project has no scripts.
+   *
+   * @return The compiled `Game.dll` path.
+   */
+  [[nodiscard]] auto compiled_assembly_path() const -> std::filesystem::path {
+    return _script_compiler.output_path();
+  }
+
+  /**
    * @brief GPU resources and deferred geometry created by scripts; cleared by run_on_destroy and on script reload.
    *
    * @return The script resources.
@@ -260,6 +269,7 @@ private:
 
   [[nodiscard]] auto _dotnet_directory() const -> std::filesystem::path;
 
+  /** @brief Compiles the game scripts if stale and (re)loads the game assembly; a packaged build loads its prebuilt `data/managed/Game.dll` instead. */
   auto _load_game_assembly() -> void;
 
   auto _register_managed_components() -> void;

@@ -66,7 +66,7 @@ public:
 
     auto& active = projects[*_instance->_active_project];
 
-    utility::set_log_directory(active.logs_directory());
+    utility::set_log_directory(_instance->_config.is_game ? persistent_data_directory() / "logs" : active.logs_directory());
 
     utility::logger<"core">::info("Active project '{}' at '{}'", active.name(), active.root().string());
 
@@ -79,6 +79,24 @@ public:
 
   /** @brief The active project. Asserts one has been set — a project is required. */
   [[nodiscard]] static auto project() -> core::project&;
+
+  /**
+   * @brief Whether this executable is a packaged game, one with `data/build.yaml` next to it.
+   *
+   * @return True for a packaged game, false for a dev runtime, the editor or the launcher.
+   */
+  [[nodiscard]] static auto is_packaged() -> bool;
+
+  /**
+   * @brief Where this process keeps its per-user logs and caches, like Unity's persistentDataPath.
+   *
+   * A game (engine_config::is_game) with a project uses `game_data_directory(company, product)`; everything else uses `user_data_directory()`.
+   *
+   * @return The per-user data directory, not necessarily created yet.
+   *
+   * @throws std::runtime_error If the platform's base directory can't be determined.
+   */
+  [[nodiscard]] static auto persistent_data_directory() -> std::filesystem::path;
 
   /**
    * @brief Access to a module owned by the running engine.

@@ -7,6 +7,7 @@
 
 #include <libsbx/utility/fourcc.hpp>
 #include <libsbx/utility/logger.hpp>
+#include <libsbx/filesystem/packed_files.hpp>
 
 namespace sbx::assets {
 
@@ -150,7 +151,7 @@ auto asset_cooker::_cook_skeleton(const math::uuid& id, const std::vector<skelet
 auto asset_cooker::_load_cooked_skeleton(const math::uuid& id, std::vector<skeleton::joint>& joints) -> bool {
   const auto cooked = cooked_path(id, ".sbxskl");
 
-  auto in = std::ifstream{cooked, std::ios::binary};
+  auto in = filesystem::input_file{cooked};
 
   if (!in) {
     return false;
@@ -262,7 +263,7 @@ auto asset_cooker::_cook_animation_clip(const math::uuid& id, const animation_cl
 auto asset_cooker::_load_cooked_animation_clip(const math::uuid& id, animation_clip_data& data) -> bool {
   const auto cooked = cooked_path(id, ".sbxanm");
 
-  auto in = std::ifstream{cooked, std::ios::binary};
+  auto in = filesystem::input_file{cooked};
 
   if (!in) {
     return false;

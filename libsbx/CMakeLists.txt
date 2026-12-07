@@ -45,6 +45,7 @@ target_sources(
 
     "${PROJECT_SOURCE_DIR}/libsbx/core/core.cpp"
     "${PROJECT_SOURCE_DIR}/libsbx/core/engine.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/core/executable_directory.cpp"
     "${PROJECT_SOURCE_DIR}/libsbx/core/project.cpp"
     "${PROJECT_SOURCE_DIR}/libsbx/core/projects_module.cpp"
     "${PROJECT_SOURCE_DIR}/libsbx/core/user_data_directory.cpp"
@@ -52,6 +53,8 @@ target_sources(
     "${PROJECT_SOURCE_DIR}/libsbx/ecs/ecs.cpp"
 
     "${PROJECT_SOURCE_DIR}/libsbx/filesystem/filesystem_module.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/filesystem/pack.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/filesystem/packed_files.cpp"
 
     "${PROJECT_SOURCE_DIR}/libsbx/graphics/bindless_table.cpp"
     "${PROJECT_SOURCE_DIR}/libsbx/graphics/commands/command_buffer.cpp"
@@ -302,6 +305,7 @@ target_sources(
         "${PROJECT_SOURCE_DIR}/libsbx/core/engine.hpp"
         "${PROJECT_SOURCE_DIR}/libsbx/core/engine.ipp"
         "${PROJECT_SOURCE_DIR}/libsbx/core/engine_config.hpp"
+        "${PROJECT_SOURCE_DIR}/libsbx/core/executable_directory.hpp"
         "${PROJECT_SOURCE_DIR}/libsbx/core/exit.hpp"
         "${PROJECT_SOURCE_DIR}/libsbx/core/module.hpp"
         "${PROJECT_SOURCE_DIR}/libsbx/core/project.hpp"
@@ -335,6 +339,8 @@ target_sources(
         "${PROJECT_SOURCE_DIR}/libsbx/filesystem/memory_file.hpp"
         "${PROJECT_SOURCE_DIR}/libsbx/filesystem/memory_filesystem.hpp"
         "${PROJECT_SOURCE_DIR}/libsbx/filesystem/native_file.hpp"
+        "${PROJECT_SOURCE_DIR}/libsbx/filesystem/pack.hpp"
+        "${PROJECT_SOURCE_DIR}/libsbx/filesystem/packed_files.hpp"
         "${PROJECT_SOURCE_DIR}/libsbx/filesystem/native_filesystem.hpp"
         "${PROJECT_SOURCE_DIR}/libsbx/filesystem/virtual_filesystem.hpp"
 

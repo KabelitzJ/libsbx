@@ -26,6 +26,7 @@
 #include <editor/editor_preferences.hpp>
 #include <editor/editor_state.hpp>
 #include <editor/asset_watcher.hpp>
+#include <editor/panels/build_settings_panel.hpp>
 #include <editor/panels/editor_panel.hpp>
 #include <libsbx/memory/observer_ptr.hpp>
 
@@ -149,6 +150,15 @@ private:
    */
   [[nodiscard]] auto _is_scene_dirty(std::uint32_t handle) -> bool;
 
+  /**
+   * @brief Saves the edits of every scene that already has a file, then starts a build: builds ship the scene files on disk.
+   *
+   * Never-saved scenes are left alone, since only saved scenes can be in the scene list.
+   *
+   * @param run_after Whether to start the game once it's built.
+   */
+  auto _save_scenes_and_build(bool run_after) -> void;
+
   /** @brief Opens the Save As dialog for one loaded scene; any pending scene action runs once it resolves. */
   auto _open_save_as_dialog(std::uint32_t handle) -> void;
 
@@ -206,6 +216,7 @@ private:
   sbx::memory::observer_ptr<scene_renderer_panel> _scene_renderer_panel{};
 
   sbx::memory::observer_ptr<project_settings_panel> _project_settings_panel{};
+  sbx::memory::observer_ptr<build_settings_panel> _build_settings_panel{};
   sbx::memory::observer_ptr<preferences_panel> _preferences_panel{};
   sbx::memory::observer_ptr<history_panel> _history_panel{};
 

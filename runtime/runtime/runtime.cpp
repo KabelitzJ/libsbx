@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Jonas Kabelitz
 #include <cstddef>
 #include <filesystem>
+#include <optional>
 #include <span>
 #include <vector>
 #include <print>
@@ -17,6 +18,7 @@
 #include <libsbx/core/engine_config.hpp>
 #include <libsbx/core/engine.hpp>
 #include <libsbx/core/exit.hpp>
+#include <libsbx/core/executable_directory.hpp>
 #include <libsbx/core/project.hpp>
 #include <libsbx/core/projects_module.hpp>
 #include <libsbx/core/threading_policy.hpp>
@@ -74,9 +76,8 @@ using module_list = sbx::core::module_list<
 >;
 
 struct [[=sbx::cli::args]] cli_args {
-  [[=sbx::cli::required]]
-  [[=sbx::cli::help("path to the project to open")]]
-  std::filesystem::path project;
+  [[=sbx::cli::help("path to the project to open; a packaged game ignores it and uses data/build.yaml")]]
+  std::optional<std::filesystem::path> project;
 }; // struct cli_args
 
 auto main(int argc, const char** argv) -> int {
@@ -87,16 +88,25 @@ auto main(int argc, const char** argv) -> int {
   const auto parsed = sbx::cli::parse_or_exit<cli_args>(args);
 
   try {
-    const auto project_file = std::filesystem::path{parsed.project};
-    const auto loaded = sbx::core::project::load(project_file);
-
     auto config = sbx::core::engine_config{
       .threading = sbx::core::threading_policy::multi_threaded,
-      .project = sbx::core::project_config{
-        .root = project_file.parent_path(),
-        .name = loaded.name()
-      }
+      .is_game = true
     };
+
+    if (!sbx::core::packaged_data_directory()) {
+      if (!parsed.project) {
+        sbx::utility::logger<"core">::error("No project given: pass --project <project.sbxproj>, or run a packaged build with data/build.yaml next to the executable");
+
+        return sbx::core::exit::failure;
+      }
+
+      const auto loaded = sbx::core::project::load(*parsed.project);
+
+      config.project = sbx::core::project_config{
+        .root = parsed.project->parent_path(),
+        .name = loaded.name()
+      };
+    }
 
     auto engine = sbx::core::basic_engine<module_list>{config};
 

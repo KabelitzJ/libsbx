@@ -15,6 +15,7 @@
 
 #include <libsbx/utility/fourcc.hpp>
 #include <libsbx/utility/logger.hpp>
+#include <libsbx/filesystem/packed_files.hpp>
 
 namespace sbx::assets {
 
@@ -149,7 +150,7 @@ auto asset_cooker::_cook_texture(const std::filesystem::path& source, const std:
 }
 
 auto asset_cooker::_load_cooked_texture(const std::filesystem::path& cooked, std::vector<std::byte>& pixels, std::uint32_t& width, std::uint32_t& height) -> bool {
-  auto in = std::ifstream{cooked, std::ios::binary};
+  auto in = filesystem::input_file{cooked};
 
   if (!in) {
     return false;
@@ -212,7 +213,7 @@ auto asset_cooker::_cook_environment_map(const std::filesystem::path& source, co
 }
 
 auto asset_cooker::_load_cooked_environment_map(const std::filesystem::path& cooked, std::vector<std::byte>& pixels, std::uint32_t& width, std::uint32_t& height) -> bool {
-  auto in = std::ifstream{cooked, std::ios::binary};
+  auto in = filesystem::input_file{cooked};
 
   if (!in) {
     return false;

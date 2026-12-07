@@ -6,7 +6,6 @@
 
 #include <libsbx/utility/target.hpp>
 #include <libsbx/utility/logger.hpp>
-#include <libsbx/utility/exception.hpp>
 
 #include <libsbx/graphics/graphics_module.hpp>
 #include <libsbx/graphics/validate.hpp>
@@ -19,13 +18,7 @@ namespace sbx::graphics {
 
 instance::instance()
 : _handle{VK_NULL_HANDLE} {
-  auto api_version = std::uint32_t{0};
-  validate(vkEnumerateInstanceVersion(&api_version), "vkEnumerateInstanceVersion");
-
-  if (api_version < VK_API_VERSION_1_4) {
-    throw utility::runtime_error{"Vulkan 1.4 required, loader reports {}.{}", VK_API_VERSION_MAJOR(api_version), VK_API_VERSION_MINOR(api_version)};
-  }
-
+  // No loader version check: since 1.1 a loader accepts a newer apiVersion than its own, and Vulkan 1.4 is required of the device (see physical_device), whose driver may be newer than the distro's loader.
   auto app_info = VkApplicationInfo{};
   app_info.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
   app_info.pApplicationName = "libsbx";

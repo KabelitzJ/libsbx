@@ -12,6 +12,7 @@
 
 #include <libsbx/utility/fourcc.hpp>
 #include <libsbx/utility/logger.hpp>
+#include <libsbx/filesystem/packed_files.hpp>
 
 namespace sbx::assets {
 
@@ -229,7 +230,7 @@ auto asset_cooker::_cook_font(const std::filesystem::path& source, const std::fi
 }
 
 auto asset_cooker::_load_cooked_font(const std::filesystem::path& cooked, cooked_font_data& data) -> bool {
-  auto in = std::ifstream{cooked, std::ios::binary};
+  auto in = filesystem::input_file{cooked};
 
   if (!in) {
     return false;

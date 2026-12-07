@@ -265,7 +265,7 @@ using custom_pipeline_resolver = std::function<memory::observer_ptr<graphics::gr
  *
  * @param material The material.
  *
- * @return The source, or nullopt for built-in materials, when nothing is assigned, or when the code shader isn't a surface shader.
+ * @return The source, or nullopt for built-in materials, when nothing is assigned, while the shader graph or code shader is still loading, or when the code shader isn't a surface shader.
  */
 [[nodiscard]] auto shader_source_of(const assets::material& material) -> std::optional<material_shader_source>;
 

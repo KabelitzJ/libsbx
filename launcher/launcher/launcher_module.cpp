@@ -15,13 +15,12 @@
 #include <libsbx/utility/target.hpp>
 
 #include <libsbx/core/engine.hpp>
+#include <libsbx/core/executable_directory.hpp>
 #include <libsbx/core/project.hpp>
 
 #include <libsbx/platform/platform_module.hpp>
 #include <libsbx/platform/process.hpp>
 #include <libsbx/platform/window.hpp>
-
-#include <libsbx/filesystem/filesystem_module.hpp>
 
 namespace launcher {
 
@@ -34,7 +33,7 @@ namespace launcher {
     target == launcher_module::launch_target::editor ? "editor" : "runtime";
 #endif
 
-  return sbx::filesystem::executable_directory() / name;
+  return sbx::core::executable_directory() / name;
 }
 
 launcher_module::launcher_module() {

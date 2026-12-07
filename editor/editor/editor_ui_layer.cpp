@@ -296,6 +296,9 @@ auto editor_ui_layer::_register_actions(const editor_preferences& preferences) -
 
   // Project and editor.
   actions.add(editor_action{.id = "project.settings", .label = "Project Settings", .icon = ICON_MDI_COG, .category = "Project", .run = [this] { _project_settings_panel->is_open = true; }});
+  actions.add(editor_action{.id = "build.settings", .label = "Build Settings", .icon = ICON_MDI_PACKAGE_VARIANT, .category = "Build", .default_chords = {ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_B}, .run = [this] { _build_settings_panel->is_open = true; }});
+  actions.add(editor_action{.id = "build.build", .label = "Build", .icon = ICON_MDI_HAMMER, .category = "Build", .is_enabled = [this, is_editing] { return is_editing() && !_build_settings_panel->is_building(); }, .run = [this] { _save_scenes_and_build(false); }});
+  actions.add(editor_action{.id = "build.build_and_run", .label = "Build And Run", .icon = ICON_MDI_PLAY_BOX, .category = "Build", .default_chords = {ImGuiMod_Ctrl | ImGuiKey_B}, .is_enabled = [this, is_editing] { return is_editing() && !_build_settings_panel->is_building(); }, .run = [this] { _save_scenes_and_build(true); }});
   actions.add(editor_action{.id = "project.recompile_scripts", .label = "Recompile Scripts", .icon = ICON_MDI_REFRESH, .category = "Project", .is_enabled = is_editing, .run = [this] {
     if (sbx::core::engine::get_module<sbx::scripting::scripting_module>().recompile_scripts()) {
       _state.request_dirty_refresh();
@@ -561,6 +564,10 @@ auto editor_ui_layer::_create_panels() -> void {
   _project_settings_panel = project_settings.get();
   _panels.push_back(std::move(project_settings));
 
+  auto build_settings = std::make_unique<build_settings_panel>();
+  _build_settings_panel = sbx::memory::make_observer(*build_settings);
+  _panels.push_back(std::move(build_settings));
+
   auto preferences = std::make_unique<preferences_panel>();
   _preferences_panel = preferences.get();
   _panels.push_back(std::move(preferences));
@@ -742,6 +749,12 @@ auto editor_ui_layer::_draw_dockspace() -> void {
 
       actions.menu_item("project.recompile_scripts");
       actions.menu_item("project.bake_reflection_probes");
+
+      ImGui::Separator();
+
+      actions.menu_item("build.settings");
+      actions.menu_item("build.build");
+      actions.menu_item("build.build_and_run");
 
       ImGui::EndMenu();
     }

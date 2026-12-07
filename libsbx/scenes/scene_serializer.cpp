@@ -20,6 +20,7 @@
 
 #include <libsbx/scenes/component_codec.hpp>
 #include <libsbx/scenes/scenes_module.hpp>
+#include <libsbx/filesystem/packed_files.hpp>
 
 namespace sbx::scenes {
 
@@ -210,12 +211,12 @@ auto scene_serializer::load(scene& target, const std::filesystem::path& path) ->
   // Absolute paths are already resolved.
   const auto resolved_path = path.is_absolute() ? path : assets_directory / path;
 
-  if (!std::filesystem::exists(resolved_path)) {
+  if (!filesystem::file_exists(resolved_path)) {
     utility::logger<"scenes">::warn("Scene '{}' does not exist", resolved_path.generic_string());
     return;
   }
 
-  const auto root = YAML::LoadFile(resolved_path.string());
+  const auto root = filesystem::load_yaml(resolved_path);
 
   load(target, root);
 

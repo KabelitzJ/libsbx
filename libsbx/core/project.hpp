@@ -65,7 +65,9 @@ public:
   /** @brief Bumped whenever the on-disk format changes; written by @ref save, checked by @ref load. */
   inline static constexpr auto default_occlusion_culling = true;
 
-  inline static constexpr auto current_format_version = std::uint32_t{8u}; // v2: added layers/layer_collision_matrix, v3: added physics/time, v4: added audio, v5: scene list replaces startup_scene, v6: added rendering, v7: added rendering.lod_bias, v8: added rendering.occlusion_culling
+  inline static constexpr auto default_company = std::string_view{"DefaultCompany"};
+
+  inline static constexpr auto current_format_version = std::uint32_t{9u}; // v2: added layers/layer_collision_matrix, v3: added physics/time, v4: added audio, v5: scene list replaces startup_scene, v6: added rendering, v7: added rendering.lod_bias, v8: added rendering.occlusion_culling, v9: added company/product
 
   project() {
     _layers[0] = "Default";
@@ -99,6 +101,42 @@ public:
 
   [[nodiscard]] auto name() const noexcept -> const std::string& {
     return _name;
+  }
+
+  /**
+   * @brief Who makes the game; with @ref product it names the game's per-user data directory, like Unity's Company Name.
+   *
+   * @return The company name.
+   */
+  [[nodiscard]] auto company() const noexcept -> const std::string& {
+    return _company;
+  }
+
+  /**
+   * @brief Sets who makes the game.
+   *
+   * @param company The company name.
+   */
+  auto set_company(std::string company) -> void {
+    _company = std::move(company);
+  }
+
+  /**
+   * @brief The shipped game's name, used for its executable and per-user data directory.
+   *
+   * @return The product name, or the project name when none is set.
+   */
+  [[nodiscard]] auto product() const noexcept -> const std::string& {
+    return _product.empty() ? _name : _product;
+  }
+
+  /**
+   * @brief Sets the shipped game's name.
+   *
+   * @param product The product name; empty falls back to the project name.
+   */
+  auto set_product(std::string product) -> void {
+    _product = std::move(product);
   }
 
   /** @brief The fixed `<root>/project.sbxproj` config file — see @ref file_name. */
@@ -278,6 +316,8 @@ private:
 
   std::filesystem::path _root{};
   std::string _name{"Untitled"};
+  std::string _company{default_company};
+  std::string _product{};
   std::filesystem::path _assets{"assets"};
   // A process-wide counter, so two projects never share a revision.
   [[nodiscard]] static auto _next_mixer_groups_revision() noexcept -> std::uint64_t {

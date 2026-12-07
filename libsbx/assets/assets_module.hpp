@@ -291,6 +291,17 @@ public:
    */
   auto resolve_mesh_collision_data(const math::uuid& id) -> std::optional<cooked_mesh_data>;
 
+  /**
+   * @brief Synchronously brings an asset's cooked blob up to date, without loading it; for the build step. Main thread only.
+   *
+   * Types without a cooked form (scenes, prefabs, materials, scripts, ...) need nothing and succeed.
+   *
+   * @param id The asset's uuid.
+   *
+   * @return False if the asset is unknown or its cook failed.
+   */
+  auto cook(const math::uuid& id) -> bool;
+
   auto load_material(const math::uuid& id) -> material_handle;
 
   auto load_material(const std::filesystem::path& path) -> material_handle;

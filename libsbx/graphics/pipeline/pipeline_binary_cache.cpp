@@ -10,7 +10,6 @@
 #include <libsbx/utility/logger.hpp>
 
 #include <libsbx/core/engine.hpp>
-#include <libsbx/core/user_data_directory.hpp>
 
 #include <libsbx/graphics/graphics_module.hpp>
 #include <libsbx/graphics/devices/logical_device.hpp>
@@ -19,12 +18,12 @@
 namespace sbx::graphics {
 
 /**
- * @brief Always the shared, per-user location — never project-relative (unlike shader_disk_cache.cpp).
+ * @brief Always the per-user location (see engine::persistent_data_directory), never project-relative (unlike shader_disk_cache.cpp).
  *
  * A VkPipelineCache blob is one opaque object for the whole process; the driver validates its own vendor/device/driverVersion/UUID header and ignores it if incompatible, so sharing it globally needs no extra bookkeeping.
  */
 auto cache_file() -> std::filesystem::path {
-  return core::user_data_directory() / "cache" / "pipeline_cache.bin";
+  return core::engine::persistent_data_directory() / "cache" / "pipeline_cache.bin";
 }
 
 pipeline_binary_cache::pipeline_binary_cache(const graphics::logical_device& logical_device) {

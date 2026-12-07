@@ -38,6 +38,8 @@ enum class [[=reflection::named]] primitive_mesh_kind : std::uint8_t {
 /**
  * @brief Writes the primitive's cooked mesh and the default material if they aren't on disk yet; cheap to call every time.
  *
+ * A packaged build never writes: the build step ships both, and a missing one is logged as an error.
+ *
  * @param kind The primitive to cook.
  */
 auto ensure_primitive_mesh_cooked(const primitive_mesh_kind kind) -> void;
@@ -49,7 +51,7 @@ auto ensure_primitive_mesh_cooked(const primitive_mesh_kind kind) -> void;
  */
 [[nodiscard]] auto default_material_uuid() -> math::uuid;
 
-/** @brief Writes the default material's cooked blob if it isn't on disk yet; cheap to call every time. */
+/** @brief Writes the default material's cooked blob if it isn't on disk yet (in a packaged build, logs an error instead); cheap to call every time. */
 auto ensure_default_material_cooked() -> void;
 
 } // namespace sbx::assets

@@ -2,7 +2,9 @@
 // Copyright (c) 2026 Jonas Kabelitz
 #include <cstddef>
 #include <filesystem>
+#include <optional>
 #include <span>
+#include <string>
 #include <vector>
 
 #include <libsbx/cli/cli.hpp>
@@ -49,6 +51,7 @@
 #include <libsbx/ecs/registry.hpp>
 
 #include <editor/application.hpp>
+#include <editor/build_pipeline.hpp>
 #include <editor/console_sink.hpp>
 #include <editor/editor_module.hpp>
 
@@ -77,6 +80,12 @@ struct [[=sbx::cli::args]] cli_args {
   [[=sbx::cli::required]]
   [[=sbx::cli::help("path to the project to open")]]
   std::filesystem::path project;
+
+  [[=sbx::cli::help("build the game for this runtime template (e.g. linux-x86_64) and exit, without the editor UI")]]
+  std::optional<std::string> build;
+
+  [[=sbx::cli::help("output folder for --build; defaults to <project>/Builds/<platform>")]]
+  std::optional<std::filesystem::path> out;
 }; // struct cli_args
 
 auto main(int argc, const char** argv) -> int {
@@ -101,6 +110,17 @@ auto main(int argc, const char** argv) -> int {
     };
 
     auto engine = sbx::core::basic_engine<module_list>{config};
+
+    // Every module exists once the engine is constructed, so a headless build needs no frame loop, only the asset database the editor would import.
+    if (parsed.build) {
+      auto& project = sbx::core::engine::project();
+
+      sbx::core::engine::get_module<sbx::assets::assets_module>().import_directory(project.assets_directory());
+
+      const auto output = parsed.out.value_or(project.root() / "Builds" / *parsed.build);
+
+      return editor::run_build(editor::build_settings{.platform = *parsed.build, .output_directory = output, .executable_name = project.product()}) ? sbx::core::exit::success : sbx::core::exit::failure;
+    }
 
     engine.run<editor::application>();
   } catch (const std::exception& exception) {

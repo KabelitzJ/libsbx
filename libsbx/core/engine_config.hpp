@@ -41,6 +41,12 @@ struct engine_config {
   std::optional<project_config> project{};
 
   /**
+   * @brief Whether this process is the game itself (the runtime player) rather than a tool like the editor or launcher.
+   * A game keeps its logs and caches in its own per-user directory (see engine::persistent_data_directory); tools share `user_data_directory()`.
+   */
+  bool is_game{false};
+
+  /**
    * @brief The OS window's size, in windowed mode (see platform::window::windowed_create_info).
    * Read by platform_module's constructor; unset falls back to its own default (a large, roughly
    * full-HD-ish window, right for a 3D-content app like editor/demo). The launcher sets this

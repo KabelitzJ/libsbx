@@ -6,7 +6,7 @@
 
 #include <fmt/format.h>
 
-#include <libsbx/version.hpp>
+#include <libsbx/core/version.hpp>
 
 #include <libsbx/utility/overload.hpp>
 #include <libsbx/utility/target.hpp>

@@ -1,0 +1,19 @@
+file(GLOB_RECURSE SBX_SHADER_FILES CONFIGURE_DEPENDS "${SBX_SHADER_SRC_DIR}/*.slang")
+
+add_custom_command(
+  OUTPUT ${SBX_SHADER_OUT_DIR}/.stamp
+  COMMAND ${CMAKE_COMMAND} -E rm -rf ${SBX_SHADER_OUT_DIR}
+  COMMAND ${CMAKE_COMMAND} -E copy_directory ${SBX_SHADER_SRC_DIR} ${SBX_SHADER_OUT_DIR}
+  COMMAND ${CMAKE_COMMAND} -E touch ${SBX_SHADER_OUT_DIR}/.stamp
+  DEPENDS ${SBX_SHADER_FILES}
+  COMMENT "Staging engine shaders -> ${SBX_SHADER_OUT_DIR}"
+  VERBATIM
+)
+
+add_custom_target(sbx_shaders ALL DEPENDS ${SBX_SHADER_OUT_DIR}/.stamp)
+
+install(
+  DIRECTORY ${SBX_SHADER_SRC_DIR}/
+  DESTINATION ${CMAKE_INSTALL_DATADIR}/libsbx/shaders
+  FILES_MATCHING PATTERN "*.slang"
+)

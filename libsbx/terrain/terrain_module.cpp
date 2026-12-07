@@ -21,7 +21,7 @@
 namespace sbx::terrain {
 
 auto terrain_module::generate(const heightmap_generator_settings& settings) -> void {
-  _rebuild(std::make_shared<terrain::heightmap>(generate_heightmap(settings)));
+  _rebuild(std::make_shared<physics::heightmap>(generate_heightmap(settings)));
 
   utility::logger<"terrain">::info("Generated terrain: {}x{} @ {} units/cell", settings.width, settings.depth, settings.cell_size);
 }
@@ -46,14 +46,14 @@ auto terrain_module::load(const std::filesystem::path& path, std::float_t cell_s
     heights[i] = static_cast<std::float_t>(pixels.get()[i]) / 65535.0f * height_scale;
   }
 
-  _rebuild(std::make_shared<terrain::heightmap>(static_cast<std::uint32_t>(width), static_cast<std::uint32_t>(depth), cell_size, std::move(heights)));
+  _rebuild(std::make_shared<physics::heightmap>(static_cast<std::uint32_t>(width), static_cast<std::uint32_t>(depth), cell_size, std::move(heights)));
 
   utility::logger<"terrain">::info("Loaded terrain '{}': {}x{} @ {} units/cell", path.generic_string(), width, depth, cell_size);
 
   return true;
 }
 
-auto terrain_module::_rebuild(std::shared_ptr<terrain::heightmap> map) -> void {
+auto terrain_module::_rebuild(std::shared_ptr<physics::heightmap> map) -> void {
   _heightmap = std::move(map);
 
   auto& assets_module = core::engine::get_module<assets::assets_module>();

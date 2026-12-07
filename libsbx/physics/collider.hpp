@@ -13,7 +13,7 @@
 
 #include <libsbx/assets/mesh.hpp>
 
-#include <libsbx/terrain/heightmap.hpp>
+#include <libsbx/physics/terrain/heightmap.hpp>
 
 #include <libsbx/physics/shapes.hpp>
 
@@ -55,7 +55,7 @@ struct mesh_collider {
  * v1 only supports raycasts (raycast_heightfield), not contact generation.
  */
 struct heightfield_collider {
-  std::shared_ptr<const terrain::heightmap> data{};
+  std::shared_ptr<const physics::heightmap> data{};
   std::float_t friction{0.5f};
   std::float_t restitution{0.0f};
 }; // struct heightfield_collider

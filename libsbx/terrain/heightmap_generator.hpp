@@ -8,7 +8,7 @@
 
 #include <libsbx/math/noise.hpp>
 
-#include <libsbx/terrain/heightmap.hpp>
+#include <libsbx/physics/terrain/heightmap.hpp>
 
 namespace sbx::terrain {
 
@@ -26,11 +26,11 @@ struct heightmap_generator_settings {
  * placeholder generator until a real map-authoring/import workflow exists. A flat map is just
  * amplitude == 0, not a separate code path.
  */
-[[nodiscard]] inline auto generate_heightmap(const heightmap_generator_settings& settings) -> heightmap {
+[[nodiscard]] inline auto generate_heightmap(const heightmap_generator_settings& settings) -> physics::heightmap {
   auto heights = std::vector<std::float_t>(static_cast<std::size_t>(settings.width) * settings.depth, 0.0f);
 
   if (settings.width == 0u || settings.depth == 0u) {
-    return heightmap{settings.width, settings.depth, settings.cell_size, std::move(heights)};
+    return physics::heightmap{settings.width, settings.depth, settings.cell_size, std::move(heights)};
   }
 
   const auto half_extent_x = static_cast<std::float_t>(settings.width - 1u) * settings.cell_size * 0.5f;
@@ -47,7 +47,7 @@ struct heightmap_generator_settings {
     }
   }
 
-  return heightmap{settings.width, settings.depth, settings.cell_size, std::move(heights)};
+  return physics::heightmap{settings.width, settings.depth, settings.cell_size, std::move(heights)};
 }
 
 } // namespace sbx::terrain

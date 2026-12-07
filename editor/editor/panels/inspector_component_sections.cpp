@@ -33,7 +33,7 @@
 
 #include <libsbx/particles/components.hpp>
 
-#include <libsbx/terrain/heightmap.hpp>
+#include <libsbx/physics/terrain/heightmap.hpp>
 
 #include <libsbx/physics/collider.hpp>
 #include <libsbx/physics/rigidbody.hpp>

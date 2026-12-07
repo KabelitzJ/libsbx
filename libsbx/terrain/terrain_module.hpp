@@ -22,7 +22,7 @@
 
 #include <libsbx/physics/physics_module.hpp>
 
-#include <libsbx/terrain/heightmap.hpp>
+#include <libsbx/physics/terrain/heightmap.hpp>
 #include <libsbx/terrain/heightmap_generator.hpp>
 
 namespace sbx::terrain {
@@ -69,7 +69,7 @@ public:
     return _heightmap != nullptr;
   }
 
-  [[nodiscard]] auto heightmap() const noexcept -> std::shared_ptr<const terrain::heightmap> {
+  [[nodiscard]] auto heightmap() const noexcept -> std::shared_ptr<const physics::heightmap> {
     return _heightmap;
   }
 
@@ -81,9 +81,9 @@ public:
 
 private:
 
-  auto _rebuild(std::shared_ptr<terrain::heightmap> map) -> void;
+  auto _rebuild(std::shared_ptr<physics::heightmap> map) -> void;
 
-  std::shared_ptr<terrain::heightmap> _heightmap{};
+  std::shared_ptr<physics::heightmap> _heightmap{};
   scenes::node _terrain_node{};
 
 }; // class terrain_module

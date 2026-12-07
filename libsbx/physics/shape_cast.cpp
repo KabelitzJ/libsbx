@@ -81,7 +81,7 @@ auto cast_against_triangle_mesh(const convex_shape& shape, const transform& pose
   return best;
 }
 
-auto cast_against_heightfield(const convex_shape& shape, const transform& pose, const math::vector3& direction, std::float_t max_distance, const terrain::heightmap& map) -> std::optional<shape_cast_hit> {
+auto cast_against_heightfield(const convex_shape& shape, const transform& pose, const math::vector3& direction, std::float_t max_distance, const physics::heightmap& map) -> std::optional<shape_cast_hit> {
   auto best = std::optional<shape_cast_hit>{};
 
   for_each_heightfield_triangle(map, swept_aabb(shape, pose, direction * max_distance), [&](const triangle& candidate) {

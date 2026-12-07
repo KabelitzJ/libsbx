@@ -623,6 +623,7 @@ target_sources(
       "${PROJECT_SOURCE_DIR}/libsbx/physics/nav/proximity_grid.hpp"
       "${PROJECT_SOURCE_DIR}/libsbx/physics/physics_debug.hpp"
       "${PROJECT_SOURCE_DIR}/libsbx/physics/component_registration.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/physics/terrain/heightmap.hpp"
       "${PROJECT_SOURCE_DIR}/libsbx/physics/physics_module.hpp"
       "${PROJECT_SOURCE_DIR}/libsbx/physics/quickhull.hpp"
       "${PROJECT_SOURCE_DIR}/libsbx/physics/raycast.hpp"
@@ -735,7 +736,6 @@ target_sources(
       "${PROJECT_SOURCE_DIR}/libsbx/signals/slot_state.hpp"
       "${PROJECT_SOURCE_DIR}/libsbx/signals/to_weak.hpp"
 
-      "${PROJECT_SOURCE_DIR}/libsbx/terrain/heightmap.hpp"
       "${PROJECT_SOURCE_DIR}/libsbx/terrain/heightmap_generator.hpp"
       "${PROJECT_SOURCE_DIR}/libsbx/terrain/terrain_chunking.hpp"
       "${PROJECT_SOURCE_DIR}/libsbx/terrain/terrain_module.hpp"

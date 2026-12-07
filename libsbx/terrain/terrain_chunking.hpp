@@ -14,7 +14,7 @@
 #include <libsbx/assets/mesh.hpp>
 #include <libsbx/assets/material.hpp>
 
-#include <libsbx/terrain/heightmap.hpp>
+#include <libsbx/physics/terrain/heightmap.hpp>
 
 namespace sbx::terrain {
 
@@ -32,7 +32,7 @@ struct terrain_mesh_data {
  * terrain sizes this system targets. Front-face winding matches the engine's counter_clockwise
  * convention (opaque_pass.cpp) as seen from above.
  */
-[[nodiscard]] inline auto build_terrain_mesh(const heightmap& map, assets::material_handle material) -> terrain_mesh_data {
+[[nodiscard]] inline auto build_terrain_mesh(const physics::heightmap& map, assets::material_handle material) -> terrain_mesh_data {
   auto data = terrain_mesh_data{};
 
   const auto width = map.width();

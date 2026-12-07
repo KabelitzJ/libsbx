@@ -10,7 +10,7 @@
 #include <libsbx/math/ray.hpp>
 #include <libsbx/math/vector3.hpp>
 
-#include <libsbx/terrain/heightmap.hpp>
+#include <libsbx/physics/terrain/heightmap.hpp>
 
 #include <libsbx/physics/character_controller.hpp>
 #include <libsbx/physics/gjk.hpp>
@@ -64,7 +64,7 @@ TEST(physics_queries_test, cast_convex_reports_time_of_impact) {
 
 TEST(physics_queries_test, cast_against_flat_heightfield) {
   // 5x5 samples, 1 m cells, all at height 2: a capsule dropped from y = 10 lands with its bottom on y = 2.
-  const auto map = terrain::heightmap{5u, 5u, 1.0f, std::vector<std::float_t>(25u, 2.0f)};
+  const auto map = physics::heightmap{5u, 5u, 1.0f, std::vector<std::float_t>(25u, 2.0f)};
 
   const auto hit = cast_against_heightfield(capsule{0.5f, 0.5f}, at({0.3f, 10.0f, -0.4f}), math::vector3{0.0f, -1.0f, 0.0f}, 20.0f, map);
 

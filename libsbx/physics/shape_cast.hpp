@@ -13,7 +13,7 @@
 #include <libsbx/math/vector3.hpp>
 #include <libsbx/math/volume.hpp>
 
-#include <libsbx/terrain/heightmap.hpp>
+#include <libsbx/physics/terrain/heightmap.hpp>
 
 #include <libsbx/physics/gjk.hpp>
 #include <libsbx/physics/mesh_collision_cache.hpp>
@@ -56,7 +56,7 @@ struct shape_cast_hit {
  * The heightmap is centered on the world origin, the same assumption raycast_heightfield makes.
  */
 template<typename Visit>
-auto for_each_heightfield_triangle(const terrain::heightmap& map, const math::volume& world_bounds, Visit&& visit) -> void {
+auto for_each_heightfield_triangle(const physics::heightmap& map, const math::volume& world_bounds, Visit&& visit) -> void {
   if (map.width() < 2u || map.depth() < 2u || map.cell_size() <= math::epsilonf) {
     return;
   }
@@ -115,7 +115,7 @@ auto for_each_heightfield_triangle(const terrain::heightmap& map, const math::vo
 [[nodiscard]] auto cast_against_triangle_mesh(const convex_shape& shape, const transform& pose, const math::vector3& direction, std::float_t max_distance, const mesh_collision_data& mesh, const transform& mesh_pose) -> std::optional<shape_cast_hit>;
 
 /** @brief Same as cast_convex, against the terrain triangles under the sweep. */
-[[nodiscard]] auto cast_against_heightfield(const convex_shape& shape, const transform& pose, const math::vector3& direction, std::float_t max_distance, const terrain::heightmap& map) -> std::optional<shape_cast_hit>;
+[[nodiscard]] auto cast_against_heightfield(const convex_shape& shape, const transform& pose, const math::vector3& direction, std::float_t max_distance, const physics::heightmap& map) -> std::optional<shape_cast_hit>;
 
 /** @brief Calls visit(const triangle&, const transform& mesh_pose) with every mesh triangle whose BVH leaf overlaps @p world_bounds. Triangles are in the mesh's local space. */
 template<typename Visit>

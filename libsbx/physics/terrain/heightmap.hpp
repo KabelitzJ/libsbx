@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Jonas Kabelitz
-#ifndef LIBSBX_TERRAIN_HEIGHTMAP_HPP_
-#define LIBSBX_TERRAIN_HEIGHTMAP_HPP_
+#ifndef LIBSBX_PHYSICS_TERRAIN_HEIGHTMAP_HPP_
+#define LIBSBX_PHYSICS_TERRAIN_HEIGHTMAP_HPP_
 
 #include <algorithm>
 #include <cstdint>
@@ -11,14 +11,14 @@
 #include <libsbx/math/vector2.hpp>
 #include <libsbx/math/vector3.hpp>
 
-namespace sbx::terrain {
+namespace sbx::physics {
 
 /**
- * @brief A regular grid of height samples, cell_size apart, centered on the world origin. The
- * single source of truth for a terrain's shape -- chunk mesh generation (terrain_chunking.hpp),
- * the heightfield_collider raycast (physics/raycast.hpp), and elevation sampling exposed to C#
- * (Terrain.SampleHeight/SampleNormal) all read through this. Immutable once built; a future sculpt
- * tool would replace the whole heightmap (shared via std::shared_ptr) rather than mutate in place.
+ * @brief A regular grid of height samples, cell_size apart, centered on the world origin.
+ *
+ * The single source of truth for a terrain's shape — chunk mesh generation (terrain/terrain_chunking.hpp), the heightfield_collider raycast (physics/raycast.hpp), and elevation sampling exposed to C# (Terrain.SampleHeight/SampleNormal) all read through this.
+ * It lives in physics because heightfield colliders hold one, and terrain already depends on physics.
+ * Immutable once built; a future sculpt tool would replace the whole heightmap (shared via std::shared_ptr) rather than mutate in place.
  */
 class heightmap final {
 
@@ -124,6 +124,6 @@ private:
 
 }; // class heightmap
 
-} // namespace sbx::terrain
+} // namespace sbx::physics
 
-#endif // LIBSBX_TERRAIN_HEIGHTMAP_HPP_
+#endif // LIBSBX_PHYSICS_TERRAIN_HEIGHTMAP_HPP_

@@ -231,7 +231,7 @@ auto gather_convex_shape(const convex_shape& shape, const transform& pose, std::
   ), shape);
 }
 
-auto triangulate_heightfield(const terrain::heightmap& map, std::pmr::vector<math::vector3>& vertices, std::pmr::vector<std::uint32_t>& indices) -> void {
+auto triangulate_heightfield(const physics::heightmap& map, std::pmr::vector<math::vector3>& vertices, std::pmr::vector<std::uint32_t>& indices) -> void {
   const auto width = map.width();
   const auto depth = map.depth();
 

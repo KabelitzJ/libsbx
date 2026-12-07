@@ -286,7 +286,7 @@ auto raycast_triangle_mesh(const mesh_collision_data& mesh, const transform& mes
   return shape_raycast_hit{best->t, world_ray.point_at(best->t), math::vector3::normalized(world_normal_direction)};
 }
 
-auto raycast_heightfield(const terrain::heightmap& map, const math::ray& world_ray, std::float_t max_distance) -> std::optional<shape_raycast_hit> {
+auto raycast_heightfield(const physics::heightmap& map, const math::ray& world_ray, std::float_t max_distance) -> std::optional<shape_raycast_hit> {
   if (map.cell_size() <= math::epsilonf) {
     return std::nullopt;
   }

@@ -19,7 +19,7 @@
 namespace sbx::scenes {
 
 scenes_module::scenes_module() {
-
+  register_components(_components);
 }
 
 scenes_module::~scenes_module() { 

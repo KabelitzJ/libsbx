@@ -17,6 +17,8 @@
 #include <libsbx/scenes/scene.hpp>
 #include <libsbx/scenes/scene_serializer.hpp>
 
+#include "test_components.hpp"
+
 // No mesh or material, so the scenes load without an engine.
 
 namespace scenes = sbx::scenes;
@@ -46,10 +48,10 @@ TEST(instanced_mesh_renderer, instances_survive_a_save_and_load_exactly) {
   renderer.lod_bias = 2.0f;
   renderer.data = std::make_shared<const std::vector<scenes::instance_data>>(make_instances(257u));
 
-  const auto text = scenes::scene_serializer::serialize(source);
+  const auto text = scenes::scene_serializer::serialize(sbx::scenes::test::components(), source);
 
   auto loaded = scenes::scene{"Loaded"};
-  scenes::scene_serializer::load(loaded, YAML::Load(text));
+  scenes::scene_serializer::load(sbx::scenes::test::components(), loaded, YAML::Load(text));
 
   const auto loaded_field = loaded.find(field.id());
   ASSERT_TRUE(loaded_field.is_valid());
@@ -61,14 +63,14 @@ TEST(instanced_mesh_renderer, instances_survive_a_save_and_load_exactly) {
   EXPECT_EQ(loaded_renderer.lod_bias, 2.0f);
 
   // Same instances, same text: the editor's unsaved-changes check stays quiet.
-  EXPECT_EQ(scenes::scene_serializer::serialize(loaded), text);
+  EXPECT_EQ(scenes::scene_serializer::serialize(sbx::scenes::test::components(), loaded), text);
 }
 
 TEST(instanced_mesh_renderer, an_empty_renderer_writes_no_instances) {
   auto source = scenes::scene{"Source"};
   source.create_node("Empty").add_component<scenes::instanced_mesh_renderer>();
 
-  const auto text = scenes::scene_serializer::serialize(source);
+  const auto text = scenes::scene_serializer::serialize(sbx::scenes::test::components(), source);
 
   EXPECT_NE(text.find("instanced_mesh_renderer"), std::string::npos);
   EXPECT_EQ(text.find("instances:"), std::string::npos);

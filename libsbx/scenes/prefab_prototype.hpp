@@ -21,6 +21,9 @@
 
 #include <libsbx/assets/prefab.hpp>
 
+#include <libsbx/memory/observer_ptr.hpp>
+
+#include <libsbx/scenes/component_registry.hpp>
 #include <libsbx/scenes/components.hpp>
 #include <libsbx/scenes/node.hpp>
 #include <libsbx/scenes/scene.hpp>
@@ -180,6 +183,14 @@ class prefab_prototype_cache {
 public:
 
   /**
+   * @brief Creates an empty cache.
+   *
+   * @param components The serializable components prototypes are built with; must outlive the cache.
+   */
+  explicit prefab_prototype_cache(const component_registry& components)
+  : _components{memory::make_observer(components)} { }
+
+  /**
    * @brief The prototype of a prefab's current version, built from its snapshot on first use and after every change.
    *
    * @param prefab The prefab.
@@ -200,7 +211,9 @@ public:
 
 private:
 
-  [[nodiscard]] static auto _build(const assets::prefab_handle& prefab) -> prefab_prototype;
+  [[nodiscard]] auto _build(const assets::prefab_handle& prefab) const -> prefab_prototype;
+
+  memory::observer_ptr<const component_registry> _components;
 
   // Keyed by the prefab record: unsaved prefabs have no id yet, and a record outlives every handle to it.
   std::unordered_map<const assets::prefab*, prefab_prototype> _prototypes{};

@@ -9,6 +9,8 @@
 #include <libsbx/math/quaternion.hpp>
 #include <libsbx/math/vector3.hpp>
 
+#include <libsbx/reflection/annotations.hpp>
+
 #include <libsbx/assets/mesh.hpp>
 
 #include <libsbx/terrain/heightmap.hpp>
@@ -41,7 +43,7 @@ struct mesh_collider {
   math::quaternion rotation{math::quaternion::identity};
   std::float_t friction{0.5f};
   std::float_t restitution{0.0f};
-  bool is_convex{false};
+  [[=reflection::rename("convex")]] bool is_convex{false};
 
   // See shape_collider::is_trigger.
   bool is_trigger{false};

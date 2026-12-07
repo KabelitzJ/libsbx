@@ -96,7 +96,7 @@ auto prefab_prototype_cache::clear() -> void {
   _prototypes.clear();
 }
 
-auto prefab_prototype_cache::_build(const assets::prefab_handle& prefab) -> prefab_prototype {
+auto prefab_prototype_cache::_build(const assets::prefab_handle& prefab) const -> prefab_prototype {
   SBX_PROFILE_SCOPE("prefab_prototype_cache::build");
 
   auto prototype = prefab_prototype{};
@@ -112,7 +112,7 @@ auto prefab_prototype_cache::_build(const assets::prefab_handle& prefab) -> pref
   prototype.nodes_scene = std::make_unique<scene>("Prefab Prototype");
 
   auto snapshot_to_prototype = std::unordered_map<math::uuid, math::uuid>{};
-  auto root = scene_serializer::instantiate_prefab(*prototype.nodes_scene, prefab, std::nullopt, memory::make_observer(snapshot_to_prototype));
+  auto root = scene_serializer::instantiate_prefab(*_components, *prototype.nodes_scene, prefab, std::nullopt, memory::make_observer(snapshot_to_prototype));
 
   if (!root.is_valid()) {
     prototype.nodes_scene.reset();

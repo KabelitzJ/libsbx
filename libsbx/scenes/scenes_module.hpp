@@ -29,6 +29,7 @@
 
 #include <libsbx/assets/assets_module.hpp>
 
+#include <libsbx/scenes/component_registry.hpp>
 #include <libsbx/scenes/scene.hpp>
 #include <libsbx/scenes/prefab_prototype.hpp>
 #include <libsbx/scenes/debug_draw.hpp>
@@ -255,6 +256,15 @@ public:
     return _debug_draw;
   }
 
+  /**
+   * @brief The serializable component types, filled by register_components() on construction.
+   *
+   * @return The registry.
+   */
+  [[nodiscard]] auto components() const noexcept -> const component_registry& {
+    return _components;
+  }
+
   /** @brief The prototypes prefab instantiation copies from, one per prefab version in use. Main thread only. */
   [[nodiscard]] auto prefab_prototypes() noexcept -> prefab_prototype_cache& {
     return _prefab_prototypes;
@@ -318,8 +328,10 @@ private:
 
   scene _scene{};
 
+  component_registry _components{};
+
   // Never part of _scene: prototype scenes stay invisible to every system.
-  prefab_prototype_cache _prefab_prototypes{};
+  prefab_prototype_cache _prefab_prototypes{_components};
 
   scene_set _scene_set{{loaded_scene{1u, {}, "Scene"}}, 1u, 2u};
   std::vector<pending_operation> _pending_operations{};

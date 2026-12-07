@@ -90,9 +90,9 @@ struct ui_button {
   math::color hovered_color{0.35f, 0.35f, 0.35f, 1.0f};
   math::color pressed_color{0.15f, 0.15f, 0.15f, 1.0f};
 
-  bool is_hovered{false};
-  bool is_pressed{false};
-  bool was_clicked{false};
+  [[=reflection::skip]] bool is_hovered{false};
+  [[=reflection::skip]] bool is_pressed{false};
+  [[=reflection::skip]] bool was_clicked{false};
 }; // struct ui_button
 
 struct ui_toggle {
@@ -102,7 +102,7 @@ struct ui_toggle {
   math::color off_color{0.25f, 0.25f, 0.25f, 1.0f};
   math::uuid group{};
 
-  bool is_pressed{false};
+  [[=reflection::skip]] bool is_pressed{false};
 }; // struct ui_toggle
 
 enum class [[=reflection::named]] slider_direction : std::uint8_t {
@@ -120,7 +120,7 @@ struct ui_slider {
   math::color track_color{0.15f, 0.15f, 0.15f, 1.0f};
   math::color fill_color{0.20f, 0.55f, 0.85f, 1.0f};
 
-  bool is_dragging{false};
+  [[=reflection::skip]] bool is_dragging{false};
 }; // struct ui_slider
 
 struct ui_scrollbar {
@@ -131,7 +131,7 @@ struct ui_scrollbar {
   math::color track_color{0.15f, 0.15f, 0.15f, 1.0f};
   math::color handle_color{0.35f, 0.35f, 0.35f, 1.0f};
 
-  bool is_dragging{false};
+  [[=reflection::skip]] bool is_dragging{false};
 }; // struct ui_scrollbar
 
 struct ui_scroll_rect {
@@ -140,9 +140,9 @@ struct ui_scroll_rect {
   bool vertical{true};
   math::vector2 normalized_position{0.0f, 0.0f};
 
-  bool is_dragging{false};
-  math::vector2 drag_start_mouse{0.0f, 0.0f};
-  math::vector2 drag_start_normalized{0.0f, 0.0f};
+  [[=reflection::skip]] bool is_dragging{false};
+  [[=reflection::skip]] math::vector2 drag_start_mouse{0.0f, 0.0f};
+  [[=reflection::skip]] math::vector2 drag_start_normalized{0.0f, 0.0f};
 }; // struct ui_scroll_rect
 
 struct layout_element {

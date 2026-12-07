@@ -359,6 +359,8 @@ target_sources(
     "${PROJECT_SOURCE_DIR}/libsbx/render/ui/widgets/asset_picker.cpp"
     "${PROJECT_SOURCE_DIR}/libsbx/render/ui/widgets/animation_parameter_widgets.cpp"
 
+    "${PROJECT_SOURCE_DIR}/libsbx/scenes/component_codec.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/scenes/components.cpp"
     "${PROJECT_SOURCE_DIR}/libsbx/scenes/instance_buffer.cpp"
     "${PROJECT_SOURCE_DIR}/libsbx/scenes/instance_populate.cpp"
     "${PROJECT_SOURCE_DIR}/libsbx/scenes/prefab_prototype.cpp"
@@ -678,6 +680,9 @@ target_sources(
       "${PROJECT_SOURCE_DIR}/libsbx/render/ui/widgets/asset_picker.hpp"
       "${PROJECT_SOURCE_DIR}/libsbx/render/ui/widgets/animation_parameter_widgets.hpp"
 
+      "${PROJECT_SOURCE_DIR}/libsbx/scenes/annotations.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/scenes/component_codec.hpp"
+      "${PROJECT_SOURCE_DIR}/libsbx/scenes/component_registry.hpp"
       "${PROJECT_SOURCE_DIR}/libsbx/scenes/components.hpp"
       "${PROJECT_SOURCE_DIR}/libsbx/scenes/instance_buffer.hpp"
       "${PROJECT_SOURCE_DIR}/libsbx/scenes/post_process.hpp"

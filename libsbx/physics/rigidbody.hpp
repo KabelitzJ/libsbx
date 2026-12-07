@@ -30,11 +30,11 @@ enum class [[=reflection::named]] collision_detection_mode : std::uint8_t {
 
 /** @brief A rigid body: mass, velocities and the solver's accumulators and derived state. It only collides together with a shape_collider or mesh_collider. */
 struct rigidbody {
-  body_type type{body_type::dynamic_body};
+  [[=reflection::rename("body_type")]] body_type type{body_type::dynamic_body};
 
   std::float_t inverse_mass{1.0f};
 
-  math::vector3 local_inverse_inertia{1.0f, 1.0f, 1.0f};
+  [[=reflection::skip]] math::vector3 local_inverse_inertia{1.0f, 1.0f, 1.0f};
 
   math::vector3 linear_velocity{math::vector3::zero};
   math::vector3 angular_velocity{math::vector3::zero};
@@ -45,12 +45,12 @@ struct rigidbody {
 
   collision_detection_mode collision_detection{collision_detection_mode::discrete};
 
-  math::vector3 force_accumulator{math::vector3::zero};
-  math::vector3 torque_accumulator{math::vector3::zero};
-  math::matrix3x3 world_inverse_inertia{math::matrix3x3::identity};
+  [[=reflection::skip]] math::vector3 force_accumulator{math::vector3::zero};
+  [[=reflection::skip]] math::vector3 torque_accumulator{math::vector3::zero};
+  [[=reflection::skip]] math::matrix3x3 world_inverse_inertia{math::matrix3x3::identity};
 
-  bool is_sleeping{false};
-  std::float_t sleep_timer{0.0f};
+  [[=reflection::skip]] bool is_sleeping{false};
+  [[=reflection::skip]] std::float_t sleep_timer{0.0f};
 }; // struct rigidbody
 
 /**

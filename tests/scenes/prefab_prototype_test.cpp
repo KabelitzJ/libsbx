@@ -20,6 +20,8 @@
 #include <libsbx/scenes/scene.hpp>
 #include <libsbx/scenes/scene_serializer.hpp>
 
+#include "test_components.hpp"
+
 // Asset-free components only, so no running engine is needed.
 
 namespace scenes = sbx::scenes;
@@ -38,7 +40,7 @@ auto make_unit_prefab() -> assets::prefab_handle {
   head.set_parent(body);
   head.add_component<scenes::camera>().fov_degrees = 70.0f;
 
-  return assets::prefab_handle{std::make_shared<assets::prefab>(scenes::scene_serializer::serialize_subtree(source, unit), math::uuid::create(), "Unit")};
+  return assets::prefab_handle{std::make_shared<assets::prefab>(scenes::scene_serializer::serialize_subtree(sbx::scenes::test::components(), source, unit), math::uuid::create(), "Unit")};
 }
 
 TEST(prefab_prototype, copies_values_and_presence) {
@@ -109,7 +111,7 @@ TEST(prefab_prototype, reports_uncopied_components) {
 }
 
 TEST(prefab_prototype_cache, builds_once_per_version) {
-  auto cache = scenes::prefab_prototype_cache{};
+  auto cache = scenes::prefab_prototype_cache{sbx::scenes::test::components()};
   const auto prefab = make_unit_prefab();
 
   const auto& first = cache.prototype_of(prefab);
@@ -125,7 +127,7 @@ TEST(prefab_prototype_cache, builds_once_per_version) {
 }
 
 TEST(prefab_prototype_cache, orders_parents_first_and_keeps_prefab_content) {
-  auto cache = scenes::prefab_prototype_cache{};
+  auto cache = scenes::prefab_prototype_cache{sbx::scenes::test::components()};
   const auto prefab = make_unit_prefab();
 
   const auto& prototype = cache.prototype_of(prefab);
@@ -153,7 +155,7 @@ TEST(prefab_prototype_cache, orders_parents_first_and_keeps_prefab_content) {
 }
 
 TEST(prefab_prototype_cache, prunes_prototypes_of_released_prefabs) {
-  auto cache = scenes::prefab_prototype_cache{};
+  auto cache = scenes::prefab_prototype_cache{sbx::scenes::test::components()};
 
   // Created first and alive throughout, so the released one below can't reuse its address.
   const auto kept = make_unit_prefab();
@@ -183,7 +185,7 @@ auto child_named(scenes::scene& scene, scenes::node parent, const std::string& n
 }
 
 TEST(instantiate_prefab_prototype, builds_the_same_tree_with_fresh_ids) {
-  auto cache = scenes::prefab_prototype_cache{};
+  auto cache = scenes::prefab_prototype_cache{sbx::scenes::test::components()};
   auto target = scenes::scene{"Target"};
   const auto prefab = make_unit_prefab();
 
@@ -212,7 +214,7 @@ TEST(instantiate_prefab_prototype, builds_the_same_tree_with_fresh_ids) {
 }
 
 TEST(instantiate_prefab_prototype, keeps_a_given_root_id) {
-  auto cache = scenes::prefab_prototype_cache{};
+  auto cache = scenes::prefab_prototype_cache{sbx::scenes::test::components()};
   auto target = scenes::scene{"Target"};
   const auto root_id = math::uuid::create();
 
@@ -233,9 +235,9 @@ TEST(instantiate_prefab_prototype, points_references_inside_the_prefab_at_the_in
   group_node.set_parent(unit);
   toggle_node.add_component<sbx::canvas::ui_toggle>().group = group_node.id();
 
-  const auto prefab = assets::prefab_handle{std::make_shared<assets::prefab>(scenes::scene_serializer::serialize_subtree(source, unit), math::uuid::create(), "Toggles")};
+  const auto prefab = assets::prefab_handle{std::make_shared<assets::prefab>(scenes::scene_serializer::serialize_subtree(sbx::scenes::test::components(), source, unit), math::uuid::create(), "Toggles")};
 
-  auto cache = scenes::prefab_prototype_cache{};
+  auto cache = scenes::prefab_prototype_cache{sbx::scenes::test::components()};
   auto target = scenes::scene{"Target"};
 
   auto root = scenes::instantiate_prefab_prototype(target, prefab, cache);

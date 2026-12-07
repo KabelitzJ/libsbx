@@ -31,6 +31,7 @@
 
 #include <libsbx/assets/material.hpp>
 
+#include <libsbx/scenes/annotations.hpp>
 #include <libsbx/scenes/post_process.hpp>
 #include <libsbx/scenes/instance_buffer.hpp>
 #include <libsbx/assets/mesh.hpp>
@@ -518,7 +519,7 @@ struct spot_light {
  */
 struct decal {
   assets::texture2d_handle albedo{}; // sRGB, its alpha masks the decal; none projects the color alone
-  assets::texture2d_handle normal{}; // tangent-space normal map, in the decal's X/Y
+  [[=linear_texture]] assets::texture2d_handle normal{}; // tangent-space normal map, in the decal's X/Y
   math::color color{1.0f, 1.0f, 1.0f, 1.0f}; // multiplies albedo
   std::float_t opacity{1.0f};
   std::float_t normal_strength{1.0f};
@@ -589,12 +590,12 @@ struct particle_effect {
   assets::particle_effect_handle effect{};
   particle_playback_state playback{particle_playback_state::playing};
   bool loop{true};
-  std::float_t elapsed{0.0f};
+  [[=reflection::skip]] std::float_t elapsed{0.0f};
   std::float_t duration{5.0f}; // Ignored while looping; otherwise emission stops once elapsed reaches this.
-  std::vector<particle_emitter> emitters{};
+  [[=reflection::skip]] std::vector<particle_emitter> emitters{};
   // Runtime-only, not persisted: set once by a sub_emitter_binding with inherit_velocity, added to
   // every particle this effect's emitters roll for as long as it exists.
-  math::vector3 inherited_velocity{0.0f, 0.0f, 0.0f};
+  [[=reflection::skip]] math::vector3 inherited_velocity{0.0f, 0.0f, 0.0f};
 }; // struct particle_effect
 
 enum class [[=reflection::named]] audio_playback_state : std::uint8_t {
@@ -630,13 +631,12 @@ struct audio_source {
   audio_rolloff rolloff{audio_rolloff::inverse};
   std::float_t doppler_level{1.0f};
   std::uint8_t priority{128u}; // 0 is most important; a full voice pool takes voices from the highest values first
-  // Runtime-only, not persisted.
-  audio_playback_state playback{audio_playback_state::stopped};
-  bool restart{false}; // set by a play request so an already-playing source starts over
-  bool seek{false}; // set alongside a new time so the playing voice jumps there
-  bool awoken{false}; // play_on_awake has been evaluated
-  std::float_t time{0.0f}; // playback position in seconds; keeps advancing while the source has no voice
-  audio_voice_ref voice{};
+  [[=reflection::skip]] audio_playback_state playback{audio_playback_state::stopped};
+  [[=reflection::skip]] bool restart{false}; // set by a play request so an already-playing source starts over
+  [[=reflection::skip]] bool seek{false}; // set alongside a new time so the playing voice jumps there
+  [[=reflection::skip]] bool awoken{false}; // play_on_awake has been evaluated
+  [[=reflection::skip]] std::float_t time{0.0f}; // playback position in seconds; keeps advancing while the source has no voice
+  [[=reflection::skip]] audio_voice_ref voice{};
 }; // struct audio_source
 
 /** @brief Where the scene is heard from. Without one, the active camera listens. */

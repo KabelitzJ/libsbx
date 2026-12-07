@@ -8,12 +8,16 @@
 
 #include <libsbx/math/color.hpp>
 
+#include <libsbx/reflection/annotations.hpp>
+
 #include <libsbx/assets/texture2d.hpp>
+
+#include <libsbx/scenes/annotations.hpp>
 
 namespace sbx::scenes {
 
 /** @brief Screen-space anti-aliasing after tonemapping, on top of the project's MSAA. FXAA also smooths shader and alpha-cutout edges, at the cost of some sharpness. */
-enum class post_anti_aliasing : std::uint8_t {
+enum class [[=reflection::named]] post_anti_aliasing : std::uint8_t {
   none,
   fxaa
 }; // enum class post_anti_aliasing
@@ -42,7 +46,7 @@ struct post_process_settings {
    * max_blur is the full blur's radius as a fraction of the screen height.
    */
   struct depth_of_field_settings {
-    enum class focus_mode : std::uint8_t {
+    enum class [[=reflection::named]] focus_mode : std::uint8_t {
       distance,
       screen_band
     }; // enum class focus_mode
@@ -64,7 +68,7 @@ struct post_process_settings {
    * No lookup table (and 1 / 1) = unchanged.
    */
   struct color_grading_settings {
-    assets::texture2d_handle lut{};
+    [[=linear_texture]] assets::texture2d_handle lut{};
     std::float_t lut_contribution{1.0f};
     std::float_t contrast{1.0f};
     std::float_t saturation{1.0f};

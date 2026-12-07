@@ -9,6 +9,8 @@
 
 #include <libsbx/math/vector3.hpp>
 
+#include <libsbx/reflection/annotations.hpp>
+
 #include <libsbx/scenes/node.hpp>
 
 #include <libsbx/physics/shapes.hpp>
@@ -32,13 +34,12 @@ struct character_controller {
   std::float_t slope_limit{45.0f}; // degrees; steeper surfaces are walls
   std::float_t step_offset{0.3f}; // the tallest step it walks up
   std::float_t min_move_distance{0.001f};
-  // Runtime-only, not persisted.
-  bool is_grounded{false};
-  std::uint8_t collision_flags{0u}; // collision_below | collision_above | collision_sides, from the last move
-  math::vector3 velocity{math::vector3::zero}; // the last move's actual motion per second, over one fixed step
-  math::vector3 ground_normal{math::vector3::up};
-  std::float_t fall_speed{0.0f}; // simple_move's accumulated gravity
-  math::vector3 pending_motion{math::vector3::zero}; // world-space root motion from the node's animator, moved by the next fixed step
+  [[=reflection::skip]] bool is_grounded{false};
+  [[=reflection::skip]] std::uint8_t collision_flags{0u}; // collision_below | collision_above | collision_sides, from the last move
+  [[=reflection::skip]] math::vector3 velocity{math::vector3::zero}; // the last move's actual motion per second, over one fixed step
+  [[=reflection::skip]] math::vector3 ground_normal{math::vector3::up};
+  [[=reflection::skip]] std::float_t fall_speed{0.0f}; // simple_move's accumulated gravity
+  [[=reflection::skip]] math::vector3 pending_motion{math::vector3::zero}; // world-space root motion from the node's animator, moved by the next fixed step
 }; // struct character_controller
 
 [[nodiscard]] inline auto controller_capsule(const character_controller& controller) -> capsule {

@@ -7,6 +7,8 @@
 
 #include <libsbx/math/vector3.hpp>
 
+#include <libsbx/reflection/annotations.hpp>
+
 #include <libsbx/physics/nav/local_boundary.hpp>
 #include <libsbx/physics/nav/path_corridor.hpp>
 
@@ -30,14 +32,14 @@ struct nav_agent {
   bool obstacle_avoidance_enabled{true};
   bool separation_enabled{true};
 
-  nav_agent_state state{nav_agent_state::idle};
-  math::vector3 target{};
-  math::vector3 velocity{};
-  std::float_t target_replan_timer{0.0f};
-  std::float_t arrival_settle_timer{0.0f};
+  [[=reflection::skip]] nav_agent_state state{nav_agent_state::idle};
+  [[=reflection::skip]] math::vector3 target{};
+  [[=reflection::skip]] math::vector3 velocity{};
+  [[=reflection::skip]] std::float_t target_replan_timer{0.0f};
+  [[=reflection::skip]] std::float_t arrival_settle_timer{0.0f};
 
-  path_corridor corridor{};
-  local_boundary boundary{};
+  [[=reflection::skip]] path_corridor corridor{};
+  [[=reflection::skip]] local_boundary boundary{};
 }; // struct nav_agent
 
 } // namespace sbx::physics

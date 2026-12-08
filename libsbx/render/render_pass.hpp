@@ -70,9 +70,20 @@ inline constexpr auto local_shadow_atlas_resolution = std::uint32_t{4096u};
 inline constexpr auto shadow_pcf_quality = std::uint32_t{0u};
 
 /** @brief Per-frame state handed to every pass, filled once by the module before the pass list runs. */
+/** @brief One camera's finished image as the screen output composites it. */
+struct screen_view {
+  scenes::pixel_rect rect{};
+  std::uint32_t image_index{0u};
+  bool is_transparent{false};
+}; // struct screen_view
+
 struct render_context {
   memory::observer_ptr<graphics::command_buffer> command_buffer;
   memory::observer_ptr<const render_packet> packet;
+  memory::observer_ptr<const view_packet> view;
+
+  // The screen output's inputs, in drawing order; only set while the output is recorded.
+  std::span<const screen_view> screen_views{};
 
   std::uint64_t frame_index{0u};
   std::uint32_t slot{0u};
@@ -281,6 +292,17 @@ using custom_pipeline_resolver = std::function<memory::observer_ptr<graphics::gr
  */
 [[nodiscard]] auto resolve_custom_pipeline(const material_shader_source& source, std::span<const graphics::shader_compiler::entry_point_request> entry_points, graphics::graphics_pipeline::create_info pipeline_template, std::string_view pass_label) -> memory::observer_ptr<graphics::graphics_pipeline>;
 
+/**
+ * @brief Draws unculled commands directly, one draw per command, skipping instanced ones (which only exist culled).
+ *
+ * Camera draws skip commands whose layer is outside the view camera's culling mask.
+ *
+ * @param context The frame's render context.
+ * @param commands The commands to draw.
+ * @param pipelines The pass's pipelines, indexed by draw_command::pipeline_id (bit 0 double-sided, bit 1 unlit).
+ * @param cascade_index The shadow view drawn into, or 0xFFFFFFFF for the camera.
+ * @param resolve_custom_pipeline Resolver for custom-shader materials.
+ */
 auto submit_draw_commands(render_context& context, const std::vector<draw_command>& commands, const std::array<memory::observer_ptr<graphics::graphics_pipeline>, 4u>& pipelines, std::uint32_t cascade_index = 0xFFFFFFFFu, const custom_pipeline_resolver& resolve_custom_pipeline = {}) -> void;
 
 /**

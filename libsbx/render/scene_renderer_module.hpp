@@ -4,9 +4,9 @@
 #define LIBSBX_RENDER_SCENE_RENDERER_MODULE_HPP_
 
 #include <array>
-#include <atomic>
 #include <cstdint>
 #include <deque>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <span>
@@ -42,8 +42,18 @@
 #include <libsbx/render/compositor.hpp>
 #include <libsbx/render/particles/particle_pool.hpp>
 #include <libsbx/render/probes/cubemap_capture.hpp>
+#include <libsbx/render/render_view.hpp>
 
 namespace sbx::render {
+
+/** @brief One view's cost in the last frame it was read back. */
+struct view_statistics {
+  math::uuid camera{math::uuid::nil()}; // nil for the editor's camera
+  math::vector2u extent{0u, 0u};
+  bool has_target{false};
+  std::float_t gpu_time_ms{0.0f};
+  pipeline_statistics pipeline{};
+}; // struct view_statistics
 
 /**
  * @brief Renders the active scene into an offscreen final_image every frame; knows nothing about the swapchain or ImGui.
@@ -83,12 +93,12 @@ public:
   }
 
   /**
-   * @brief The final tonemapped image; the editor samples it for its Viewport panel.
+   * @brief The screen output: every screen camera's image in its viewport rectangle, with the screen canvases on top; the editor samples it for its Viewport panel.
    *
    * @return The image.
    */
   [[nodiscard]] auto final_image() const noexcept -> graphics::image_handle {
-    return _final_image;
+    return _output_image;
   }
 
   /**
@@ -97,7 +107,7 @@ public:
    * @return The index.
    */
   [[nodiscard]] auto final_image_index() const noexcept -> std::uint32_t {
-    return _final_image_index;
+    return _output_image_index;
   }
 
   /**
@@ -110,12 +120,12 @@ public:
   }
 
   /**
-   * @brief Whether the last record() rendered anything; final_image is stale or unwritten otherwise.
+   * @brief Whether the screen output holds a rendered frame; final_image is unwritten otherwise.
    *
-   * @return True if a camera was present.
+   * @return True if any screen camera rendered.
    */
   [[nodiscard]] auto has_rendered() const noexcept -> bool {
-    return _has_rendered;
+    return _has_rendered_output;
   }
 
   /**
@@ -124,7 +134,7 @@ public:
    * @return True if shadows were rendered.
    */
   [[nodiscard]] auto has_rendered_shadows() const noexcept -> bool {
-    return _has_rendered_shadows;
+    return _statistics_view && _statistics_view->has_rendered_shadows();
   }
 
   /**
@@ -135,7 +145,7 @@ public:
    * @return The image view.
    */
   [[nodiscard]] auto shadow_map_preview_view(std::uint32_t cascade) const noexcept -> VkImageView {
-    return _shadow_map_preview_views[cascade];
+    return _statistics_view ? _statistics_view->shadow_map_preview_view(cascade) : VK_NULL_HANDLE;
   }
 
   /** @brief A grayscale-swizzled view of the spot/point light shadow atlas, for ImGui. */
@@ -154,18 +164,12 @@ public:
    * @return Level 0 (full detail) first.
    */
   [[nodiscard]] auto last_lod_triangles() const -> std::array<std::uint64_t, max_lod_levels> {
-    auto result = std::array<std::uint64_t, max_lod_levels>{};
-
-    for (auto level = std::size_t{0u}; level < max_lod_levels; ++level) {
-      result[level] = _lod_triangles[level].load(std::memory_order_relaxed);
-    }
-
-    return result;
+    return _statistics_view ? _statistics_view->last_lod_triangles() : std::array<std::uint64_t, max_lod_levels>{};
   }
 
   /** @brief Camera-view instances the occlusion cull found hidden behind the depth pyramid, read back a few frames late; 0 with occlusion culling off. */
   [[nodiscard]] auto last_occlusion_culled() const noexcept -> std::uint32_t {
-    return _occlusion_culled.load(std::memory_order_relaxed);
+    return _statistics_view ? _statistics_view->last_occlusion_culled() : 0u;
   }
 
   /** @brief How many spot/point light shadow tiles the last built frame had, and how many it redraws. */
@@ -197,6 +201,20 @@ public:
    * @param ids The selected nodes.
    */
   auto set_selected_nodes(std::span<const math::uuid> ids) -> void;
+
+  /**
+   * @brief Draws an on-demand camera with a target texture on the next frame.
+   *
+   * @param camera The camera node's id.
+   */
+  auto request_render(const math::uuid& camera) -> void;
+
+  /**
+   * @brief The image the scene view's inset camera rendered into last frame, shader readable.
+   *
+   * @return The image, or an invalid handle when no inset camera was drawn.
+   */
+  [[nodiscard]] auto inset_image() const -> graphics::image_handle;
 
   /**
    * @brief Tints lit surfaces by the shadow cascade they sample (red, green, blue, yellow; untinted beyond the shadow distance).
@@ -232,16 +250,23 @@ public:
    * @return The timings.
    */
   [[nodiscard]] auto pass_timings() const noexcept -> std::span<const pass_gpu_timing> {
-    return _graph.pass_timings();
+    return _statistics_view ? _statistics_view->pass_timings() : std::span<const pass_gpu_timing>{};
   }
 
   [[nodiscard]] auto pipeline_stats() const noexcept -> const render::pipeline_statistics& {
-    return _graph.pipeline_stats();
+    return _statistics_view ? _statistics_view->pipeline_stats() : _empty_pipeline_stats;
   }
 
   [[nodiscard]] auto total_gpu_time_ms() const noexcept -> std::float_t {
-    return _graph.total_gpu_time_ms();
+    return _statistics_view ? _statistics_view->total_gpu_time_ms() : 0.0f;
   }
+
+  /**
+   * @brief Every view drawn this frame, in recording order, with its GPU time and pipeline statistics.
+   *
+   * @return The statistics.
+   */
+  [[nodiscard]] auto per_view_statistics() const -> std::vector<view_statistics>;
 
   /** @brief The MSAA sample count the targets and pipelines are built with: the project's setting, clamped to what the device supports. */
   [[nodiscard]] auto sample_count() const noexcept -> graphics::samples {
@@ -251,8 +276,6 @@ public:
 private:
 
   inline static constexpr auto light_capacity = std::uint32_t{256u};
-  // Lights, decals and probes of every cluster together; mirrors cull_lights.slang's max_cluster_indices.
-  inline static constexpr auto cluster_index_capacity = std::uint32_t{131072u};
 
   // Totals across every skinned instance per frame; overflow isn't drawn.
   inline static constexpr auto joint_palette_capacity = std::uint32_t{4096u};
@@ -260,25 +283,26 @@ private:
 
   auto _ensure_resources() -> void;
 
-  auto _resize_targets(const math::vector2u extent) -> void;
-
   [[nodiscard]] auto _requested_sample_count() const -> graphics::samples;
-
-  auto _build_graph() -> void;
 
   // Picks up a changed MSAA setting: rebuilds every pass so pipelines match the new count, and forces the targets to be recreated.
   auto _apply_sample_count() -> void;
 
-  [[nodiscard]] auto _build_graph_resources() const -> graph_resources;
-
-  auto _prepare_frame(render_context& context) -> void;
-
   /**
-   * @brief Grows the per-frame buffers whose size depends on the scene (transforms, the cull pools, the local shadow views) to fit @p packet, recompiling the graph if a graph-tracked buffer was replaced.
+   * @brief Grows the scene-wide per-frame buffers (transforms, local shadow views, decals, probes) to fit @p packet.
    *
    * @param packet The frame about to be recorded.
    */
-  auto _ensure_frame_capacity(const render_packet& packet) -> void;
+  auto _ensure_scene_capacity(const render_packet& packet) -> void;
+
+  /**
+   * @brief Uploads the frame's scene-wide data once, before any view records, and fills the context's scene-wide fields.
+   *
+   * @param context The frame's context.
+   *
+   * @return What every view writes into its frame data.
+   */
+  [[nodiscard]] auto _upload_scene(render_context& context) -> scene_frame;
 
   /**
    * @brief Collects every active decal into @p packet, in sort order.
@@ -303,6 +327,18 @@ private:
    * @param command_buffer The frame's command buffer, after the graph executed.
    */
   auto _record_capture_copy(graphics::command_buffer& command_buffer) -> void;
+
+  /** @brief Adds a view for every camera drawing into a target texture this frame. */
+  auto _extract_texture_views() -> void;
+
+  /**
+   * @brief Copies a view's final image into its camera's target texture, leaving both shader readable.
+   *
+   * @param command_buffer The frame's command buffer, after the view recorded.
+   * @param source The view's final image.
+   * @param target The target texture's image.
+   */
+  auto _record_target_copy(graphics::command_buffer& command_buffer, graphics::image_handle source, graphics::image_handle target) -> void;
 
   /** @brief Replaces the occlusion visibility buffer (retiring the old one) with one of _occlusion_visibility_capacity flags. */
   auto _create_occlusion_visibility_buffer() -> void;
@@ -335,12 +371,36 @@ private:
   [[nodiscard]] auto _build_packet() -> render_packet;
 
   /**
-   * @brief Fills the camera, viewport, debug draw and canvas lists, the camera's skybox and post processing, and the frame times; a cubemap capture face overrides the camera.
+   * @brief Lists this frame's views (a cubemap capture face, the editor's camera, or every screen camera, each with its rectangle and skybox), and fills the debug draw and canvas lists and the frame times.
    *
    * @param scene The active scene.
    * @param packet The packet being built.
    */
-  auto _extract_camera(scenes::scene& scene, render_packet& packet) -> void;
+  auto _extract_views(scenes::scene& scene, render_packet& packet) -> void;
+
+  /** @brief Gives every view of this frame its render_view, creating the missing ones and retiring the ones no longer drawn. Render idle only. */
+  auto _sync_views() -> void;
+
+  /**
+   * @brief Creates a view with the renderer's shared resources and the current sample count.
+   *
+   * @return The view.
+   */
+  [[nodiscard]] auto _make_view() -> std::unique_ptr<render_view>;
+
+  /**
+   * @brief Sizes the screen output image, recompiling its graph when the extent changes.
+   *
+   * @param extent The screen extent.
+   */
+  auto _resize_output(math::vector2u extent) -> void;
+
+  /**
+   * @brief Composites this frame's views into the screen output, draws the screen canvases on top and leaves it shader-readable.
+   *
+   * @param base The frame's context, with the scene-wide fields set.
+   */
+  auto _record_output(const render_context& base) -> void;
 
   /**
    * @brief Whether a node or any of its ancestors is selected, so selecting a parent outlines its whole subtree.
@@ -400,7 +460,7 @@ private:
   auto _layout_cull_views(render_packet& packet) -> void;
 
   // GPU-path emitters: claims or keeps alive the emitter's pool slot and appends a snapshot if it is playing. Runs at render cadence.
-  auto _extract_gpu_particle_emitter(render_packet& packet, const assets::particle_emitter& config, particles::particle_emitter& runtime, const particles::particle_effect& instance, const math::matrix4x4& world, std::float_t delta_time) -> void;
+  auto _extract_gpu_particle_emitter(render_packet& packet, const assets::particle_emitter& config, particles::particle_emitter& runtime, const particles::particle_effect& instance, const math::matrix4x4& world, std::uint8_t layer, std::float_t delta_time) -> void;
 
   struct draw_bucket {
     assets::mesh_handle mesh{};
@@ -408,19 +468,45 @@ private:
     assets::material_handle material{};
     std::uint32_t pipeline_id{0u};
     std::float_t lod_bias{1.0f};
+    std::uint8_t layer{0u};
     std::vector<transform_data> transforms{};
   }; // struct draw_bucket
 
   // Builds or replaces the GPU instance buffer of every instanced_mesh_renderer whose data changed. Render idle only.
   auto _sync_instance_buffers() -> void;
 
+  // Billboards batch by texture, blend mode and layer: cameras filter whole commands by layer.
+  struct billboard_key {
+    std::uint32_t texture_index{0u};
+    assets::emitter_blend_mode blend_mode{};
+    std::uint8_t layer{0u};
+
+    auto operator==(const billboard_key& other) const -> bool = default;
+  }; // struct billboard_key
+
   struct billboard_key_hash {
-    auto operator()(const std::pair<std::uint32_t, assets::emitter_blend_mode>& key) const noexcept -> std::size_t {
-      auto seed = std::hash<std::uint32_t>{}(key.first);
-      utility::hash_combine(seed, key.second);
+    auto operator()(const billboard_key& key) const noexcept -> std::size_t {
+      auto seed = std::hash<std::uint32_t>{}(key.texture_index);
+      utility::hash_combine(seed, key.blend_mode, key.layer);
       return seed;
     }
   }; // struct billboard_key_hash
+
+  // Trails batch by blend mode and layer.
+  struct trail_key {
+    assets::emitter_blend_mode blend_mode{};
+    std::uint8_t layer{0u};
+
+    auto operator==(const trail_key& other) const -> bool = default;
+  }; // struct trail_key
+
+  struct trail_key_hash {
+    auto operator()(const trail_key& key) const noexcept -> std::size_t {
+      auto seed = std::hash<assets::emitter_blend_mode>{}(key.blend_mode);
+      utility::hash_combine(seed, key.layer);
+      return seed;
+    }
+  }; // struct trail_key_hash
 
   struct particle_mesh_key {
     mesh_key key;
@@ -465,10 +551,10 @@ private:
     assets::material_handle material{};
     std::uint32_t pipeline_id{0u};
     transform_data transform{};
+    std::uint8_t layer{0u};
   }; // struct transparent_entry
 
   render_packet _work_packet{};
-  bool _has_rendered{false};
 
   struct capture_job {
     math::vector3 position;
@@ -497,12 +583,15 @@ private:
   std::unordered_map<const void*, std::weak_ptr<const scenes::instance_buffer>> _instance_buffers_by_data{};
 
   // CPU particle buckets, reused the same way.
-  std::unordered_map<std::pair<std::uint32_t, assets::emitter_blend_mode>, std::vector<particle_billboard_instance>, billboard_key_hash> _billboard_buckets{};
+  std::unordered_map<billboard_key, std::vector<particle_billboard_instance>, billboard_key_hash> _billboard_buckets{};
   std::unordered_map<particle_mesh_key, particle_mesh_bucket, particle_mesh_key_hash> _particle_mesh_buckets{};
   std::vector<std::pair<particle_mesh_key, const particle_mesh_bucket*>> _ordered_particle_mesh_buckets{};
-  std::unordered_map<assets::emitter_blend_mode, std::vector<trail_vertex>> _trail_buckets{};
+  std::unordered_map<trail_key, std::vector<trail_vertex>, trail_key_hash> _trail_buckets{};
 
   std::unordered_set<math::uuid> _selected_nodes{};
+
+  // On-demand cameras a script asked to draw on the next frame.
+  std::unordered_set<math::uuid> _render_requests{};
 
   draw_stats _last_draw_stats{};
 
@@ -512,79 +601,13 @@ private:
   bool _grid_enabled{false};
   bool _wireframe_enabled{false};
   bool _shadow_cascade_debug_enabled{false};
-  bool _has_rendered_shadows{false};
-  std::array<VkImageView, shadow_cascade_count> _shadow_map_preview_views{};
-
-  graphics::image_handle _depth_image{};
-  // Single-sample resolve of _depth_image, sampled by the shader graph Scene Depth node.
-  graphics::image_handle _scene_depth_image{};
-  std::uint32_t _scene_depth_index{0u};
-  // Half-resolution ambient occlusion targets: raw, then blurred (the one lighting reads).
-  graphics::image_handle _ambient_occlusion_raw_image{};
-  graphics::image_handle _ambient_occlusion_image{};
-  std::uint32_t _ambient_occlusion_raw_index{0u};
-  std::uint32_t _ambient_occlusion_index{0u};
-  std::uint32_t _ambient_occlusion_raw_storage_index{0xFFFFFFFFu};
-  std::uint32_t _ambient_occlusion_storage_index{0xFFFFFFFFu};
-  graphics::image_handle _color_image{};
-  graphics::image_handle _color_msaa_image{};
-  std::uint32_t _color_index{0u};
-
-  graphics::image_handle _accum_image{};
-  graphics::image_handle _accumulator_msaa_image{};
-  std::uint32_t _accumulator_index{0u};
-  graphics::image_handle _revealage_image{};
-  graphics::image_handle _revealage_msaa_image{};
-  std::uint32_t _revealage_index{0u};
-
-  // bloom_pass's private mip chains; tonemap_pass only needs _bloom_upsample_index.
-  graphics::image_handle _bloom_downsample_image{};
-  graphics::image_handle _bloom_upsample_image{};
-  std::uint32_t _bloom_upsample_index{0u};
-
-  // selection_outline_pass: selected geometry (with its own depth) and the jump flood ping-pong pair.
-  graphics::image_handle _selection_mask_image{};
-  graphics::image_handle _selection_depth_image{};
-  std::uint32_t _selection_mask_index{0u};
-  std::array<graphics::image_handle, 2u> _jump_flood_images{};
-  std::array<std::uint32_t, 2u> _jump_flood_indices{};
-
-  // The extent the render targets were last sized to. Render thread only; the main thread reads scenes_module::view().target_extent.
-  math::vector2u _target_extent{};
-  graphics::samples _sample_count{graphics::samples::count_1};
-  graphics::samples _target_sample_count{graphics::samples::count_1};
-
-  render_graph _graph{};
-
-  graphics::image_handle _ldr_image{};
-  std::uint32_t _ldr_index{0u};
-
-  graphics::image_handle _final_image{};
-  std::uint32_t _final_image_index{0u};
-
-  graphics::buffer_handle _frame_buffer{};
-  std::array<graphics::buffer::address_type, graphics::swapchain::max_frames_in_flight> _frame_addresses{};
-
+  // These buffers hold one region per frame slot, *_slot_capacity elements each, and grow (never shrink) to fit the scene; see _ensure_scene_capacity.
   graphics::buffer_handle _light_buffer{};
   std::array<graphics::buffer::address_type, graphics::swapchain::max_frames_in_flight> _light_addresses{};
 
-  // These buffers hold one region per frame slot, *_slot_capacity elements each, and grow (never shrink) to fit the scene; see _ensure_frame_capacity.
   graphics::buffer_handle _transform_buffer{};
   std::array<graphics::buffer::address_type, graphics::swapchain::max_frames_in_flight> _transform_addresses{};
   std::size_t _transform_slot_capacity{4096u};
-
-  // frustum_cull_pass output, consumed by the depth and shadow passes and opaque_pass instead of _transform_buffer: per slot, one block per cull view.
-  graphics::buffer_handle _culled_indirect_args_buffer{};
-  std::array<graphics::buffer::address_type, graphics::swapchain::max_frames_in_flight> _culled_indirect_args_addresses{};
-  std::size_t _culled_indirect_args_slot_capacity{4096u};
-
-  graphics::buffer_handle _culled_transform_buffer{};
-  std::array<graphics::buffer::address_type, graphics::swapchain::max_frames_in_flight> _culled_transform_addresses{};
-  std::size_t _culled_transform_slot_capacity{16384u};
-
-  graphics::buffer_handle _instanced_culled_buffer{};
-  std::array<graphics::buffer::address_type, graphics::swapchain::max_frames_in_flight> _instanced_culled_addresses{};
-  std::size_t _instanced_culled_slot_capacity{65536u};
 
   // Local light shadow tiles (view-projection, atlas rect, bias), read through frame_data.local_shadow_views.
   graphics::buffer_handle _local_shadow_view_buffer{};
@@ -609,21 +632,6 @@ private:
   graphics::buffer_handle _skin_scratch_buffer{};
   std::array<graphics::buffer::address_type, graphics::swapchain::max_frames_in_flight> _skin_scratch_addresses{};
 
-  graphics::buffer_handle _cluster_aabb_buffer{};
-  std::array<graphics::buffer::address_type, graphics::swapchain::max_frames_in_flight> _cluster_aabb_addresses{};
-
-  graphics::buffer_handle _cluster_range_buffer{};
-  std::array<graphics::buffer::address_type, graphics::swapchain::max_frames_in_flight> _cluster_range_addresses{};
-
-  graphics::buffer_handle _cluster_light_index_buffer{};
-  std::array<graphics::buffer::address_type, graphics::swapchain::max_frames_in_flight> _cluster_light_index_addresses{};
-
-  graphics::buffer_handle _cluster_counter_buffer{};
-  std::array<graphics::buffer::address_type, graphics::swapchain::max_frames_in_flight> _cluster_counter_addresses{};
-
-  std::array<graphics::image_handle, shadow_cascade_count> _shadow_map_images{};
-  std::array<std::uint32_t, shadow_cascade_count> _shadow_map_indices{};
-
   graphics::image_handle _local_shadow_atlas_image{};
   std::uint32_t _local_shadow_atlas_index{0u};
 
@@ -640,38 +648,61 @@ private:
 
   VkImageView _local_shadow_atlas_preview_view{VK_NULL_HANDLE};
 
-  // Occlusion culling's depth pyramid: one sampled index for the whole chain, one storage view and index per level.
-  graphics::image_handle _hiz_image{};
-  std::uint32_t _hiz_index{0u};
-  std::array<VkImageView, hiz_mip_count> _hiz_mip_views{};
-  std::array<std::uint32_t, hiz_mip_count> _hiz_storage_indices{};
-
-  // Per camera-view instance: whether the last late cull saw it (see render_packet::occlusion_instance_count).
-  graphics::buffer_handle _occlusion_visibility_buffer{};
-  graphics::buffer::address_type _occlusion_visibility_address{0u};
-  std::size_t _occlusion_visibility_capacity{65536u};
-
-  // Per frame slot: how many instances the late cull hid, read back like the LOD stats.
-  graphics::buffer_handle _occlusion_counter_buffer{};
-  std::array<graphics::buffer::address_type, graphics::swapchain::max_frames_in_flight> _occlusion_counter_addresses{};
-  std::atomic<std::uint32_t> _occlusion_culled{0u};
-
-  // One camera-view indirect arg a frame slot drew: where it sits in the args buffer and what one instance of it costs.
-  struct lod_stat_entry {
-    std::size_t args_index;
-    std::uint32_t level;
-    std::uint32_t triangles_per_instance;
-  }; // struct lod_stat_entry
-
-  // Per frame slot, the camera-view args it wrote; read back when the slot comes around again, since that frame has finished by then.
-  std::array<std::vector<lod_stat_entry>, graphics::swapchain::max_frames_in_flight> _lod_stat_layouts{};
-
-  // Written on the render thread, read by the editor on the main thread.
-  std::array<std::atomic<std::uint64_t>, max_lod_levels> _lod_triangles{};
-
   // GPU-path particle pools, one per blend mode. unique_ptr because they are built after _ensure_resources() and passes keep references to them.
   std::unique_ptr<particle_pool> _particle_pool_additive{};
   std::unique_ptr<particle_pool> _particle_pool_alpha_blend{};
+
+  graphics::samples _sample_count{graphics::samples::count_1};
+
+  // The editor's and a capture face's views are keyed by ids no camera node draws.
+  inline static constexpr auto editor_view_key = math::uuid::nil();
+  inline static constexpr auto capture_view_key = math::uuid::from_value(std::numeric_limits<math::uuid::value_type>::max());
+
+  struct frame_view {
+    math::uuid key{math::uuid::nil()};
+    view_packet packet{};
+    memory::observer_ptr<render_view> view{};
+    graphics::image_handle target{}; // the render texture image copied into after recording
+    bool is_offscreen{false}; // drawn for a target texture or the inset, not composited to the screen
+  }; // struct frame_view
+
+  /**
+   * @brief Adds a view of a scene camera, keyed by its node id.
+   *
+   * @param camera_node The camera's node.
+   * @param rect Where the view draws.
+   *
+   * @return The added view.
+   */
+  auto _add_camera_view(scenes::node camera_node, const scenes::pixel_rect& rect) -> frame_view&;
+
+  // This frame's views in recording order: a capture face's alone, or the texture cameras' first, then the editor's or every screen camera by ascending priority.
+  std::vector<frame_view> _frame_views{};
+
+  // The view the statistics accessors report: the editor's, the active camera's, or the first one.
+  memory::observer_ptr<render_view> _statistics_view{};
+
+  // The view of the scene view's inset camera, if it was drawn this frame.
+  memory::observer_ptr<render_view> _inset_view{};
+
+  pipeline_statistics _empty_pipeline_stats{};
+
+  graphics::image_handle _output_image{};
+  std::uint32_t _output_image_index{0u};
+  math::vector2u _output_extent{0u, 0u};
+  // The screen extent prepare() laid this frame's views out in; record() sizes the output to it.
+  math::vector2u _work_output_extent{0u, 0u};
+  bool _has_rendered_output{false};
+  std::vector<screen_view> _screen_views{};
+
+  // Views and the output graph are declared after the particle pools their passes reference, so they're destroyed first.
+  render_graph _output_graph{};
+
+  // Keyed by camera node id, or editor_view_key and capture_view_key.
+  std::unordered_map<math::uuid, std::unique_ptr<render_view>> _views{};
+
+  // Views no longer drawn, with the frame index after which the device no longer uses them.
+  std::vector<std::pair<std::uint64_t, std::unique_ptr<render_view>>> _retired_views{};
 
 }; // class scene_renderer_module
 

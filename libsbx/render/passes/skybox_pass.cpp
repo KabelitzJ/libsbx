@@ -33,6 +33,8 @@ struct skybox_push {
   std::uint32_t environment_index;
   std::uint32_t sampler_index;
   std::float_t environment_intensity;
+  std::uint32_t uses_environment;
+  math::color background;
 }; // struct skybox_push
 
 skybox_pass::skybox_pass(graphics::samples samples)
@@ -86,7 +88,7 @@ auto skybox_pass::execute(render_context& context, std::uint32_t /*group*/) -> v
 
   auto& graphics_module = core::engine::get_module<graphics::graphics_module>();
 
-  if (!context.packet->camera.is_active) {
+  if (!context.view->camera.is_active) {
     return;
   }
 
@@ -96,8 +98,13 @@ auto skybox_pass::execute(render_context& context, std::uint32_t /*group*/) -> v
 
   context.command_buffer->bind_pipeline(*_pipeline);
 
-  auto values = skybox_push{context.inverse_view_projection, math::vector4{context.packet->camera.position, 1.0f}, context.environment_index, context.sampler_index, context.environment_intensity};
+  const auto& camera = context.view->camera;
 
+  // Drawn behind everything at the far plane, so it fills exactly what a clear to this background would.
+  const auto uses_environment = camera.clear_mode == scenes::camera_clear_mode::skybox && context.environment_index != 0xFFFFFFFFu;
+  const auto background = camera.clear_mode == scenes::camera_clear_mode::transparent ? math::color{0.0f, 0.0f, 0.0f, 0.0f} : camera.background_color;
+
+  auto values = skybox_push{context.inverse_view_projection, math::vector4{camera.position, 1.0f}, context.environment_index, context.sampler_index, context.environment_intensity, uses_environment ? 1u : 0u, background};
 
   context.command_buffer->push_constants(bindless_table.pipeline_layout(), graphics::bindless_table::push_constant_stages, 0u, memory::as_bytes(values));
 

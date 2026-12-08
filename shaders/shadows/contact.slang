@@ -8,10 +8,6 @@
 
 static const uint contact_shadow_step_count = 12u;
 
-float contact_shadow_linear_depth(frame_data frame, float depth) {
-  return (frame.near_plane * frame.far_plane) / (frame.far_plane - depth * (frame.far_plane - frame.near_plane));
-}
-
 // Screen-space ray march from world_position toward the light through the depth pre-pass result.
 // Catches the small-scale occlusion the cascades lose to texel size and bias. A depth-buffer hit
 // only counts while the ray is at most `thickness` behind it, since the buffer stores front faces
@@ -48,7 +44,7 @@ float calculate_contact_shadow(frame_data frame, float3 world_position, float3 l
     }
 
     int2 pixel = clamp(int2(uv * frame.render_target_size), int2(0, 0), max_pixel);
-    float scene_depth = contact_shadow_linear_depth(frame, textures[frame.scene_depth_index].Load(int3(pixel, 0)).r);
+    float scene_depth = linear_view_depth(frame, textures[frame.scene_depth_index].Load(int3(pixel, 0)).r);
 
     float delta = -position.z - scene_depth;
 

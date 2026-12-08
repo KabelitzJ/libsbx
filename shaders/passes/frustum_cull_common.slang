@@ -81,7 +81,7 @@ lod_choice choose_lod(frame_data frame, uint cascade_index, float4x4 model, floa
 
   // From the nearest point of the bounding sphere, so a large mesh the camera is next to stays detailed.
   float distance = max(length(world_center - frame.camera_position.xyz) - radius, 0.0001);
-  float pixels_per_unit = frame.lod_projection_scale / distance;
+  float pixels_per_unit = is_orthographic(frame) ? frame.lod_projection_scale : frame.lod_projection_scale / distance;
   float threshold = cascade_index == 0xFFFFFFFFu ? frame.lod_error_threshold : frame.shadow_lod_error_threshold;
 
   for (uint level = 1u; level < lod_count; ++level) {

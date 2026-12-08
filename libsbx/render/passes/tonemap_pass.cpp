@@ -31,7 +31,7 @@ namespace sbx::render {
 
 // Mirrors shaders/passes/tonemap.slang's push_data.
 struct tonemap_push {
-  graphics::buffer::address_type frame_address;  // fog: view, projection, camera position
+  graphics::buffer::address_type frame_address;  // depth of field and fog: view, projection, camera position, near and far planes
 
   std::uint32_t color_index;
   std::uint32_t sampler_index;
@@ -46,8 +46,6 @@ struct tonemap_push {
   std::float_t dof_range;      // focus range or band height
   std::float_t dof_max_blur;   // fraction of screen height
   std::uint32_t dof_samples;
-  std::float_t near_plane;
-  std::float_t far_plane;
   std::float_t aspect;         // width / height
 
   // Colour grading: lut_index = texture2d::invalid_index for none.
@@ -121,7 +119,7 @@ auto tonemap_pass::execute(render_context& context, std::uint32_t /*group*/) -> 
 
   auto& graphics_module = core::engine::get_module<graphics::graphics_module>();
 
-  if (!context.packet->camera.is_active) {
+  if (!context.view->camera.is_active) {
     return;
   }
 
@@ -131,7 +129,7 @@ auto tonemap_pass::execute(render_context& context, std::uint32_t /*group*/) -> 
 
   context.command_buffer->bind_pipeline(*_pipeline);
 
-  const auto& camera = context.packet->camera;
+  const auto& camera = context.view->camera;
   const auto& post = camera.post_process;
   const auto& dof = post.depth_of_field;
   const auto& grading = post.color_grading;
@@ -152,8 +150,6 @@ auto tonemap_pass::execute(render_context& context, std::uint32_t /*group*/) -> 
     .dof_range = band ? dof.band_height : dof.focus_range,
     .dof_max_blur = dof.max_blur,
     .dof_samples = std::clamp(dof.samples, 1u, 64u),
-    .near_plane = camera.near_plane,
-    .far_plane = camera.far_plane,
     .aspect = static_cast<std::float_t>(context.extent.x()) / static_cast<std::float_t>(std::max(context.extent.y(), 1u)),
     .lut_index = grading.lut.is_valid() ? grading.lut->index() : assets::texture2d::invalid_index,
     .lut_contribution = grading.lut_contribution,

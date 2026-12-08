@@ -195,6 +195,14 @@ auto assets_module::create_storage_image(std::uint32_t width, std::uint32_t heig
   return _residency.create_storage_image(width, height, format);
 }
 
+auto assets_module::create_render_texture(std::uint32_t width, std::uint32_t height, graphics::format format) -> texture2d_handle {
+  return _residency.create_render_texture(width, height, format);
+}
+
+auto assets_module::resize_render_texture(const texture2d_handle& texture, std::uint32_t width, std::uint32_t height, graphics::format format) -> void {
+  _residency.resize_render_texture(texture, width, height, format);
+}
+
 auto assets_module::image_handle_for(const texture2d_handle& texture) const -> graphics::image_handle {
   return _residency.image_handle_for(texture);
 }

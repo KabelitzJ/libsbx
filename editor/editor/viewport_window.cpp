@@ -145,6 +145,7 @@ auto draw_viewport_window(editor_state& state, const sbx::graphics::sampler& sam
       view_gizmo_active = draw_view_gizmo(image_origin, available);
       icons_active = draw_node_icons(state, image_origin, available, gizmo_active);
       draw_camera_frustum_gizmo(state, available);
+      draw_camera_inset(state, image_origin, available, sampler);
       draw_audio_source_gizmo(state);
       draw_character_controller_gizmo(state);
       draw_volume_gizmos(state);

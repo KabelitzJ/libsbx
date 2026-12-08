@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <limits>
 #include <bit>
 #include <cmath>
 #include <cstddef>
@@ -84,117 +85,12 @@
 #include <libsbx/render/shadow/local_shadow_pass.hpp>
 #include <libsbx/render/shadow/cascade.hpp>
 #include <libsbx/render/scene_blit_compositor.hpp>
+#include <libsbx/render/passes/canvas_pass.hpp>
+#include <libsbx/render/passes/screen_composite_pass.hpp>
 
 namespace sbx::render {
 
-struct frame_data {
-  math::matrix4x4 view;
-  math::matrix4x4 projection;
-  math::vector4 camera_position;
-  graphics::buffer::address_type light_address;
-  std::uint32_t light_count;
-  std::uint32_t padding;
-  graphics::buffer::address_type material_address;
-  std::uint32_t irradiance_index;
-  std::uint32_t brdf_lut_index;
-  std::uint32_t prefiltered_index;
-  std::uint32_t prefiltered_mip_count;
-  std::float_t environment_intensity;
-  std::float_t ambient_intensity;
-  std::uint32_t directional_light_count;
-  std::float_t cluster_scale;
-  graphics::buffer::address_type cluster_range_address;
-  graphics::buffer::address_type cluster_light_index_address;
-  std::float_t cluster_bias;
-  math::vector2 cluster_tile_size;
-  math::vector4 cascade_splits;
-  math::vector4 cascade_depth_bias_per_texel;
-  math::vector4 cascade_texel_world_size;
-  std::array<math::vector4, shadow_cascade_count> cascade_spheres;
-  std::array<math::matrix4x4, shadow_cascade_count> light_view_projections;
-  std::array<std::uint32_t, shadow_cascade_count> shadow_map_indices;
-  std::uint32_t shadow_enabled;
-  
-  std::array<math::vector4, 6u> frustum_planes;
-
-  std::uint32_t scene_depth_index;
-  std::float_t near_plane;
-  std::float_t far_plane;
-  math::vector2 render_target_size;
-  std::uint32_t shadow_sampler_index;
-  std::uint32_t shadow_cascade_debug;
-  std::float_t shadow_depth_bias;
-  std::float_t shadow_normal_bias;
-  std::float_t shadow_penumbra_scale;
-  std::float_t contact_shadow_length;
-  std::uint32_t ambient_occlusion_index;  // 0xFFFFFFFF: off
-  std::uint32_t local_shadow_view_count;
-  graphics::buffer::address_type local_shadow_view_address;
-  std::uint32_t local_shadow_atlas_index;
-  std::uint32_t local_shadow_padding;
-  std::float_t lod_projection_scale;
-  std::float_t lod_error_threshold;
-  std::float_t shadow_lod_error_threshold;
-  std::uint32_t lod_padding;
-  graphics::buffer::address_type occlusion_visibility_address;
-  graphics::buffer::address_type occlusion_culled_counter_address;
-  std::uint32_t hiz_index;
-  std::uint32_t hiz_width;
-  std::uint32_t hiz_height;
-  std::uint32_t hiz_mip_count;
-  std::uint32_t occlusion_enabled;
-  std::uint32_t occlusion_padding;
-  graphics::buffer::address_type decal_address;
-  std::uint32_t decal_count;
-  std::uint32_t decal_padding;
-  graphics::buffer::address_type probe_address;
-  std::uint32_t probe_count;
-  std::uint32_t probe_padding;
-}; // struct frame_data
-
-// A detail level is used while its simplification error stays under this many pixels on screen, times the project's LOD bias.
-inline constexpr auto lod_error_pixels = 1.0f;
-
-// Shadow views accept this much more error: shadows are blurred and seen at an angle, so coarser casters rarely show.
-inline constexpr auto shadow_lod_error_scale = 2.0f;
-
-// Replaces @p buffer (retiring the old one) with one holding @p slot_capacity elements per frame slot, and points each slot's address at its region.
-auto create_slotted_buffer(graphics::buffer_handle& buffer, std::array<graphics::buffer::address_type, graphics::swapchain::max_frames_in_flight>& addresses, std::size_t element_size, std::size_t slot_capacity, graphics::buffer_usage usage, graphics::memory_usage memory, std::string_view name) -> void {
-  auto& graphics_module = core::engine::get_module<graphics::graphics_module>();
-  auto& registry = graphics_module.resource_registry();
-
-  if (buffer.is_valid()) {
-    registry.retire(buffer, graphics_module.frame_context().frame_index());
-  }
-
-  buffer = registry.emplace<graphics::buffer>(graphics::buffer::create_info{
-    .size = element_size * slot_capacity * graphics::swapchain::max_frames_in_flight,
-    .usage = usage,
-    .memory = memory,
-    .name = std::string{name}
-  });
-
-  const auto base = registry.get<graphics::buffer>(buffer).address();
-
-  for (auto slot = std::size_t{0u}; slot < graphics::swapchain::max_frames_in_flight; ++slot) {
-    addresses[slot] = base + slot * slot_capacity * element_size;
-  }
-}
-
 inline constexpr auto skinned_bounds_padding_factor = 0.2f;
-
-struct cluster_aabb {
-  math::vector4 min_view;
-  math::vector4 max_view;
-}; // struct cluster_aabb
-
-// Mirrors frame_data.slang's cluster_range.
-struct cluster_range {
-  std::uint32_t offset;
-  std::uint32_t light_count;
-  std::uint32_t decal_count;
-  std::uint32_t probe_count;
-}; // struct cluster_range
 
 // A fresh packet that takes over the previous one's cleared vector storage, so a steady scene stops reallocating.
 auto recycle_packet_storage(render_packet& previous) -> render_packet {
@@ -275,23 +171,6 @@ auto assign_lod_layout(std::vector<draw_command>& commands) -> std::pair<std::ui
   return {args, transforms};
 }
 
-// Index range of one detail level of a command's submesh.
-auto lod_index_range(const draw_command& command, std::uint32_t level) -> std::pair<std::uint32_t, std::uint32_t> {
-  if (!command.mesh.is_valid() || command.submesh_index >= command.mesh->submeshes().size()) {
-    return {0u, 0u};
-  }
-
-  const auto& submesh = command.mesh->submeshes()[command.submesh_index];
-
-  if (level == 0u || level - 1u >= submesh.lods.size()) {
-    return {submesh.index_count, submesh.index_offset};
-  }
-
-  const auto& lod = submesh.lods[level - 1u];
-
-  return {lod.index_count, lod.index_offset};
-}
-
 scene_renderer_module::scene_renderer_module() {
   _ensure_resources();
 
@@ -308,7 +187,14 @@ scene_renderer_module::scene_renderer_module() {
   });
 
   _sample_count = _requested_sample_count();
-  _build_graph();
+
+  auto& graphics_module = core::engine::get_module<graphics::graphics_module>();
+  auto& bindless_table = graphics_module.bindless_table();
+
+  _output_image_index = bindless_table.reserve_sampled_image();
+
+  _output_graph.add_pass<screen_composite_pass>();
+  _output_graph.add_pass<canvas_pass>();
 
   // GPU particles live in render-side pools, not in the scene, so a replaced world would keep showing the old ones.
   core::engine::get_module<scenes::scenes_module>().on_scene_loaded().connect([this](const scenes::scene_loaded_event& event) {
@@ -330,23 +216,18 @@ scene_renderer_module::~scene_renderer_module() {
 
   auto& graphics_module = core::engine::get_module<graphics::graphics_module>();
 
-  // The graph's passes and query pools are still referenced by in-flight frames.
+  // The views' passes and query pools are still referenced by in-flight frames.
   graphics_module.logical_device().wait_idle();
 
-  for (const auto view : _shadow_map_preview_views) {
-    if (view != VK_NULL_HANDLE) {
-      vkDestroyImageView(graphics_module.logical_device(), view, nullptr);
-    }
-  }
+  _frame_views.clear();
+  _statistics_view = memory::observer_ptr<render_view>{};
+  _inset_view = memory::observer_ptr<render_view>{};
+  _retired_views.clear();
+  _views.clear();
+  _output_graph.clear();
 
   if (_local_shadow_atlas_preview_view != VK_NULL_HANDLE) {
     vkDestroyImageView(graphics_module.logical_device(), _local_shadow_atlas_preview_view, nullptr);
-  }
-
-  for (const auto view : _hiz_mip_views) {
-    if (view != VK_NULL_HANDLE) {
-      vkDestroyImageView(graphics_module.logical_device(), view, nullptr);
-    }
   }
 }
 
@@ -365,6 +246,9 @@ auto scene_renderer_module::prepare() -> void {
   _sync_instance_buffers();
 
   _work_packet = _build_packet();
+  _work_output_extent = view.target_extent;
+
+  _sync_views();
 
   const auto summarize = [](const std::vector<draw_command>& commands) -> draw_category_stats {
     auto stats = draw_category_stats{};
@@ -438,6 +322,34 @@ auto scene_renderer_module::set_selected_nodes(std::span<const math::uuid> ids) 
   _selected_nodes.insert(ids.begin(), ids.end());
 }
 
+auto scene_renderer_module::request_render(const math::uuid& camera) -> void {
+  _render_requests.insert(camera);
+}
+
+auto scene_renderer_module::per_view_statistics() const -> std::vector<view_statistics> {
+  auto result = std::vector<view_statistics>{};
+
+  for (const auto& entry : _frame_views) {
+    if (!entry.view) {
+      continue;
+    }
+
+    result.push_back(view_statistics{
+      .camera = entry.key == editor_view_key || entry.key == capture_view_key ? math::uuid::nil() : entry.key,
+      .extent = entry.packet.rect.extent,
+      .has_target = entry.target.is_valid(),
+      .gpu_time_ms = entry.view->total_gpu_time_ms(),
+      .pipeline = entry.view->pipeline_stats()
+    });
+  }
+
+  return result;
+}
+
+auto scene_renderer_module::inset_image() const -> graphics::image_handle {
+  return _inset_view ? _inset_view->final_image() : graphics::image_handle{};
+}
+
 auto scene_renderer_module::set_shadow_cascade_debug_enabled(bool enabled) -> void {
   _shadow_cascade_debug_enabled = enabled;
 }
@@ -451,7 +363,7 @@ auto scene_renderer_module::reset_particles() -> void {
   _particle_pool_alpha_blend->clear();
 }
 
-auto scene_renderer_module::_extract_gpu_particle_emitter(render_packet& packet, const assets::particle_emitter& config, particles::particle_emitter& runtime, const particles::particle_effect& instance, const math::matrix4x4& world, std::float_t delta_time) -> void {
+auto scene_renderer_module::_extract_gpu_particle_emitter(render_packet& packet, const assets::particle_emitter& config, particles::particle_emitter& runtime, const particles::particle_effect& instance, const math::matrix4x4& world, std::uint8_t layer, std::float_t delta_time) -> void {
   if (instance.playback != particles::particle_playback_state::playing) {
     return;
   }
@@ -512,6 +424,7 @@ auto scene_renderer_module::_extract_gpu_particle_emitter(render_packet& packet,
   data.shape = static_cast<std::uint32_t>(config.shape);
   data.shape_extents = config.shape_extents;
   data.texture_index = texture_index;
+  data.layer = layer;
 
   packet.particle_emitters.push_back(particle_emitter_snapshot{pool_index, runtime.slot, data});
 }
@@ -529,7 +442,7 @@ auto scene_renderer_module::_build_packet() -> render_packet {
   // local shadow views are chosen before the instanced renderers, which reserve culled pool space per cull view;
   // lights follow the shadow selection, whose per-light tile indices they read in the same query order;
   // the cull layout needs every command list complete, so it runs last.
-  _extract_camera(scene, packet);
+  _extract_views(scene, packet);
   _select_local_shadows(scene, packet);
   _extract_static_meshes(scene, packet);
   _extract_instanced(scene, packet);
@@ -548,48 +461,269 @@ auto scene_renderer_module::_build_packet() -> render_packet {
   return packet;
 }
 
-auto scene_renderer_module::_extract_camera(scenes::scene& scene, render_packet& packet) -> void {
-  SBX_PROFILE_SCOPE("scene_renderer_module::extract_camera");
+auto apply_skybox(scenes::node camera_node, view_packet& view) -> void {
+  if (!camera_node.is_valid() || !camera_node.has_component<scenes::skybox>()) {
+    return;
+  }
+
+  const auto& sky = camera_node.get_component<scenes::skybox>();
+
+  view.environment = sky.environment;
+  view.environment_intensity = sky.intensity;
+  view.ambient_intensity = sky.ambient_intensity;
+}
+
+auto scene_renderer_module::_extract_views(scenes::scene& scene, render_packet& packet) -> void {
+  SBX_PROFILE_SCOPE("scene_renderer_module::extract_views");
 
   auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
 
-  packet.camera = scenes_module.effective_camera();
-  packet.viewport_extent = scenes_module.view().viewport_extent;
+  const auto& scene_view = scenes_module.view();
+  const auto output_extent = scene_view.target_extent;
 
   // Swapping leaves the sources holding the packet's cleared storage from last frame.
   std::swap(packet.debug_draw, scenes_module.debug_draw());
   std::swap(packet.canvas, core::engine::get_module<canvas::canvas_module>().draw_list());
 
+  _frame_views.clear();
+
+  auto active_camera = scene.has_active_camera() ? scene.active_camera() : scenes::node{};
+
   if (_capture_face) {
     const auto& job = _capture_jobs.front();
 
-    packet.camera.view = cubemap_face_view(job.position, *_capture_face);
-    packet.camera.position = job.position;
-    packet.camera.fov_degrees = 90.0f;
-    packet.camera.near_plane = job.near_plane;
-    packet.camera.far_plane = job.far_plane;
-    packet.camera.is_active = true;
-  }
+    auto& entry = _frame_views.emplace_back();
 
-  if (scene.has_active_camera()) {
-    auto camera_node = scene.active_camera();
+    entry.key = capture_view_key;
+    entry.packet.camera.view = cubemap_face_view(job.position, *_capture_face);
+    entry.packet.camera.position = job.position;
+    entry.packet.camera.culling_mask = scenes::layer_mask::everything();
+    entry.packet.camera.fov_degrees = 90.0f;
+    entry.packet.camera.near_plane = job.near_plane;
+    entry.packet.camera.far_plane = job.far_plane;
+    entry.packet.camera.is_active = true;
+    entry.packet.rect = scenes::pixel_rect{math::vector2u{0u, 0u}, math::vector2u{job.resolution, job.resolution}};
 
-    if (camera_node.has_component<scenes::skybox>()) {
-      const auto& sky = camera_node.get_component<scenes::skybox>();
+    apply_skybox(active_camera, entry.packet);
+  } else if (scene_view.camera_override) {
+    _extract_texture_views();
 
-      packet.environment = sky.environment;
-      packet.environment_intensity = sky.intensity;
-      packet.ambient_intensity = sky.ambient_intensity;
-    }
+    auto& entry = _frame_views.emplace_back();
+
+    entry.key = editor_view_key;
+    entry.packet.camera = *scene_view.camera_override;
+    entry.packet.rect = scenes::pixel_rect{math::vector2u{0u, 0u}, output_extent};
+    entry.packet.draws_overlays = true;
+
+    apply_skybox(active_camera, entry.packet);
 
     // The editor camera still uses the scene camera's post processing, so the viewport looks like the game.
-    if (scenes_module.view().camera_override) {
-      packet.camera.post_process = camera_node.get_component<scenes::camera>().post_process;
+    if (active_camera.is_valid()) {
+      entry.packet.camera.post_process = active_camera.get_component<scenes::camera>().post_process;
     }
+
+    auto inset_node = scene.find(scene_view.inset_camera);
+
+    const auto has_inset_extent = scene_view.inset_extent.x() > 0u && scene_view.inset_extent.y() > 0u;
+
+    // A camera with a target already has its own view, under the same key, and the inset shows its texture.
+    if (inset_node.is_valid() && inset_node.has_component<scenes::camera>() && !inset_node.get_component<scenes::camera>().target.is_valid() && has_inset_extent) {
+      auto& inset = _add_camera_view(inset_node, scenes::pixel_rect{math::vector2u{0u, 0u}, scene_view.inset_extent});
+
+      inset.is_offscreen = true;
+    }
+  } else {
+    _extract_texture_views();
+
+    for (auto camera_node : scenes_module.screen_cameras()) {
+      const auto& settings = camera_node.get_component<scenes::camera>();
+      const auto rect = scenes::viewport_pixel_rect(settings.viewport, output_extent);
+
+      if (rect.extent.x() == 0u || rect.extent.y() == 0u) {
+        continue;
+      }
+
+      auto& entry = _add_camera_view(camera_node, rect);
+
+      entry.packet.draws_overlays = camera_node == active_camera;
+    }
+  }
+
+  if (!_frame_views.empty()) {
+    _frame_views.front().packet.is_primary = true;
   }
 
   packet.delta_time = scenes_module.simulation_delta_time().value();
   packet.time = scenes_module.simulation_time().value();
+}
+
+auto scene_renderer_module::_add_camera_view(scenes::node camera_node, const scenes::pixel_rect& rect) -> frame_view& {
+  const auto& settings = camera_node.get_component<scenes::camera>();
+  const auto& world = camera_node.get_component<scenes::world_transform>();
+  const auto& id = camera_node.id();
+
+  auto& entry = _frame_views.emplace_back();
+
+  entry.key = id;
+  entry.packet.camera = scenes::make_camera_data(settings, world.matrix, world.inverse);
+  entry.packet.rect = rect;
+  entry.packet.camera_key = scenes::camera_key(id);
+
+  apply_skybox(camera_node, entry.packet);
+
+  return entry;
+}
+
+auto scene_renderer_module::_extract_texture_views() -> void {
+  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+  auto& assets_module = core::engine::get_module<assets::assets_module>();
+  auto& graphics_module = core::engine::get_module<graphics::graphics_module>();
+
+  auto& registry = graphics_module.resource_registry();
+
+  for (auto camera_node : scenes_module.texture_cameras()) {
+    const auto& settings = camera_node.get_component<scenes::camera>();
+    const auto& id = camera_node.id();
+
+    if (settings.render_mode == scenes::camera_render_mode::on_demand && !_render_requests.contains(id)) {
+      continue;
+    }
+
+    const auto image = assets_module.image_handle_for(settings.target);
+
+    if (!image.is_valid()) {
+      continue;
+    }
+
+    const auto& extent = registry.get<graphics::image>(image).extent();
+
+    auto& entry = _add_camera_view(camera_node, scenes::pixel_rect{math::vector2u{0u, 0u}, math::vector2u{extent.x(), extent.y()}});
+
+    entry.target = image;
+    entry.is_offscreen = true;
+  }
+
+  _render_requests.clear();
+}
+
+auto scene_renderer_module::_record_target_copy(graphics::command_buffer& command_buffer, graphics::image_handle source, graphics::image_handle target) -> void {
+  auto& graphics_module = core::engine::get_module<graphics::graphics_module>();
+
+  auto& registry = graphics_module.resource_registry();
+
+  auto& source_image = registry.get<graphics::image>(source);
+  auto& target_image = registry.get<graphics::image>(target);
+
+  // Earlier views may have sampled the target this frame, so its transition waits for them.
+  auto to_source = graphics::command_buffer::image_transition_data{};
+  to_source.image = source_image;
+  to_source.src_stage_mask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+  to_source.src_access_mask = VK_ACCESS_2_NONE;
+  to_source.dst_stage_mask = VK_PIPELINE_STAGE_2_BLIT_BIT;
+  to_source.dst_access_mask = VK_ACCESS_2_TRANSFER_READ_BIT;
+  to_source.old_layout = graphics::image_layout::shader_read_only_optimal;
+  to_source.new_layout = graphics::image_layout::transfer_source_optimal;
+  to_source.aspect_mask = source_image.aspect();
+  to_source.layer_count = 1u;
+  command_buffer.transition_image_layout(to_source);
+
+  auto to_target = to_source;
+  to_target.image = target_image;
+  to_target.dst_access_mask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+  to_target.new_layout = graphics::image_layout::transfer_destination_optimal;
+  to_target.aspect_mask = target_image.aspect();
+  command_buffer.transition_image_layout(to_target);
+
+  const auto& source_extent = source_image.extent();
+  const auto& target_extent = target_image.extent();
+
+  auto blit = VkImageBlit{};
+  blit.srcSubresource = VkImageSubresourceLayers{source_image.aspect(), 0u, 0u, 1u};
+  blit.srcOffsets[1] = VkOffset3D{static_cast<std::int32_t>(source_extent.x()), static_cast<std::int32_t>(source_extent.y()), 1};
+  blit.dstSubresource = VkImageSubresourceLayers{target_image.aspect(), 0u, 0u, 1u};
+  blit.dstOffsets[1] = VkOffset3D{static_cast<std::int32_t>(target_extent.x()), static_cast<std::int32_t>(target_extent.y()), 1};
+
+  vkCmdBlitImage(command_buffer.handle(), source_image.handle(), VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, target_image.handle(), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1u, &blit, VK_FILTER_LINEAR);
+
+  auto source_to_read = to_source;
+  source_to_read.src_stage_mask = VK_PIPELINE_STAGE_2_BLIT_BIT;
+  source_to_read.src_access_mask = VK_ACCESS_2_NONE;
+  source_to_read.dst_stage_mask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+  source_to_read.dst_access_mask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
+  source_to_read.old_layout = graphics::image_layout::transfer_source_optimal;
+  source_to_read.new_layout = graphics::image_layout::shader_read_only_optimal;
+  command_buffer.transition_image_layout(source_to_read);
+
+  auto target_to_read = to_target;
+  target_to_read.src_stage_mask = VK_PIPELINE_STAGE_2_BLIT_BIT;
+  target_to_read.src_access_mask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+  target_to_read.dst_stage_mask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+  target_to_read.dst_access_mask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
+  target_to_read.old_layout = graphics::image_layout::transfer_destination_optimal;
+  target_to_read.new_layout = graphics::image_layout::shader_read_only_optimal;
+  command_buffer.transition_image_layout(target_to_read);
+}
+
+auto scene_renderer_module::_make_view() -> std::unique_ptr<render_view> {
+  return std::make_unique<render_view>(view_shared_resources{
+    .local_shadow_atlas = _local_shadow_atlas_image,
+    .skin_scratch_buffer = _skin_scratch_buffer,
+    .particle_pool_additive = memory::make_observer(*_particle_pool_additive),
+    .particle_pool_alpha_blend = memory::make_observer(*_particle_pool_alpha_blend)
+  }, _sample_count);
+}
+
+auto scene_renderer_module::_sync_views() -> void {
+  SBX_PROFILE_SCOPE("scene_renderer_module::sync_views");
+
+  auto& graphics_module = core::engine::get_module<graphics::graphics_module>();
+
+  const auto& frame_context = graphics_module.frame_context();
+
+  const auto completed_value = frame_context.timeline_value();
+
+  std::erase_if(_retired_views, [completed_value](const auto& entry) { return entry.first <= completed_value; });
+
+  // A view retired now was last recorded before this frame, so it is unused once the device finishes this frame.
+  const auto retire_value = frame_context.frame_index();
+
+  for (auto entry = _views.begin(); entry != _views.end();) {
+    const auto& key = entry->first;
+
+    const auto is_drawn = std::ranges::any_of(_frame_views, [&key](const frame_view& view) { return view.key == key; });
+
+    if (is_drawn) {
+      ++entry;
+      continue;
+    }
+
+    _retired_views.emplace_back(retire_value, std::move(entry->second));
+    entry = _views.erase(entry);
+  }
+
+  _statistics_view = memory::observer_ptr<render_view>{};
+
+  for (auto& entry : _frame_views) {
+    auto& slot = _views[entry.key];
+
+    if (!slot) {
+      slot = _make_view();
+    }
+
+    entry.view = memory::make_observer(*slot);
+
+    if (entry.packet.draws_overlays || entry.key == capture_view_key) {
+      _statistics_view = entry.view;
+    }
+
+    if (entry.is_offscreen && !entry.target.is_valid()) {
+      _inset_view = entry.view;
+    }
+  }
+
+  if (!_statistics_view && !_frame_views.empty()) {
+    _statistics_view = _frame_views.front().view;
+  }
 }
 
 auto scene_renderer_module::_is_selected(scenes::scene& scene, ecs::entity entity) const -> bool {
@@ -631,7 +765,7 @@ auto scene_renderer_module::_extract_static_meshes(scenes::scene& scene, render_
   _transparent_entries.clear();
   _selected_entries.clear();
 
-  for (const auto [entity, world, renderer] : scene.query<scenes::world_transform, scenes::mesh_renderer>(ecs::exclude<scenes::skeleton_pose, scenes::inactive>).each()) {
+  for (const auto [entity, world, renderer, node_layer] : scene.query<scenes::world_transform, scenes::mesh_renderer, scenes::layer>(ecs::exclude<scenes::skeleton_pose, scenes::inactive>).each()) {
     if (!renderer.mesh.is_valid()) {
       continue;
     }
@@ -658,21 +792,22 @@ auto scene_renderer_module::_extract_static_meshes(scenes::scene& scene, render_
       }
 
       if (selected) {
-        _selected_entries.push_back(transparent_entry{renderer.mesh, index, material, compute_pipeline_id(*material), instance});
+        _selected_entries.push_back(transparent_entry{renderer.mesh, index, material, compute_pipeline_id(*material), instance, node_layer.index});
       }
 
       if (material->alpha() == assets::alpha_mode::blend) {
-        _transparent_entries.push_back(transparent_entry{renderer.mesh, index, material, compute_pipeline_id(*material), instance});
+        _transparent_entries.push_back(transparent_entry{renderer.mesh, index, material, compute_pipeline_id(*material), instance, node_layer.index});
       } else {
-        auto& bucket = _opaque_buckets[mesh_key{renderer.mesh->id(), index, material->id(), renderer.lod_bias}];
+        auto& bucket = _opaque_buckets[mesh_key{renderer.mesh->id(), index, material->id(), renderer.lod_bias, node_layer.index}];
 
-        // Refreshed once per bucket: its instances share mesh, material and LOD bias, and a reused bucket may hold last frame's handles.
+        // Refreshed once per bucket: its instances share mesh, material, LOD bias and layer, and a reused bucket may hold last frame's handles.
         if (bucket.transforms.empty()) {
           bucket.mesh = renderer.mesh;
           bucket.submesh_index = index;
           bucket.material = material;
           bucket.pipeline_id = compute_pipeline_id(*material);
           bucket.lod_bias = renderer.lod_bias;
+          bucket.layer = node_layer.index;
         }
 
         bucket.transforms.push_back(instance);
@@ -706,6 +841,7 @@ auto scene_renderer_module::_extract_static_meshes(scenes::scene& scene, render_
     command.resident = assets_module.is_resident(bucket.mesh) && assets_module.is_resident(bucket.material);
     command.local_bounds = bucket.mesh->submeshes()[bucket.submesh_index].bounds;
     command.lod_bias = bucket.lod_bias;
+    command.layer = bucket.layer;
 
     packet.transforms.insert(packet.transforms.end(), bucket.transforms.begin(), bucket.transforms.end());
 
@@ -727,6 +863,7 @@ auto scene_renderer_module::_extract_static_meshes(scenes::scene& scene, render_
     command.transform_offset = static_cast<std::uint32_t>(packet.transforms.size());
     command.pipeline_id = entry.pipeline_id;
     command.resident = assets_module.is_resident(entry.mesh) && assets_module.is_resident(entry.material);
+    command.layer = entry.layer;
 
     packet.transforms.push_back(entry.transform);
     packet.transparent_commands.push_back(std::move(command));
@@ -744,6 +881,7 @@ auto scene_renderer_module::_extract_static_meshes(scenes::scene& scene, render_
     command.transform_offset = static_cast<std::uint32_t>(packet.transforms.size());
     command.pipeline_id = entry.pipeline_id;
     command.resident = assets_module.is_resident(entry.mesh) && assets_module.is_resident(entry.material);
+    command.layer = entry.layer;
 
     packet.transforms.push_back(entry.transform);
     packet.selected_commands.push_back(std::move(command));
@@ -758,7 +896,7 @@ auto scene_renderer_module::_extract_instanced(scenes::scene& scene, render_pack
   // One command per submesh, reserving culled pool space per cull view.
   auto instanced_culled = std::uint32_t{0u};
 
-  for (const auto [entity, world, renderer] : scene.query<scenes::world_transform, scenes::instanced_mesh_renderer>(ecs::exclude<scenes::inactive>).each()) {
+  for (const auto [entity, world, renderer, node_layer] : scene.query<scenes::world_transform, scenes::instanced_mesh_renderer, scenes::layer>(ecs::exclude<scenes::inactive>).each()) {
     if (!renderer.mesh.is_valid() || !renderer.instances || renderer.instances->count() == 0u) {
       continue;
     }
@@ -803,6 +941,7 @@ auto scene_renderer_module::_extract_instanced(scenes::scene& scene, render_pack
       command.instances = renderer.instances;
       command.culled_offset = instanced_culled;
       command.lod_bias = renderer.lod_bias;
+      command.layer = node_layer.index;
 
       // One block per cull view and detail level, plus the late camera view's.
       set_lod_levels(command);
@@ -832,7 +971,7 @@ auto scene_renderer_module::_extract_skinned(scenes::scene& scene, render_packet
   const auto skin_scratch_address = _skin_scratch_addresses[utility::fast_mod(frame_context.frame_index(), graphics::swapchain::max_frames_in_flight)];
 
   // animation_module posed these in post_update; a pose added since (a mesh just assigned) has no matrices until next frame.
-  for (const auto [entity, world, renderer, pose] : scene.query<scenes::world_transform, scenes::mesh_renderer, scenes::skeleton_pose>(ecs::exclude<scenes::inactive>).each()) {
+  for (const auto [entity, world, renderer, pose, node_layer] : scene.query<scenes::world_transform, scenes::mesh_renderer, scenes::skeleton_pose, scenes::layer>(ecs::exclude<scenes::inactive>).each()) {
     if (!renderer.mesh.is_valid() || !pose.skeleton.is_valid() || pose.skinning_matrices.size() != pose.skeleton->joints().size()) {
       continue;
     }
@@ -887,6 +1026,7 @@ auto scene_renderer_module::_extract_skinned(scenes::scene& scene, render_packet
       command.resident = assets_module.is_resident(renderer.mesh) && assets_module.is_resident(material);
       command.local_bounds = submeshes[index].bounds.inflated(skinned_bounds_padding_factor);
       command.lod_bias = renderer.lod_bias;
+      command.layer = node_layer.index;
 
       // Already single-instance with its own transform, so the outline can share it.
       if (selected) {
@@ -995,11 +1135,11 @@ auto scene_renderer_module::_extract_particles(scenes::scene& scene, render_pack
     bucket.instances.clear();
   }
 
-  for (auto& [blend_mode, vertices] : _trail_buckets) {
+  for (auto& [key, vertices] : _trail_buckets) {
     vertices.clear();
   }
 
-  for (auto&& [entity, world, instance] : scene.query<scenes::world_transform, particles::particle_effect>(ecs::exclude<scenes::inactive>).each()) {
+  for (auto&& [entity, world, instance, node_layer] : scene.query<scenes::world_transform, particles::particle_effect, scenes::layer>(ecs::exclude<scenes::inactive>).each()) {
     if (!instance.effect.is_valid()) {
       continue;
     }
@@ -1011,14 +1151,14 @@ auto scene_renderer_module::_extract_particles(scenes::scene& scene, render_pack
       const auto& config = configs[index];
 
       if (config.simulation_mode == assets::particle_simulation_mode::gpu) {
-        _extract_gpu_particle_emitter(packet, config, instance.emitters[index], instance, world.matrix, packet.delta_time);
+        _extract_gpu_particle_emitter(packet, config, instance.emitters[index], instance, world.matrix, node_layer.index, packet.delta_time);
         continue;
       }
 
       const auto& runtime = instance.emitters[index];
 
       if (config.trail.enabled && !runtime.trails.empty()) {
-        auto& bucket = _trail_buckets[config.blend_mode];
+        auto& bucket = _trail_buckets[trail_key{config.blend_mode, node_layer.index}];
 
         for (const auto& trail : runtime.trails) {
           const auto point_count = trail.points.size();
@@ -1042,14 +1182,10 @@ auto scene_renderer_module::_extract_particles(scenes::scene& scene, render_pack
 
             const auto direction = (i + 1u < point_count) ? math::vector3::normalized(trail.points[i + 1u].position - point.position) : math::vector3::normalized(point.position - trail.points[i - 1u].position);
 
-            const auto view_direction = math::vector3::normalized(packet.camera.position - point.position);
+            const auto half_width = config.trail.width * 0.5f;
 
-            auto side = math::vector3::cross(direction, view_direction);
-            const auto side_length = side.length();
-            side = (side_length > 1e-5f) ? side * (config.trail.width * 0.5f / side_length) : math::vector3{0.0f, 0.0f, 0.0f};
-
-            left[i] = trail_vertex{point.position - side, color};
-            right[i] = trail_vertex{point.position + side, color};
+            left[i] = trail_vertex{point.position, -half_width, color, direction};
+            right[i] = trail_vertex{point.position, half_width, color, direction};
           }
 
           for (auto i = std::size_t{0u}; i + 1u < point_count; ++i) {
@@ -1079,7 +1215,7 @@ auto scene_renderer_module::_extract_particles(scenes::scene& scene, render_pack
             continue;
           }
 
-          auto& bucket = _particle_mesh_buckets[particle_mesh_key{mesh_key{config.render_mesh->id(), submesh_index, material->id()}, config.blend_mode}];
+          auto& bucket = _particle_mesh_buckets[particle_mesh_key{mesh_key{.mesh = config.render_mesh->id(), .submesh = submesh_index, .material = material->id(), .layer = node_layer.index}, config.blend_mode}];
           bucket.mesh = config.render_mesh;
           bucket.submesh_index = submesh_index;
           bucket.material = material;
@@ -1104,7 +1240,7 @@ auto scene_renderer_module::_extract_particles(scenes::scene& scene, render_pack
 
       const auto texture_index = config.texture.is_valid() ? config.texture->index() : 0xFFFFFFFFu;
 
-      auto& bucket = _billboard_buckets[{texture_index, config.blend_mode}];
+      auto& bucket = _billboard_buckets[billboard_key{texture_index, config.blend_mode, node_layer.index}];
 
       for (const auto& particle : runtime.particles) {
         bucket.push_back(particle_billboard_instance{
@@ -1124,9 +1260,10 @@ auto scene_renderer_module::_extract_particles(scenes::scene& scene, render_pack
     }
 
     packet.particle_billboard_commands.push_back(particle_billboard_command{
-      .blend_mode = key.second,
+      .blend_mode = key.blend_mode,
       .instance_count = static_cast<std::uint32_t>(instances.size()),
-      .instance_offset = static_cast<std::uint32_t>(packet.particle_billboard_instances.size())
+      .instance_offset = static_cast<std::uint32_t>(packet.particle_billboard_instances.size()),
+      .layer = key.layer
     });
 
     packet.particle_billboard_instances.insert(packet.particle_billboard_instances.end(), instances.begin(), instances.end());
@@ -1151,21 +1288,23 @@ auto scene_renderer_module::_extract_particles(scenes::scene& scene, render_pack
       .submesh_index = bucket.submesh_index,
       .material = bucket.material,
       .instance_count = static_cast<std::uint32_t>(bucket.instances.size()),
-      .instance_offset = static_cast<std::uint32_t>(packet.particle_mesh_instances.size())
+      .instance_offset = static_cast<std::uint32_t>(packet.particle_mesh_instances.size()),
+      .layer = key.key.layer
     });
 
     packet.particle_mesh_instances.insert(packet.particle_mesh_instances.end(), bucket.instances.begin(), bucket.instances.end());
   }
 
-  for (const auto& [blend_mode, vertices] : _trail_buckets) {
+  for (const auto& [key, vertices] : _trail_buckets) {
     if (vertices.empty()) {
       continue;
     }
 
     packet.trail_commands.push_back(particle_trail_command{
-      .blend_mode = blend_mode,
+      .blend_mode = key.blend_mode,
       .vertex_count = static_cast<std::uint32_t>(vertices.size()),
-      .vertex_offset = static_cast<std::uint32_t>(packet.trail_vertices.size())
+      .vertex_offset = static_cast<std::uint32_t>(packet.trail_vertices.size()),
+      .layer = key.layer
     });
 
     packet.trail_vertices.insert(packet.trail_vertices.end(), vertices.begin(), vertices.end());
@@ -1207,39 +1346,6 @@ auto scene_renderer_module::_requested_sample_count() const -> graphics::samples
   return graphics::clamp_sample_count(requested, limits.framebufferColorSampleCounts & limits.framebufferDepthSampleCounts);
 }
 
-auto scene_renderer_module::_build_graph() -> void {
-  _graph.clear();
-
-  _graph.add_pass<skin_pass>();
-  _graph.add_pass<frustum_cull_pass>();
-  _graph.add_pass<depth_pre_pass>(_sample_count);
-  _graph.add_pass<hiz_pass>();
-  _graph.add_pass<frustum_cull_pass>(true);
-  _graph.add_pass<depth_pre_pass>(_sample_count, true);
-  _graph.add_pass<ambient_occlusion_pass>();
-  _graph.add_pass<light_culling_pass>();
-  _graph.add_pass<shadow_pass>();
-  _graph.add_pass<local_shadow_pass>();
-  _graph.add_pass<opaque_pass>(_sample_count);
-  _graph.add_pass<skybox_pass>(_sample_count);
-  _graph.add_pass<grid_pass>(_sample_count);
-  _graph.add_pass<debug_draw_pass>(_sample_count);
-  _graph.add_pass<transparent_accumulate_pass>(_sample_count);
-  _graph.add_pass<particle_simulate_pass>(*_particle_pool_additive, *_particle_pool_alpha_blend);
-  _graph.add_pass<particle_pass>(_sample_count);
-  _graph.add_pass<canvas_world_pass>(_sample_count);
-  // After every MSAA pass: they resolve color_msaa over color, which would erase the transparents this composites into color.
-  _graph.add_pass<transparent_resolve_pass>();
-  _graph.add_pass<bloom_pass>();
-  _graph.add_pass<tonemap_pass>();
-  _graph.add_pass<fxaa_pass>();
-  _graph.add_pass<selection_outline_pass>();
-  _graph.add_pass<canvas_pass>();
-
-  auto& graphics_module = core::engine::get_module<graphics::graphics_module>();
-  _graph.initialize_gpu_queries(graphics_module.physical_device(), graphics_module.logical_device());
-}
-
 auto scene_renderer_module::_apply_sample_count() -> void {
   const auto requested = _requested_sample_count();
 
@@ -1255,9 +1361,11 @@ auto scene_renderer_module::_apply_sample_count() -> void {
   logical_device.wait_idle();
 
   _sample_count = requested;
+  _retired_views.clear();
 
-  // The old passes retire their own per-frame buffers when the graph drops them.
-  _build_graph();
+  for (auto& [key, view] : _views) {
+    view->set_sample_count(requested);
+  }
 }
 
 auto scene_renderer_module::record(graphics::command_buffer& command_buffer, math::vector2u extent) -> void {
@@ -1272,9 +1380,6 @@ auto scene_renderer_module::record(graphics::command_buffer& command_buffer, mat
 
   const auto& packet = _work_packet;
 
-  const auto viewport_extent = (packet.viewport_extent.x() > 0u && packet.viewport_extent.y() > 0u) ? packet.viewport_extent : extent;
-  const auto scene_extent = _capture_face ? math::vector2u{_capture_jobs.front().resolution, _capture_jobs.front().resolution} : viewport_extent;
-
   {
     SBX_STATS_SCOPE("AssetUpdate");
     assets_module.process_uploads(frame_context.frame_index());
@@ -1285,95 +1390,69 @@ auto scene_renderer_module::record(graphics::command_buffer& command_buffer, mat
     upload_context.flush(command_buffer, frame_context.frame_index());
   }
 
-  auto irradiance_index = 0xFFFFFFFFu;
-  auto prefiltered_index = 0xFFFFFFFFu;
-  auto prefiltered_mip_count = 0u;
-
-  // Reflection probes need the lookup table even without a sky.
-  const auto brdf_lut_index = assets_module.brdf_lut_index();
-
-  if (packet.camera.is_active && packet.environment.is_valid() && assets_module.is_resident(packet.environment)) {
-    irradiance_index = packet.environment->irradiance_index();
-    prefiltered_index = packet.environment->prefiltered_index();
-    prefiltered_mip_count = packet.environment->prefiltered_mip_count();
-  }
-
   {
     SBX_PROFILE_SCOPE("scene_renderer_module::resize_targets");
     _apply_sample_count();
-    _resize_targets(scene_extent);
-    _ensure_frame_capacity(packet);
+
+    for (auto& entry : _frame_views) {
+      entry.view->prepare(packet, entry.packet.rect.extent);
+    }
+
+    _ensure_scene_capacity(packet);
   }
 
-  _has_rendered = packet.camera.is_active;
-  _has_rendered_shadows = false;
-
-  if (!packet.camera.is_active) {
+  if (_frame_views.empty()) {
+    _has_rendered_output = false;
     return;
   }
 
   const auto slot = utility::fast_mod(frame_context.frame_index(), graphics::swapchain::max_frames_in_flight);
 
-  const auto environment_index = (packet.environment.is_valid() && assets_module.is_resident(packet.environment)) ? packet.environment->radiance_index() : 0xFFFFFFFFu;
-
   auto context = render_context{
     .command_buffer = memory::make_observer(command_buffer),
     .packet = memory::make_observer<const render_packet>(packet),
+    .view = memory::make_observer<const view_packet>(_frame_views.front().packet),
     .frame_index = frame_context.frame_index(),
     .slot = static_cast<std::uint32_t>(slot),
     .time = packet.time,
     .delta_time = packet.delta_time,
-    .extent = scene_extent,
-    .swapchain_extent = extent,
-    .environment_index = environment_index,
-    .environment_intensity = packet.environment_intensity,
-    .ambient_intensity = packet.ambient_intensity,
-    .irradiance_index = irradiance_index,
-    .brdf_lut_index = brdf_lut_index,
-    .prefiltered_index = prefiltered_index,
-    .prefiltered_mip_count = prefiltered_mip_count,
-    .depth = _depth_image,
-    .scene_depth = _scene_depth_image,
-    .scene_depth_index = _scene_depth_index,
-    .ambient_occlusion_raw = _ambient_occlusion_raw_image,
-    .ambient_occlusion = _ambient_occlusion_image,
-    .ambient_occlusion_raw_index = _ambient_occlusion_raw_index,
-    .ambient_occlusion_index = _ambient_occlusion_index,
-    .ambient_occlusion_raw_storage_index = _ambient_occlusion_raw_storage_index,
-    .ambient_occlusion_storage_index = _ambient_occlusion_storage_index,
-    .color = _color_image,
-    .color_msaa = _color_msaa_image.is_valid() ? _color_msaa_image : _color_image,
-    .color_index = _color_index,
-    .ldr_index = _ldr_index,
-    .final_image = _final_image,
-    .final_image_index = _final_image_index,
-    .accumulator = _accum_image,
-    .accumulator_msaa = _accumulator_msaa_image.is_valid() ? _accumulator_msaa_image : _accum_image,
-    .accumulator_index = _accumulator_index,
-    .revealage = _revealage_image,
-    .revealage_msaa = _revealage_msaa_image.is_valid() ? _revealage_msaa_image : _revealage_image,
-    .revealage_index = _revealage_index,
-    .bloom_upsample = _bloom_upsample_image,
-    .bloom_upsample_index = _bloom_upsample_index,
-    .selection_mask_index = _selection_mask_index,
-    .jump_flood_indices = _jump_flood_indices
+    .swapchain_extent = extent
   };
 
-  {
-    SBX_PROFILE_SCOPE("scene_renderer_module::prepare_frame");
-    _prepare_frame(context);
+  const auto scene = _upload_scene(context);
+
+  for (auto index = std::size_t{0u}; index < _frame_views.size(); ++index) {
+    auto& entry = _frame_views[index];
+
+    // The first view's scene-wide passes wrote what later views read (skinned vertices, simulated particles, the local shadow atlas), and every view rewrites the shared culling inputs.
+    if (index > 0u) {
+      auto barrier = VkMemoryBarrier2{};
+      barrier.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2;
+      barrier.srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+      barrier.srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT;
+      barrier.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+      barrier.dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT;
+      command_buffer.memory_dependency(barrier);
+    }
+
+    auto view_context = context;
+    view_context.view = memory::make_observer<const view_packet>(entry.packet);
+
+    entry.view->record(view_context, scene);
+
+    if (entry.target.is_valid()) {
+      _record_target_copy(command_buffer, entry.view->final_image(), entry.target);
+    }
   }
 
-  {
-    SBX_PROFILE_SCOPE("render_graph::execute");
-    _graph.execute(context);
-  }
-
+  // A capture face renders off screen: the output keeps showing the last frame.
   if (_capture_face) {
     _record_capture_copy(command_buffer);
+  } else {
+    _record_output(context);
   }
 
-  // The culled args and the occlusion counter are read on the host once this slot's fence signals (_prepare_frame); make the GPU's writes visible to it.
+  // The culled args and the occlusion counter are read on the host once this slot's fence signals (render_view::_prepare_frame); make the GPU's writes visible to it.
   {
     auto barrier = VkMemoryBarrier2{};
     barrier.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2;
@@ -1383,21 +1462,84 @@ auto scene_renderer_module::record(graphics::command_buffer& command_buffer, mat
     barrier.dstAccessMask = VK_ACCESS_2_HOST_READ_BIT;
     command_buffer.memory_dependency(barrier);
   }
+}
+
+auto scene_renderer_module::_resize_output(const math::vector2u extent) -> void {
+  if (_output_extent == extent) {
+    return;
+  }
+
+  auto& graphics_module = core::engine::get_module<graphics::graphics_module>();
+
+  auto& surface = graphics_module.surface();
+  auto& registry = graphics_module.resource_registry();
+  auto& bindless_table = graphics_module.bindless_table();
+  auto& frame_context = graphics_module.frame_context();
+
+  if (_output_image.is_valid()) {
+    registry.retire(_output_image, frame_context.frame_index());
+
+    // In-flight frames still sample the old image through the old index.
+    bindless_table.unregister_sampled_image(_output_image_index);
+    _output_image_index = bindless_table.reserve_sampled_image();
+  }
+
+  _output_image = registry.emplace<graphics::image>(graphics::image::create_info{
+    .extent = math::vector3u{extent, 1u},
+    .format = static_cast<graphics::format>(surface.format().format),
+    .usage = graphics::image_usage::color_attachment | graphics::image_usage::sampled,
+    .samples = graphics::samples::count_1,
+    .name = "Screen Output"
+  });
+
+  bindless_table.write_sampled_image(_output_image_index, registry.get<graphics::image>(_output_image).view());
+  bindless_table.flush_writes();
+
+  _output_extent = extent;
+
+  _output_graph.compile(graph_resources{.extent = extent, .final_image = _output_image});
+}
+
+auto scene_renderer_module::_record_output(const render_context& base) -> void {
+  SBX_PROFILE_SCOPE("scene_renderer_module::record_output");
+
+  auto& graphics_module = core::engine::get_module<graphics::graphics_module>();
 
   auto& registry = graphics_module.resource_registry();
-  auto& final_image = registry.get<graphics::image>(context.final_image);
+
+  _resize_output(_work_output_extent);
+
+  _screen_views.clear();
+
+  for (const auto& entry : _frame_views) {
+    if (!entry.is_offscreen) {
+      _screen_views.push_back(screen_view{entry.packet.rect, entry.view->final_image_index(), entry.packet.camera.clear_mode == scenes::camera_clear_mode::transparent});
+    }
+  }
+
+  auto context = base;
+  context.extent = _output_extent;
+  context.final_image = _output_image;
+  context.final_image_index = _output_image_index;
+  context.screen_views = _screen_views;
+
+  _output_graph.execute(context);
+
+  auto& output_image = registry.get<graphics::image>(_output_image);
 
   auto to_read = graphics::command_buffer::image_transition_data{};
-  to_read.image = final_image;
+  to_read.image = output_image;
   to_read.src_stage_mask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
   to_read.src_access_mask = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
   to_read.dst_stage_mask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
   to_read.dst_access_mask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
   to_read.old_layout = graphics::image_layout::color_attachment_optimal;
   to_read.new_layout = graphics::image_layout::shader_read_only_optimal;
-  to_read.aspect_mask = final_image.aspect();
+  to_read.aspect_mask = output_image.aspect();
   to_read.layer_count = 1u;
-  command_buffer.transition_image_layout(to_read);
+  context.command_buffer->transition_image_layout(to_read);
+
+  _has_rendered_output = true;
 }
 
 auto scene_renderer_module::_ensure_resources() -> void {
@@ -1428,43 +1570,6 @@ auto scene_renderer_module::_ensure_resources() -> void {
     .name = "Shadow Comparison Sampler"
   });
 
-  _color_index = bindless_table.reserve_sampled_image();
-
-  _final_image_index = bindless_table.reserve_sampled_image();
-
-  _ldr_index = bindless_table.reserve_sampled_image();
-
-  _accumulator_index = bindless_table.reserve_sampled_image();
-
-  _revealage_index = bindless_table.reserve_sampled_image();
-
-  _bloom_upsample_index = bindless_table.reserve_sampled_image();
-
-  _scene_depth_index = bindless_table.reserve_sampled_image();
-
-  _ambient_occlusion_raw_index = bindless_table.reserve_sampled_image();
-
-  _ambient_occlusion_index = bindless_table.reserve_sampled_image();
-
-  _selection_mask_index = bindless_table.reserve_sampled_image();
-
-  for (auto& index : _jump_flood_indices) {
-    index = bindless_table.reserve_sampled_image();
-  }
-
-  _frame_buffer =registry.emplace<graphics::buffer>(graphics::buffer::create_info{
-    .size = memory::stride_v<frame_data> * graphics::swapchain::max_frames_in_flight,
-    .usage = graphics::buffer_usage::device_address | graphics::buffer_usage::storage,
-    .memory = graphics::memory_usage::host_write,
-    .name = "Frame Data"
-  });
-
-  const auto frame_base = registry.get<graphics::buffer>(_frame_buffer).address();
-
-  for (auto slot = std::size_t{0u}; slot < graphics::swapchain::max_frames_in_flight; ++slot) {
-    _frame_addresses[slot] = frame_base + slot * memory::stride_v<frame_data>;
-  }
-
   _light_buffer = registry.emplace<graphics::buffer>(graphics::buffer::create_info{
     .size = memory::stride_v<light_data> * light_capacity * graphics::swapchain::max_frames_in_flight,
     .usage = graphics::buffer_usage::device_address | graphics::buffer_usage::storage,
@@ -1479,9 +1584,6 @@ auto scene_renderer_module::_ensure_resources() -> void {
   }
 
   create_slotted_buffer(_transform_buffer, _transform_addresses, sizeof(transform_data), _transform_slot_capacity, graphics::buffer_usage::device_address | graphics::buffer_usage::storage, graphics::memory_usage::host_write, "Instance Transforms");
-  create_slotted_buffer(_culled_indirect_args_buffer, _culled_indirect_args_addresses, sizeof(VkDrawIndexedIndirectCommand), _culled_indirect_args_slot_capacity, graphics::buffer_usage::device_address | graphics::buffer_usage::storage | graphics::buffer_usage::indirect, graphics::memory_usage::host_write, "Culled Draw Args");
-  create_slotted_buffer(_culled_transform_buffer, _culled_transform_addresses, sizeof(transform_data), _culled_transform_slot_capacity, graphics::buffer_usage::device_address | graphics::buffer_usage::storage, graphics::memory_usage::device_local, "Culled Instance Transforms");
-  create_slotted_buffer(_instanced_culled_buffer, _instanced_culled_addresses, sizeof(transform_data), _instanced_culled_slot_capacity, graphics::buffer_usage::device_address | graphics::buffer_usage::storage, graphics::memory_usage::device_local, "Culled Instanced Transforms");
   create_slotted_buffer(_local_shadow_view_buffer, _local_shadow_view_addresses, sizeof(local_shadow_view), _local_shadow_view_slot_capacity, graphics::buffer_usage::device_address | graphics::buffer_usage::storage, graphics::memory_usage::host_write, "Local Shadow Views");
   create_slotted_buffer(_decal_buffer, _decal_addresses, sizeof(decal_data), _decal_slot_capacity, graphics::buffer_usage::device_address | graphics::buffer_usage::storage, graphics::memory_usage::host_write, "Decals");
   create_slotted_buffer(_probe_buffer, _probe_addresses, sizeof(probe_data), _probe_slot_capacity, graphics::buffer_usage::device_address | graphics::buffer_usage::storage, graphics::memory_usage::host_write, "Reflection Probes");
@@ -1510,74 +1612,6 @@ auto scene_renderer_module::_ensure_resources() -> void {
 
   for (auto slot = std::size_t{0u}; slot < graphics::swapchain::max_frames_in_flight; ++slot) {
     _skin_scratch_addresses[slot] = skin_scratch_base + slot * skin_scratch_vertex_capacity * sizeof(assets::vertex);
-  }
-
-  _cluster_aabb_buffer = registry.emplace<graphics::buffer>(graphics::buffer::create_info{
-    .size = memory::stride_v<cluster_aabb> * light_culling_pass::cluster_count * graphics::swapchain::max_frames_in_flight,
-    .usage = graphics::buffer_usage::device_address | graphics::buffer_usage::storage,
-    .memory = graphics::memory_usage::device_local,
-    .name = "Cluster AABBs"
-  });
-
-  const auto cluster_aabb_base = registry.get<graphics::buffer>(_cluster_aabb_buffer).address();
-
-  for (auto slot = std::size_t{0u}; slot < graphics::swapchain::max_frames_in_flight; ++slot) {
-    _cluster_aabb_addresses[slot] = cluster_aabb_base + slot * light_culling_pass::cluster_count * memory::stride_v<cluster_aabb>;
-  }
-
-  _cluster_range_buffer = registry.emplace<graphics::buffer>(graphics::buffer::create_info{
-    .size = memory::stride_v<cluster_range> * light_culling_pass::cluster_count * graphics::swapchain::max_frames_in_flight,
-    .usage = graphics::buffer_usage::device_address | graphics::buffer_usage::storage,
-    .memory = graphics::memory_usage::device_local,
-    .name = "Cluster Ranges"
-  });
-
-  const auto cluster_range_base = registry.get<graphics::buffer>(_cluster_range_buffer).address();
-
-  for (auto slot = std::size_t{0u}; slot < graphics::swapchain::max_frames_in_flight; ++slot) {
-    _cluster_range_addresses[slot] = cluster_range_base + slot * light_culling_pass::cluster_count * memory::stride_v<cluster_range>;
-  }
-
-  _cluster_light_index_buffer = registry.emplace<graphics::buffer>(graphics::buffer::create_info{
-    .size = memory::stride_v<std::uint32_t> * cluster_index_capacity * graphics::swapchain::max_frames_in_flight,
-    .usage = graphics::buffer_usage::device_address | graphics::buffer_usage::storage,
-    .memory = graphics::memory_usage::device_local,
-    .name = "Cluster Light Indices"
-  });
-
-  const auto cluster_light_index_base = registry.get<graphics::buffer>(_cluster_light_index_buffer).address();
-
-  for (auto slot = std::size_t{0u}; slot < graphics::swapchain::max_frames_in_flight; ++slot) {
-    _cluster_light_index_addresses[slot] = cluster_light_index_base + slot * cluster_index_capacity * memory::stride_v<std::uint32_t>;
-  }
-
-  _cluster_counter_buffer = registry.emplace<graphics::buffer>(graphics::buffer::create_info{
-    .size = memory::stride_v<std::uint32_t> * graphics::swapchain::max_frames_in_flight,
-    .usage = graphics::buffer_usage::device_address | graphics::buffer_usage::storage,
-    .memory = graphics::memory_usage::host_write,
-    .name = "Cluster Counter"
-  });
-
-  const auto cluster_counter_base = registry.get<graphics::buffer>(_cluster_counter_buffer).address();
-
-  for (auto slot = std::size_t{0u}; slot < graphics::swapchain::max_frames_in_flight; ++slot) {
-    _cluster_counter_addresses[slot] = cluster_counter_base + slot * memory::stride_v<std::uint32_t>;
-  }
-
-  for (auto cascade = std::size_t{0u}; cascade < shadow_cascade_count; ++cascade) {
-    _shadow_map_images[cascade] = registry.emplace<graphics::image>(graphics::image::create_info{
-      .extent = math::vector3u{shadow_map_resolution, shadow_map_resolution, 1u},
-      .format = graphics::format::d32_sfloat,
-      .usage = graphics::image_usage::depth_stencil_attachment | graphics::image_usage::sampled,
-      .samples = graphics::samples::count_1,
-      .name = "Shadow Cascade " + std::to_string(cascade)
-    });
-
-    _shadow_map_indices[cascade] = bindless_table.reserve_sampled_image();
-    bindless_table.write_sampled_image(_shadow_map_indices[cascade], registry.get<graphics::image>(_shadow_map_images[cascade]).view());
-
-    const auto grayscale = VkComponentMapping{VK_COMPONENT_SWIZZLE_R, VK_COMPONENT_SWIZZLE_R, VK_COMPONENT_SWIZZLE_R, VK_COMPONENT_SWIZZLE_ONE};
-    _shadow_map_preview_views[cascade] = registry.get<graphics::image>(_shadow_map_images[cascade]).create_view(graphics::image_view_type::two_dimensional, 0u, 1u, 0u, 1u, grayscale);
   }
 
   _local_shadow_atlas_image = registry.emplace<graphics::image>(graphics::image::create_info{
@@ -1612,292 +1646,6 @@ auto scene_renderer_module::_ensure_resources() -> void {
   commands.transition_image_layout(to_read);
 
   commands.submit_idle();
-
-  // Occlusion culling: a fixed-size farthest-depth pyramid, sampled as a whole and written level by level.
-  _hiz_image = registry.emplace<graphics::image>(graphics::image::create_info{
-    .extent = math::vector3u{hiz_width, hiz_height, 1u},
-    .format = graphics::format::r32_sfloat,
-    .usage = graphics::image_usage::storage | graphics::image_usage::sampled,
-    .mip_levels = hiz_mip_count,
-    .samples = graphics::samples::count_1,
-    .name = "HiZ"
-  });
-
-  const auto& hiz = registry.get<graphics::image>(_hiz_image);
-
-  _hiz_index = bindless_table.reserve_sampled_image();
-  bindless_table.write_sampled_image(_hiz_index, hiz.view());
-
-  for (auto level = std::uint32_t{0u}; level < hiz_mip_count; ++level) {
-    _hiz_mip_views[level] = hiz.create_view(graphics::image_view_type::two_dimensional, level, 1u, 0u, 1u);
-    _hiz_storage_indices[level] = bindless_table.register_storage_image(_hiz_mip_views[level]);
-  }
-
-  _create_occlusion_visibility_buffer();
-
-  _occlusion_counter_buffer = registry.emplace<graphics::buffer>(graphics::buffer::create_info{
-    .size = memory::stride_v<std::uint32_t> * graphics::swapchain::max_frames_in_flight,
-    .usage = graphics::buffer_usage::device_address | graphics::buffer_usage::storage,
-    .memory = graphics::memory_usage::host_read,
-    .name = "Occlusion Culled Counter"
-  });
-
-  const auto occlusion_counter_base = registry.get<graphics::buffer>(_occlusion_counter_buffer).address();
-
-  for (auto slot = std::size_t{0u}; slot < graphics::swapchain::max_frames_in_flight; ++slot) {
-    _occlusion_counter_addresses[slot] = occlusion_counter_base + slot * memory::stride_v<std::uint32_t>;
-  }
-}
-
-auto scene_renderer_module::_create_occlusion_visibility_buffer() -> void {
-  auto& graphics_module = core::engine::get_module<graphics::graphics_module>();
-  auto& registry = graphics_module.resource_registry();
-
-  if (_occlusion_visibility_buffer.is_valid()) {
-    registry.retire(_occlusion_visibility_buffer, graphics_module.frame_context().frame_index());
-  }
-
-  // One region shared by every frame: each frame's early cull reads what the previous frame's late cull wrote, and the graph orders them across frames.
-  // A fresh buffer's flags are arbitrary, which only moves instances between the early and late draws for a frame.
-  _occlusion_visibility_buffer = registry.emplace<graphics::buffer>(graphics::buffer::create_info{
-    .size = memory::stride_v<std::uint32_t> * _occlusion_visibility_capacity,
-    .usage = graphics::buffer_usage::device_address | graphics::buffer_usage::storage,
-    .memory = graphics::memory_usage::device_local,
-    .name = "Occlusion Visibility"
-  });
-
-  _occlusion_visibility_address = registry.get<graphics::buffer>(_occlusion_visibility_buffer).address();
-}
-
-auto scene_renderer_module::_resize_targets(const math::vector2u extent) -> void {
-  if (_target_extent == extent && _target_sample_count == _sample_count) {
-    return;
-  }
-
-  auto& graphics_module = core::engine::get_module<graphics::graphics_module>();
-
-  auto& surface = graphics_module.surface();
-  auto& registry = graphics_module.resource_registry();
-  auto& bindless_table = graphics_module.bindless_table();
-  auto& frame_context = graphics_module.frame_context();
-  const auto frame_index = frame_context.frame_index();
-
-  if (_target_extent != math::vector2u{0u, 0u}) {
-    registry.retire(_depth_image, frame_index);
-    registry.retire(_scene_depth_image, frame_index);
-    registry.retire(_color_image, frame_index);
-    registry.retire(_final_image, frame_index);
-    registry.retire(_ldr_image, frame_index);
-    registry.retire(_accum_image, frame_index);
-    registry.retire(_revealage_image, frame_index);
-
-    for (auto image : {_color_msaa_image, _accumulator_msaa_image, _revealage_msaa_image}) {
-      if (image.is_valid()) {
-        registry.retire(image, frame_index);
-      }
-    }
-    registry.retire(_bloom_downsample_image, frame_index);
-    registry.retire(_bloom_upsample_image, frame_index);
-    registry.retire(_ambient_occlusion_raw_image, frame_index);
-    registry.retire(_ambient_occlusion_image, frame_index);
-    registry.retire(_selection_mask_image, frame_index);
-    registry.retire(_selection_depth_image, frame_index);
-
-    for (auto image : _jump_flood_images) {
-      registry.retire(image, frame_index);
-    }
-
-    // Fresh indices: in-flight frames still sample the old images through the old ones.
-    for (auto index : {std::ref(_scene_depth_index), std::ref(_color_index), std::ref(_accumulator_index), std::ref(_revealage_index), std::ref(_bloom_upsample_index), std::ref(_final_image_index), std::ref(_ldr_index), std::ref(_ambient_occlusion_raw_index), std::ref(_ambient_occlusion_index), std::ref(_selection_mask_index), std::ref(_jump_flood_indices[0]), std::ref(_jump_flood_indices[1])}) {
-      bindless_table.unregister_sampled_image(index.get());
-      index.get() = bindless_table.reserve_sampled_image();
-    }
-
-    for (auto index : {_ambient_occlusion_raw_storage_index, _ambient_occlusion_storage_index}) {
-      if (index != 0xFFFFFFFFu) {
-        bindless_table.unregister_storage_image(index);
-      }
-    }
-  }
-
-  _depth_image = registry.emplace<graphics::image>(graphics::image::create_info{
-    .extent = math::vector3u{extent, 1u},
-    .format = graphics::format::d32_sfloat,
-    .usage = graphics::image_usage::depth_stencil_attachment | graphics::image_usage::transfer_source,
-    .samples = _sample_count,
-    .name = "Depth"
-  });
-
-  _scene_depth_image = registry.emplace<graphics::image>(graphics::image::create_info{
-    .extent = math::vector3u{extent, 1u},
-    .format = graphics::format::d32_sfloat,
-    .usage = graphics::image_usage::depth_stencil_attachment | graphics::image_usage::sampled | graphics::image_usage::transfer_destination,
-    .samples = graphics::samples::count_1,
-    .name = "Scene Depth"
-  });
-
-  bindless_table.write_sampled_image(_scene_depth_index, registry.get<graphics::image>(_scene_depth_image).view());
-
-  // Ambient occlusion: half resolution RGBA8 (r used), the format bindless float4 storage images write.
-  const auto ambient_occlusion_extent = math::vector2u{std::max(extent.x() / 2u, 1u), std::max(extent.y() / 2u, 1u)};
-
-  for (auto [image, index, storage_index, name] : {
-    std::tuple{&_ambient_occlusion_raw_image, &_ambient_occlusion_raw_index, &_ambient_occlusion_raw_storage_index, "Ambient Occlusion Raw"},
-    std::tuple{&_ambient_occlusion_image, &_ambient_occlusion_index, &_ambient_occlusion_storage_index, "Ambient Occlusion"}
-  }) {
-    *image = registry.emplace<graphics::image>(graphics::image::create_info{
-      .extent = math::vector3u{ambient_occlusion_extent, 1u},
-      .format = graphics::format::r8g8b8a8_unorm,
-      .usage = graphics::image_usage::storage | graphics::image_usage::sampled,
-      .samples = graphics::samples::count_1,
-      .name = name
-    });
-
-    const auto view = registry.get<graphics::image>(*image).view();
-    bindless_table.write_sampled_image(*index, view);
-    *storage_index = bindless_table.register_storage_image(view);
-  }
-
-  // Without MSAA, passes render straight into the single-sample images (see _build_graph_resources()).
-  const auto has_msaa = _sample_count != graphics::samples::count_1;
-
-  _color_msaa_image = !has_msaa ? graphics::image_handle{} : registry.emplace<graphics::image>(graphics::image::create_info{
-    .extent = math::vector3u{extent, 1u},
-    .format = graphics::format::r16g16b16a16_sfloat,
-    .usage = graphics::image_usage::color_attachment,
-    .samples = _sample_count,
-    .name = "HDR Color MSAA"
-  });
-
-  _color_image = registry.emplace<graphics::image>(graphics::image::create_info{
-    .extent = math::vector3u{extent, 1u},
-    .format = graphics::format::r16g16b16a16_sfloat,
-    .usage = graphics::image_usage::color_attachment | graphics::image_usage::sampled,
-    .samples = graphics::samples::count_1,
-    .name = "HDR Color Resolve"
-  });
-
-  bindless_table.write_sampled_image(_color_index, registry.get<graphics::image>(_color_image).view());
-
-  _accumulator_msaa_image = !has_msaa ? graphics::image_handle{} : registry.emplace<graphics::image>(graphics::image::create_info{
-    .extent = math::vector3u{extent, 1u},
-    .format = graphics::format::r16g16b16a16_sfloat,
-    .usage = graphics::image_usage::color_attachment,
-    .samples = _sample_count,
-    .name = "Transparent Accumulator MSAA"
-  });
-
-  _accum_image = registry.emplace<graphics::image>(graphics::image::create_info{
-    .extent = math::vector3u{extent, 1u},
-    .format = graphics::format::r16g16b16a16_sfloat,
-    .usage = graphics::image_usage::color_attachment | graphics::image_usage::sampled,
-    .samples = graphics::samples::count_1,
-    .name = "Transparent Accumulator Resolve"
-  });
-
-  bindless_table.write_sampled_image(_accumulator_index, registry.get<graphics::image>(_accum_image).view());
-
-  _revealage_msaa_image = !has_msaa ? graphics::image_handle{} : registry.emplace<graphics::image>(graphics::image::create_info{
-    .extent = math::vector3u{extent, 1u},
-    .format = graphics::format::r16_sfloat,
-    .usage = graphics::image_usage::color_attachment,
-    .samples = _sample_count,
-    .name = "Transparent Revealage MSAA"
-  });
-
-  _revealage_image = registry.emplace<graphics::image>(graphics::image::create_info{
-    .extent = math::vector3u{extent, 1u},
-    .format = graphics::format::r16_sfloat,
-    .usage = graphics::image_usage::color_attachment | graphics::image_usage::sampled,
-    .samples = graphics::samples::count_1,
-    .name = "Transparent Revealage Resolve"
-  });
-
-  bindless_table.write_sampled_image(_revealage_index, registry.get<graphics::image>(_revealage_image).view());
-
-  const auto bloom_extent = bloom_pass::extent_for(extent);
-  const auto bloom_mip_count = bloom_pass::mip_count_for(extent);
-
-  _bloom_downsample_image = registry.emplace<graphics::image>(graphics::image::create_info{
-    .extent = math::vector3u{bloom_extent, 1u},
-    .format = graphics::format::r16g16b16a16_sfloat,
-    .usage = graphics::image_usage::storage | graphics::image_usage::sampled,
-    .mip_levels = bloom_mip_count,
-    .samples = graphics::samples::count_1,
-    .name = "Bloom Downsample"
-  });
-
-  _bloom_upsample_image = registry.emplace<graphics::image>(graphics::image::create_info{
-    .extent = math::vector3u{bloom_extent, 1u},
-    .format = graphics::format::r16g16b16a16_sfloat,
-    .usage = graphics::image_usage::storage | graphics::image_usage::sampled,
-    .mip_levels = bloom_mip_count - 1u,
-    .samples = graphics::samples::count_1,
-    .name = "Bloom Upsample"
-  });
-
-  bindless_table.write_sampled_image(_bloom_upsample_index, registry.get<graphics::image>(_bloom_upsample_image).view());
-
-  const auto final_image_format = static_cast<graphics::format>(surface.format().format);
-
-  _final_image = registry.emplace<graphics::image>(graphics::image::create_info{
-    .extent = math::vector3u{extent, 1u},
-    .format = final_image_format,
-    .usage = graphics::image_usage::color_attachment | graphics::image_usage::sampled,
-    .samples = graphics::samples::count_1,
-    .name = "Final Viewport Image"
-  });
-
-  bindless_table.write_sampled_image(_final_image_index, registry.get<graphics::image>(_final_image).view());
-
-  _ldr_image = registry.emplace<graphics::image>(graphics::image::create_info{
-    .extent = math::vector3u{extent, 1u},
-    .format = final_image_format,
-    .usage = graphics::image_usage::color_attachment | graphics::image_usage::sampled,
-    .samples = graphics::samples::count_1,
-    .name = "LDR Image"
-  });
-
-  bindless_table.write_sampled_image(_ldr_index, registry.get<graphics::image>(_ldr_image).view());
-
-  // Selection outline: only alpha > 0.5 of the mask matters; the jump flood targets hold (offset.xy, distance², side), so full float.
-  _selection_mask_image = registry.emplace<graphics::image>(graphics::image::create_info{
-    .extent = math::vector3u{extent, 1u},
-    .format = graphics::format::r8g8b8a8_unorm,
-    .usage = graphics::image_usage::color_attachment | graphics::image_usage::sampled,
-    .samples = graphics::samples::count_1,
-    .name = "Selection Mask"
-  });
-
-  bindless_table.write_sampled_image(_selection_mask_index, registry.get<graphics::image>(_selection_mask_image).view());
-
-  _selection_depth_image = registry.emplace<graphics::image>(graphics::image::create_info{
-    .extent = math::vector3u{extent, 1u},
-    .format = graphics::format::d32_sfloat,
-    .usage = graphics::image_usage::depth_stencil_attachment,
-    .samples = graphics::samples::count_1,
-    .name = "Selection Depth"
-  });
-
-  for (auto i = std::size_t{0u}; i < _jump_flood_images.size(); ++i) {
-    _jump_flood_images[i] = registry.emplace<graphics::image>(graphics::image::create_info{
-      .extent = math::vector3u{extent, 1u},
-      .format = graphics::format::r32g32b32a32_sfloat,
-      .usage = graphics::image_usage::color_attachment | graphics::image_usage::sampled,
-      .samples = graphics::samples::count_1,
-      .name = "Jump Flood " + std::to_string(i)
-    });
-
-    bindless_table.write_sampled_image(_jump_flood_indices[i], registry.get<graphics::image>(_jump_flood_images[i]).view());
-  }
-
-  _target_extent = extent;
-  _target_sample_count = _sample_count;
-
-  // This frame's passes already use the new indices, so flush now instead of at the next begin_frame.
-  bindless_table.flush_writes();
-
-  _graph.compile(_build_graph_resources());
 }
 
 auto scene_renderer_module::_select_local_shadows(scenes::scene& scene, render_packet& packet) -> void {
@@ -1927,21 +1675,37 @@ auto scene_renderer_module::_select_local_shadows(scenes::scene& scene, render_p
   _point_shadow_indices.clear();
   _local_shadow_bounds.clear();
 
-  const auto& camera = packet.camera;
+  // A light is a candidate if any view sees its range, and it scores by the nearest view's camera.
+  auto view_planes = std::vector<std::array<math::vector4, 6u>>{};
+  auto view_positions = std::vector<math::vector3>{};
 
-  const auto target_extent = core::engine::get_module<scenes::scenes_module>().view().target_extent;
-  const auto aspect = (target_extent.x() > 0u && target_extent.y() > 0u) ? static_cast<std::float_t>(target_extent.x()) / static_cast<std::float_t>(target_extent.y()) : 16.0f / 9.0f;
-  const auto camera_projection = math::matrix4x4::perspective(math::degree{camera.fov_degrees}, aspect, camera.near_plane, camera.far_plane);
-  const auto planes = math::extract_frustum_planes(camera_projection * camera.view);
+  for (const auto& entry : _frame_views) {
+    const auto& camera = entry.packet.camera;
+    const auto& extent = entry.packet.rect.extent;
+
+    const auto aspect = static_cast<std::float_t>(extent.x()) / static_cast<std::float_t>(extent.y());
+    const auto camera_projection = scenes::projection_matrix(camera, aspect);
+
+    view_planes.push_back(math::extract_frustum_planes(camera_projection * camera.view));
+    view_positions.push_back(camera.position);
+  }
 
   const auto touches_view = [&](const math::vector3& position, std::float_t range) {
-    return std::ranges::all_of(planes, [&](const auto& plane) {
-      return plane.x() * position.x() + plane.y() * position.y() + plane.z() * position.z() + plane.w() >= -range;
+    return std::ranges::any_of(view_planes, [&](const auto& planes) {
+      return std::ranges::all_of(planes, [&](const auto& plane) {
+        return plane.x() * position.x() + plane.y() * position.y() + plane.z() * position.z() + plane.w() >= -range;
+      });
     });
   };
 
   const auto score_of = [&](std::float_t intensity, std::float_t range, const math::vector3& position) {
-    return intensity * range / std::max((position - camera.position).length(), 1.0f);
+    auto distance = std::numeric_limits<std::float_t>::max();
+
+    for (const auto& view_position : view_positions) {
+      distance = std::min(distance, (position - view_position).length());
+    }
+
+    return intensity * range / std::max(distance, 1.0f);
   };
 
   auto candidates = std::vector<candidate>{};
@@ -1952,7 +1716,7 @@ auto scene_renderer_module::_select_local_shadows(scenes::scene& scene, render_p
 
     const auto position = math::vector3{transform.matrix[3]};
 
-    if (!camera.is_active || !light.casts_shadows || light.range <= 0.0f || light.outer_angle <= 0.0f || !touches_view(position, light.range)) {
+    if (!light.casts_shadows || light.range <= 0.0f || light.outer_angle <= 0.0f || !touches_view(position, light.range)) {
       continue;
     }
 
@@ -1980,7 +1744,7 @@ auto scene_renderer_module::_select_local_shadows(scenes::scene& scene, render_p
 
     const auto position = math::vector3{transform.matrix[3]};
 
-    if (!camera.is_active || !light.casts_shadows || light.range <= 0.0f || !touches_view(position, light.range)) {
+    if (!light.casts_shadows || light.range <= 0.0f || !touches_view(position, light.range)) {
       continue;
     }
 
@@ -2258,7 +2022,7 @@ auto scene_renderer_module::_advance_capture() -> void {
 auto scene_renderer_module::_record_capture_copy(graphics::command_buffer& command_buffer) -> void {
   auto& registry = core::engine::get_module<graphics::graphics_module>().resource_registry();
 
-  auto& color = registry.get<graphics::image>(_color_image);
+  auto& color = registry.get<graphics::image>(_views.at(capture_view_key)->color_image());
   auto& readback = registry.get<graphics::buffer>(_capture_readback_buffer);
 
   const auto resolution = _capture_readback_resolution;
@@ -2316,7 +2080,7 @@ auto scene_renderer_module::_gather_decals(render_packet& packet) -> void {
 
   auto decals = std::vector<sorted_decal>{};
 
-  for (auto&& [entity, transform, decal, id] : scene.query<scenes::world_transform, scenes::decal, scenes::id>(ecs::exclude<scenes::inactive>).each()) {
+  for (auto&& [entity, transform, decal, id, node_layer] : scene.query<scenes::world_transform, scenes::decal, scenes::id, scenes::layer>(ecs::exclude<scenes::inactive>).each()) {
     // Waits for a set texture rather than flashing the bare tint while it streams in.
     if ((decal.albedo.is_valid() && !assets_module.is_resident(decal.albedo)) || (decal.normal.is_valid() && !assets_module.is_resident(decal.normal))) {
       continue;
@@ -2334,6 +2098,7 @@ auto scene_renderer_module::_gather_decals(render_packet& packet) -> void {
     data.albedo_index = texture_index(decal.albedo);
     data.normal_index = texture_index(decal.normal);
     data.edge_fade = std::clamp(decal.edge_fade, 0.0f, 1.0f);
+    data.layer = node_layer.index;
 
     decals.push_back(sorted_decal{decal.sort_order, static_cast<math::uuid>(id), data});
   }
@@ -2411,15 +2176,7 @@ auto scene_renderer_module::_gather_reflection_probes(render_packet& packet) -> 
   }
 }
 
-auto scene_renderer_module::_ensure_frame_capacity(const render_packet& packet) -> void {
-  // Every cull view, plus the late camera view after them.
-  const auto view_count = static_cast<std::size_t>(cull_view_count(packet));
-  const auto transform_count = packet.transforms.size();
-  const auto args_stride = static_cast<std::size_t>(packet.cull_args_stride);
-  const auto transform_stride = static_cast<std::size_t>(packet.cull_transform_stride);
-
-  auto replaced_tracked = false;
-
+auto scene_renderer_module::_ensure_scene_capacity(const render_packet& packet) -> void {
   // Grows by half again beyond what's needed, so a scene that keeps growing doesn't reallocate every frame.
   const auto grow = [](std::size_t& capacity, std::size_t needed) {
     if (needed <= capacity) {
@@ -2430,33 +2187,8 @@ auto scene_renderer_module::_ensure_frame_capacity(const render_packet& packet) 
     return true;
   };
 
-  if (grow(_transform_slot_capacity, transform_count)) {
+  if (grow(_transform_slot_capacity, packet.transforms.size())) {
     create_slotted_buffer(_transform_buffer, _transform_addresses, sizeof(transform_data), _transform_slot_capacity, graphics::buffer_usage::device_address | graphics::buffer_usage::storage, graphics::memory_usage::host_write, "Instance Transforms");
-  }
-
-  if (grow(_culled_indirect_args_slot_capacity, (view_count + 1u) * args_stride)) {
-    // The recorded slots point into the old buffer.
-    for (auto& layout : _lod_stat_layouts) {
-      layout.clear();
-    }
-
-    create_slotted_buffer(_culled_indirect_args_buffer, _culled_indirect_args_addresses, sizeof(VkDrawIndexedIndirectCommand), _culled_indirect_args_slot_capacity, graphics::buffer_usage::device_address | graphics::buffer_usage::storage | graphics::buffer_usage::indirect, graphics::memory_usage::host_write, "Culled Draw Args");
-    replaced_tracked = true;
-  }
-
-  if (grow(_culled_transform_slot_capacity, (view_count + 1u) * transform_stride)) {
-    create_slotted_buffer(_culled_transform_buffer, _culled_transform_addresses, sizeof(transform_data), _culled_transform_slot_capacity, graphics::buffer_usage::device_address | graphics::buffer_usage::storage, graphics::memory_usage::device_local, "Culled Instance Transforms");
-    replaced_tracked = true;
-  }
-
-  if (grow(_instanced_culled_slot_capacity, packet.instanced_culled_count)) {
-    create_slotted_buffer(_instanced_culled_buffer, _instanced_culled_addresses, sizeof(transform_data), _instanced_culled_slot_capacity, graphics::buffer_usage::device_address | graphics::buffer_usage::storage, graphics::memory_usage::device_local, "Culled Instanced Transforms");
-    replaced_tracked = true;
-  }
-
-  if (grow(_occlusion_visibility_capacity, packet.occlusion_instance_count)) {
-    _create_occlusion_visibility_buffer();
-    replaced_tracked = true;
   }
 
   if (grow(_probe_slot_capacity, packet.probes.size())) {
@@ -2470,318 +2202,66 @@ auto scene_renderer_module::_ensure_frame_capacity(const render_packet& packet) 
   if (grow(_local_shadow_view_slot_capacity, packet.local_shadow_views.size())) {
     create_slotted_buffer(_local_shadow_view_buffer, _local_shadow_view_addresses, sizeof(local_shadow_view), _local_shadow_view_slot_capacity, graphics::buffer_usage::device_address | graphics::buffer_usage::storage, graphics::memory_usage::host_write, "Local Shadow Views");
   }
-
-  // The graph's barriers name the cull buffers by handle.
-  if (replaced_tracked) {
-    _graph.compile(_build_graph_resources());
-  }
 }
 
-auto scene_renderer_module::_build_graph_resources() const -> graph_resources {
-  return graph_resources{
-    .extent = _target_extent,
-    .depth = _depth_image,
-    .scene_depth = _scene_depth_image,
-    .ambient_occlusion_raw = _ambient_occlusion_raw_image,
-    .ambient_occlusion = _ambient_occlusion_image,
-    .color = _color_image,
-    .color_msaa = _color_msaa_image.is_valid() ? _color_msaa_image : _color_image,
-    .ldr = _ldr_image,
-    .final_image = _final_image,
-    .accumulator = _accum_image,
-    .accumulator_msaa = _accumulator_msaa_image.is_valid() ? _accumulator_msaa_image : _accum_image,
-    .revealage = _revealage_image,
-    .revealage_msaa = _revealage_msaa_image.is_valid() ? _revealage_msaa_image : _revealage_image,
-    .bloom_downsample = _bloom_downsample_image,
-    .bloom_upsample = _bloom_upsample_image,
-    .shadow_maps = _shadow_map_images,
-    .local_shadow_atlas = _local_shadow_atlas_image,
-    .hiz = _hiz_image,
-    .selection_mask = _selection_mask_image,
-    .selection_depth = _selection_depth_image,
-    .jump_flood = _jump_flood_images,
-    .frame_buffer = _frame_buffer,
-    .cluster_aabb_buffer = _cluster_aabb_buffer,
-    .cluster_range_buffer = _cluster_range_buffer,
-    .cluster_light_index_buffer = _cluster_light_index_buffer,
-    .cluster_counter_buffer = _cluster_counter_buffer,
-    .culled_indirect_args_buffer = _culled_indirect_args_buffer,
-    .culled_transform_buffer = _culled_transform_buffer,
-    .instanced_culled_buffer = _instanced_culled_buffer,
-    .skin_scratch_buffer = _skin_scratch_buffer,
-    .occlusion_visibility_buffer = _occlusion_visibility_buffer
-  };
-}
-
-auto scene_renderer_module::_prepare_frame(render_context& context) -> void {
+auto scene_renderer_module::_upload_scene(render_context& context) -> scene_frame {
   auto& graphics_module = core::engine::get_module<graphics::graphics_module>();
-  auto& assets_module = core::engine::get_module<assets::assets_module>();
 
   auto& registry = graphics_module.resource_registry();
 
-  const auto aspect = static_cast<std::float_t>(context.extent.x()) / static_cast<std::float_t>(context.extent.y());
-  const auto projection = math::matrix4x4::perspective(math::degree{context.packet->camera.fov_degrees}, aspect, context.packet->camera.near_plane, context.packet->camera.far_plane);
+  const auto& packet = *context.packet;
 
-  const auto light_count = std::min(static_cast<std::uint32_t>(context.packet->lights.size()), light_capacity);
+  // _ensure_scene_capacity sized every per-slot region for this packet.
+  const auto light_count = std::min(static_cast<std::uint32_t>(packet.lights.size()), light_capacity);
 
   if (light_count > 0u) {
     auto& light_buffer = registry.get<graphics::buffer>(_light_buffer);
 
-    light_buffer.write(context.packet->lights.data(), light_count * memory::stride_v<light_data>, context.slot * light_capacity * memory::stride_v<light_data>);
+    light_buffer.write(packet.lights.data(), light_count * memory::stride_v<light_data>, context.slot * light_capacity * memory::stride_v<light_data>);
   }
 
-  // _ensure_frame_capacity sized every per-slot region for this packet.
-  const auto instance_count = static_cast<std::uint32_t>(context.packet->transforms.size());
-  const auto view_count = cull_view_count(*context.packet);
-  const auto command_stride = context.packet->cull_args_stride;
-
-  // The late camera view sits after every regular cull view.
-  const auto occlusion_enabled = context.packet->camera.is_active && (core::engine::has_project() ? core::engine::project().occlusion_culling() : core::project::default_occlusion_culling);
-  context.occlusion_enabled = occlusion_enabled;
-  context.late_view_index = view_count;
-  context.hiz = _hiz_image;
-  context.hiz_index = _hiz_index;
-  context.hiz_storage_indices = _hiz_storage_indices;
+  const auto instance_count = static_cast<std::uint32_t>(packet.transforms.size());
 
   if (instance_count > 0u) {
     auto& transform_buffer = registry.get<graphics::buffer>(_transform_buffer);
 
     SBX_PROFILE_SCOPE("scene_renderer_module::write_transforms");
 
-    transform_buffer.write(context.packet->transforms.data(), instance_count * sizeof(transform_data), context.slot * _transform_slot_capacity * sizeof(transform_data));
+    transform_buffer.write(packet.transforms.data(), instance_count * sizeof(transform_data), context.slot * _transform_slot_capacity * sizeof(transform_data));
   }
 
-  const auto& local_shadow_views = context.packet->local_shadow_views;
+  const auto& local_shadow_views = packet.local_shadow_views;
 
   if (!local_shadow_views.empty()) {
-    registry.get<graphics::buffer>(_local_shadow_view_buffer).write(local_shadow_views.data(), local_shadow_views.size() * sizeof(local_shadow_view), context.slot * _local_shadow_view_slot_capacity * sizeof(local_shadow_view));
+    auto& local_shadow_view_buffer = registry.get<graphics::buffer>(_local_shadow_view_buffer);
+
+    local_shadow_view_buffer.write(local_shadow_views.data(), local_shadow_views.size() * sizeof(local_shadow_view), context.slot * _local_shadow_view_slot_capacity * sizeof(local_shadow_view));
   }
 
-  const auto& decals = context.packet->decals;
+  const auto& decals = packet.decals;
 
   if (!decals.empty()) {
-    registry.get<graphics::buffer>(_decal_buffer).write(decals.data(), decals.size() * sizeof(decal_data), context.slot * _decal_slot_capacity * sizeof(decal_data));
+    auto& decal_buffer = registry.get<graphics::buffer>(_decal_buffer);
+
+    decal_buffer.write(decals.data(), decals.size() * sizeof(decal_data), context.slot * _decal_slot_capacity * sizeof(decal_data));
   }
 
-  const auto& probes = context.packet->probes;
+  const auto& probes = packet.probes;
 
   if (!probes.empty()) {
-    registry.get<graphics::buffer>(_probe_buffer).write(probes.data(), probes.size() * sizeof(probe_data), context.slot * _probe_slot_capacity * sizeof(probe_data));
+    auto& probe_buffer = registry.get<graphics::buffer>(_probe_buffer);
+
+    probe_buffer.write(probes.data(), probes.size() * sizeof(probe_data), context.slot * _probe_slot_capacity * sizeof(probe_data));
   }
 
-  auto& culled_indirect_args_buffer = registry.get<graphics::buffer>(_culled_indirect_args_buffer);
-
-  const auto reset_culled_indirect_args = [&](const std::vector<draw_command>& commands, std::uint32_t view) {
-    SBX_PROFILE_SCOPE("scene_renderer_module::reset_culled_indirect_args");
-
-    if (commands.empty()) {
-      return;
-    }
-
-    // One per command and detail level, at the slots assign_lod_layout gave them; frustum_cull fills instanceCount.
-    auto indirect_commands = std::vector<VkDrawIndexedIndirectCommand>(command_stride, VkDrawIndexedIndirectCommand{});
-
-    for (const auto& command : commands) {
-      for (auto level = std::uint32_t{0u}; level < command.lod_count; ++level) {
-        const auto [index_count, first_index] = lod_index_range(command, level);
-
-        auto& indirect_command = indirect_commands[command.lod_args_offset + level];
-        indirect_command.indexCount = index_count;
-        indirect_command.firstIndex = first_index;
-      }
-    }
-
-    const auto offset = (context.slot * _culled_indirect_args_slot_capacity + static_cast<std::size_t>(view) * command_stride) * sizeof(VkDrawIndexedIndirectCommand);
-
-    culled_indirect_args_buffer.write(indirect_commands.data(), indirect_commands.size() * sizeof(VkDrawIndexedIndirectCommand), offset);
-  };
-
-  // Before this slot's camera-view args are overwritten: the frame that last used it has finished, so its instance counts are final.
-  {
-    const auto* args = static_cast<const std::byte*>(culled_indirect_args_buffer.mapped());
-
-    auto triangles = std::array<std::uint64_t, max_lod_levels>{};
-
-    for (const auto& entry : _lod_stat_layouts[context.slot]) {
-      auto indirect_command = VkDrawIndexedIndirectCommand{};
-      std::memcpy(&indirect_command, args + entry.args_index * sizeof(VkDrawIndexedIndirectCommand), sizeof(indirect_command));
-
-      triangles[entry.level] += static_cast<std::uint64_t>(indirect_command.instanceCount) * entry.triangles_per_instance;
-    }
-
-    for (auto level = std::size_t{0u}; level < max_lod_levels; ++level) {
-      _lod_triangles[level].store(triangles[level], std::memory_order_relaxed);
-    }
-
-    auto& layout = _lod_stat_layouts[context.slot];
-    layout.clear();
-
-    // The camera view, and with occlusion culling the late camera view's additions.
-    for (const auto view : {0u, occlusion_enabled ? view_count : 0xFFFFFFFFu}) {
-      if (view == 0xFFFFFFFFu) {
-        continue;
-      }
-
-      for (const auto& command : context.packet->opaque_commands) {
-        for (auto level = std::uint32_t{0u}; level < command.lod_count; ++level) {
-          layout.push_back(lod_stat_entry{
-            .args_index = context.slot * _culled_indirect_args_slot_capacity + static_cast<std::size_t>(view) * command_stride + command.lod_args_offset + level,
-            .level = level,
-            .triangles_per_instance = lod_index_range(command, level).first / 3u
-          });
-        }
-      }
-    }
-  }
-
-  reset_culled_indirect_args(context.packet->opaque_commands, 0u);
-
-  if (occlusion_enabled) {
-    reset_culled_indirect_args(context.packet->opaque_commands, view_count);
-  }
-
-  // Like the LOD stats: the frame that last used this slot has finished, so its count is final.
-  {
-    auto& occlusion_counter_buffer = registry.get<graphics::buffer>(_occlusion_counter_buffer);
-    auto* counter = static_cast<std::byte*>(occlusion_counter_buffer.mapped()) + context.slot * memory::stride_v<std::uint32_t>;
-
-    auto culled = std::uint32_t{0u};
-    std::memcpy(&culled, counter, sizeof(culled));
-    _occlusion_culled.store(culled, std::memory_order_relaxed);
-
-    const auto reset = std::uint32_t{0u};
-    std::memcpy(counter, &reset, sizeof(reset));
-  }
-
-  if (context.packet->has_shadow_caster) {
-    for (auto cascade = std::uint32_t{0u}; cascade < shadow_cascade_count; ++cascade) {
-      reset_culled_indirect_args(context.packet->shadow_caster_commands, 1u + cascade);
-    }
-  }
-
-  // Local light tiles cull independently of the sun, so they don't depend on has_shadow_caster.
-  for (auto tile = shadow_cascade_count; tile + 1u < view_count; ++tile) {
-    reset_culled_indirect_args(context.packet->shadow_caster_commands, 1u + tile);
-  }
-
-  const auto joint_count = std::min(static_cast<std::uint32_t>(context.packet->joint_matrices.size()), joint_palette_capacity);
+  const auto joint_count = std::min(static_cast<std::uint32_t>(packet.joint_matrices.size()), joint_palette_capacity);
 
   if (joint_count > 0u) {
     auto& joint_palette_buffer = registry.get<graphics::buffer>(_joint_palette_buffer);
 
-    joint_palette_buffer.write(context.packet->joint_matrices.data(), joint_count * sizeof(math::matrix4x4), context.slot * joint_palette_capacity * sizeof(math::matrix4x4));
+    joint_palette_buffer.write(packet.joint_matrices.data(), joint_count * sizeof(math::matrix4x4), context.slot * joint_palette_capacity * sizeof(math::matrix4x4));
   }
 
-  const auto directional_light_count = std::min(context.packet->directional_light_count, light_count);
-
-  const auto& camera = context.packet->camera;
-  const auto slice_ratio = std::log2(camera.far_plane / camera.near_plane);
-  const auto cluster_scale = static_cast<std::float_t>(light_culling_pass::cluster_dimensions.z()) / slice_ratio;
-  const auto cluster_bias = -static_cast<std::float_t>(light_culling_pass::cluster_dimensions.z()) * std::log2(camera.near_plane) / slice_ratio;
-
-  const auto cluster_tile_size = math::vector2{
-    static_cast<std::float_t>(context.extent.x()) / static_cast<std::float_t>(light_culling_pass::cluster_dimensions.x()),
-    static_cast<std::float_t>(context.extent.y()) / static_cast<std::float_t>(light_culling_pass::cluster_dimensions.y())
-  };
-
-  const auto counter_reset = std::uint32_t{0u};
-  auto& cluster_counter_buffer = registry.get<graphics::buffer>(_cluster_counter_buffer);
-  cluster_counter_buffer.write(&counter_reset, sizeof(counter_reset), context.slot * memory::stride_v<std::uint32_t>);
-
-  auto shadow_enabled = std::uint32_t{0u};
-  auto cascade_splits = math::vector4{0.0f, 0.0f, 0.0f, 0.0f};
-  auto cascade_depth_bias_per_texel = math::vector4{0.0f, 0.0f, 0.0f, 0.0f};
-  auto cascade_texel_world_size = math::vector4{0.0f, 0.0f, 0.0f, 0.0f};
-  auto cascade_spheres = std::array<math::vector4, shadow_cascade_count>{};
-  auto light_view_projections = std::array<math::matrix4x4, shadow_cascade_count>{};
-
-  if (context.packet->has_shadow_caster && directional_light_count > 0u) {
-    const auto light_direction = math::vector3{context.packet->lights[0].direction};
-    const auto cascades = compute_cascades(camera, aspect, light_direction, context.packet->shadow_distance);
-
-    for (auto i = std::size_t{0u}; i < shadow_cascade_count; ++i) {
-      light_view_projections[i] = cascades[i].view_projection;
-      cascade_spheres[i] = cascades[i].bounding_sphere;
-    }
-
-    cascade_splits = math::vector4{cascades[0].split_distance, cascades[1].split_distance, cascades[2].split_distance, cascades[3].split_distance};
-    cascade_depth_bias_per_texel = math::vector4{cascades[0].depth_bias_per_texel, cascades[1].depth_bias_per_texel, cascades[2].depth_bias_per_texel, cascades[3].depth_bias_per_texel};
-    cascade_texel_world_size = math::vector4{cascades[0].texel_world_size, cascades[1].texel_world_size, cascades[2].texel_world_size, cascades[3].texel_world_size};
-    shadow_enabled = 1u;
-  }
-
-  context.has_shadow_caster = shadow_enabled != 0u;
-  _has_rendered_shadows = context.has_shadow_caster;
-  context.shadow_maps = _shadow_map_images;
-  context.shadow_map_indices = _shadow_map_indices;
-
-  auto data = frame_data{};
-  data.view = context.packet->camera.view;
-  data.projection = projection;
-  data.camera_position = math::vector4{context.packet->camera.position, 1.0f};
-  data.light_address = _light_addresses[context.slot];
-  data.light_count = light_count;
-  data.material_address = assets_module.material_buffer_address();
-  data.irradiance_index = context.irradiance_index;
-  data.brdf_lut_index = context.brdf_lut_index;
-  data.prefiltered_index = context.prefiltered_index;
-  data.prefiltered_mip_count = context.prefiltered_mip_count;
-  data.environment_intensity = context.environment_intensity;
-  data.ambient_intensity = context.ambient_intensity;
-  data.directional_light_count = directional_light_count;
-  data.cluster_scale = cluster_scale;
-  data.cluster_range_address = _cluster_range_addresses[context.slot];
-  data.cluster_light_index_address = _cluster_light_index_addresses[context.slot];
-  data.cluster_bias = cluster_bias;
-  data.cluster_tile_size = cluster_tile_size;
-  data.cascade_splits = cascade_splits;
-  data.cascade_depth_bias_per_texel = cascade_depth_bias_per_texel;
-  data.cascade_texel_world_size = cascade_texel_world_size;
-  data.cascade_spheres = cascade_spheres;
-  data.light_view_projections = light_view_projections;
-  data.shadow_map_indices = _shadow_map_indices;
-  data.shadow_enabled = shadow_enabled;
-  data.frustum_planes = math::extract_frustum_planes(projection * context.packet->camera.view);
-  data.scene_depth_index = _scene_depth_index;
-  data.near_plane = camera.near_plane;
-  data.far_plane = camera.far_plane;
-  data.render_target_size = math::vector2{static_cast<std::float_t>(context.extent.x()), static_cast<std::float_t>(context.extent.y())};
-  data.shadow_sampler_index = _shadow_sampler_index;
-  data.shadow_cascade_debug = _shadow_cascade_debug_enabled ? 1u : 0u;
-  data.shadow_depth_bias = context.packet->shadow_depth_bias;
-  data.shadow_normal_bias = context.packet->shadow_normal_bias;
-  data.shadow_penumbra_scale = std::tan(math::to_radians(math::degree{context.packet->shadow_angular_diameter}).value() * 0.5f);
-  data.contact_shadow_length = context.packet->contact_shadow_length;
-  data.ambient_occlusion_index = context.packet->camera.post_process.ambient_occlusion.enabled ? _ambient_occlusion_index : 0xFFFFFFFFu;
-  data.local_shadow_view_count = static_cast<std::uint32_t>(local_shadow_views.size());
-  data.local_shadow_view_address = _local_shadow_view_addresses[context.slot];
-  data.local_shadow_atlas_index = _local_shadow_atlas_index;
-
-  // An error of e world units at distance d covers e * lod_projection_scale / d pixels.
-  const auto lod_bias = core::engine::has_project() ? core::engine::project().lod_bias() : core::project::default_lod_bias;
-  data.lod_projection_scale = static_cast<std::float_t>(context.extent.y()) / (2.0f * std::tan(math::to_radians(math::degree{camera.fov_degrees}).value() * 0.5f));
-  // Above 1 tolerates less error, keeping detail longer.
-  data.lod_error_threshold = lod_error_pixels / std::max(lod_bias, 0.01f);
-  data.shadow_lod_error_threshold = data.lod_error_threshold * shadow_lod_error_scale;
-
-  data.occlusion_visibility_address = _occlusion_visibility_address;
-  data.occlusion_culled_counter_address = _occlusion_counter_addresses[context.slot];
-  data.hiz_index = _hiz_index;
-  data.hiz_width = hiz_width;
-  data.hiz_height = hiz_height;
-  data.hiz_mip_count = hiz_mip_count;
-  data.occlusion_enabled = occlusion_enabled ? 1u : 0u;
-
-  data.decal_address = _decal_addresses[context.slot];
-  data.decal_count = static_cast<std::uint32_t>(decals.size());
-
-  data.probe_address = _probe_addresses[context.slot];
-  data.probe_count = static_cast<std::uint32_t>(probes.size());
-
-  auto& frame_buffer = registry.get<graphics::buffer>(_frame_buffer);
-  frame_buffer.write(&data, sizeof(frame_data), context.slot * memory::stride_v<frame_data>);
-
-  context.frame_address = _frame_addresses[context.slot];
   context.transform_address = _transform_addresses[context.slot];
   context.joint_palette_address = _joint_palette_addresses[context.slot];
   context.instance_count = instance_count;
@@ -2790,20 +2270,6 @@ auto scene_renderer_module::_prepare_frame(render_context& context) -> void {
   context.show_grid = _grid_enabled && !_capture_face;
   context.wireframe = _wireframe_enabled && !_capture_face;
   context.is_capture = _capture_face.has_value();
-  context.inverse_view_projection = math::matrix4x4::inverted(projection * context.packet->camera.view);
-
-  context.cluster_aabb_address = _cluster_aabb_addresses[context.slot];
-  context.cluster_range_address = data.cluster_range_address;
-  context.cluster_light_index_address = data.cluster_light_index_address;
-  context.cluster_counter_address = _cluster_counter_addresses[context.slot];
-
-  context.culled_indirect_args_buffer = _culled_indirect_args_buffer;
-  context.culled_indirect_args_address = _culled_indirect_args_addresses[context.slot];
-  context.culled_indirect_args_slot_offset = static_cast<std::uint32_t>(context.slot * _culled_indirect_args_slot_capacity);
-  context.culled_transform_address = _culled_transform_addresses[context.slot];
-  context.culled_indirect_args_view_stride = command_stride;
-  context.culled_transform_view_stride = context.packet->cull_transform_stride;
-  context.instanced_culled_address = _instanced_culled_addresses[context.slot];
 
   const auto particle_write_index = static_cast<std::uint32_t>(context.frame_index % 2u);
 
@@ -2816,6 +2282,21 @@ auto scene_renderer_module::_prepare_frame(render_context& context) -> void {
   context.particle_alpha_alive_list_address = _particle_pool_alpha_blend->alive_list_address(particle_write_index);
   context.particle_alpha_emitters_address = _particle_pool_alpha_blend->emitter_instances_address(context.slot);
   context.particle_alpha_draw_args = _particle_pool_alpha_blend->draw_args();
+
+  return scene_frame{
+    .light_address = _light_addresses[context.slot],
+    .light_count = light_count,
+    .directional_light_count = std::min(packet.directional_light_count, light_count),
+    .local_shadow_view_address = _local_shadow_view_addresses[context.slot],
+    .local_shadow_view_count = static_cast<std::uint32_t>(local_shadow_views.size()),
+    .local_shadow_atlas_index = _local_shadow_atlas_index,
+    .decal_address = _decal_addresses[context.slot],
+    .decal_count = static_cast<std::uint32_t>(decals.size()),
+    .probe_address = _probe_addresses[context.slot],
+    .probe_count = static_cast<std::uint32_t>(probes.size()),
+    .shadow_sampler_index = _shadow_sampler_index,
+    .is_shadow_cascade_debug_enabled = _shadow_cascade_debug_enabled
+  };
 }
 
 } // namespace sbx::render

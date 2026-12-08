@@ -18,7 +18,8 @@ namespace sbx::render {
 
 auto drag_payload_type_for(assets::asset_type type) -> const char* {
   switch (type) {
-    case assets::asset_type::texture: return drag_drop_payload_texture;
+    case assets::asset_type::texture:
+    case assets::asset_type::render_texture: return drag_drop_payload_texture;
     case assets::asset_type::mesh: return drag_drop_payload_mesh;
     case assets::asset_type::material: return drag_drop_payload_material;
     case assets::asset_type::particle_effect: return drag_drop_payload_particle_effect;
@@ -48,6 +49,7 @@ auto icon_for(assets::asset_type type) -> const char* {
     case assets::asset_type::scene: return ICON_MDI_FILE_TREE;
     case assets::asset_type::script: return ICON_MDI_FILE_CODE_OUTLINE;
     case assets::asset_type::shader: return ICON_MDI_CODE_BRACES;
+    case assets::asset_type::render_texture: return ICON_MDI_MONITOR_SCREENSHOT;
     case assets::asset_type::unknown: return ICON_MDI_FILE_OUTLINE;
   }
 

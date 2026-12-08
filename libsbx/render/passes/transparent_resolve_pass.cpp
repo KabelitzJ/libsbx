@@ -89,7 +89,7 @@ auto transparent_resolve_pass::execute(render_context& context, std::uint32_t /*
 
   auto& graphics_module = core::engine::get_module<graphics::graphics_module>();
 
-  if (!context.packet->camera.is_active) {
+  if (!context.view->camera.is_active) {
     return;
   }
 

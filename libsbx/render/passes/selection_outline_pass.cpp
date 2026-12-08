@@ -157,7 +157,7 @@ auto selection_outline_pass::declare(graphics_pass_builder& builder, const graph
 }
 
 auto selection_outline_pass::should_execute(const render_context& context, std::uint32_t /*group*/) const -> bool {
-  return context.packet->camera.is_active && !context.packet->selected_commands.empty();
+  return context.view->draws_overlays && context.view->camera.is_active && !context.packet->selected_commands.empty();
 }
 
 auto selection_outline_pass::execute(render_context& context, std::uint32_t group) -> void {

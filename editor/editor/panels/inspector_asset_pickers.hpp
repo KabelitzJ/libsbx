@@ -36,8 +36,18 @@ auto draw_material_picker(editor_state& state, const char* popup_id, sbx::assets
 /** @brief Forks a material into a new .material next to the mesh (or the assets root for a nil mesh_id), so edits don't affect other users of the original. */
 auto extract_material_to_asset(const sbx::assets::material_handle& source, const sbx::math::uuid& mesh_id) -> sbx::assets::material_handle;
 
-/** @brief A texture picker with real thumbnails; format follows load_material's per-slot convention (sRGB for albedo/emissive, unorm otherwise). */
-auto draw_texture_picker(editor_state& state, const char* popup_id, sbx::assets::texture2d_handle& slot, sbx::graphics::format format) -> bool;
+/**
+ * @brief A texture picker with real thumbnails, listing render textures beside textures.
+ *
+ * @param state The editor state.
+ * @param popup_id The picker popup's ImGui id.
+ * @param slot The picked texture.
+ * @param format The format a picked texture loads in, following load_material's per-slot convention (sRGB for albedo/emissive, unorm otherwise).
+ * @param render_textures_only Lists only render textures, for a camera's target.
+ *
+ * @return Whether the slot changed.
+ */
+auto draw_texture_picker(editor_state& state, const char* popup_id, sbx::assets::texture2d_handle& slot, sbx::graphics::format format, bool render_textures_only = false) -> bool;
 
 /** @brief A font picker for ui_text::font. */
 auto draw_font_picker(editor_state& state, const char* popup_id, sbx::assets::font_handle& slot) -> bool;

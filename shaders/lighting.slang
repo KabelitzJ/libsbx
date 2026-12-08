@@ -128,6 +128,10 @@ void apply_decals(lighting_input input, cluster_range cluster, float3 vertex_nor
   for (uint c = 0u; c < cluster.decal_count; ++c) {
     decal_data decal = input.frame_data.decals[input.frame_data.cluster_indices[cluster.offset + cluster.light_count + c]];
 
+    if (!is_layer_visible(input.frame_data, decal.layer)) {
+      continue;
+    }
+
     float3 local = mul(decal.world_to_decal, float4(input.position, 1.0)).xyz;
 
     if (any(abs(local) > 0.5)) {
@@ -277,7 +281,7 @@ lighting_output evaluate_lit_surface<let ReceivesShadows : bool>(lighting_input 
     apply_decals(input, cluster, vertex_normal, position_dx, position_dy, s.albedo, n);
   }
 
-  float3 v = normalize(input.frame_data.camera_position.xyz - input.position);
+  float3 v = direction_to_camera(input.frame_data, input.position);
 
   float3 f0 = lerp(float3(s.dielectric_f0, s.dielectric_f0, s.dielectric_f0), s.albedo, s.metallic);
 

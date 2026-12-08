@@ -123,7 +123,7 @@ struct decal_data {
   uint albedo_index; // bindless texture, 0xFFFFFFFF: the tint alone
   uint normal_index; // bindless tangent-space normal map, 0xFFFFFFFF: none
   float edge_fade;   // fraction of the box depth faded out at its near and far faces
-  uint padding;
+  uint layer;        // the decal node's layer, tested against the camera's culling mask
 }; // struct decal_data
 
 // One baked reflection probe; mirrors render_packet.hpp's probe_data.
@@ -155,7 +155,7 @@ struct frame_data {
   float4 camera_position;
   light_data* lights;
   uint light_count;
-  uint padding;
+  uint culling_mask; // the camera's layers: one bit per layer index
   material_data* materials;
   uint irradiance_index;
   uint brdf_lut_index;
@@ -192,10 +192,10 @@ struct frame_data {
   local_shadow_view* local_shadow_views; // local light shadow tiles: shadow views shadow_cascade_count and up
   uint local_shadow_atlas_index;
   uint local_shadow_padding;
-  float lod_projection_scale;       // pixels covered by one world unit at distance 1 from the camera
+  float lod_projection_scale;       // pixels covered by one world unit at distance 1 from the camera, or at any distance for an orthographic camera
   float lod_error_threshold;        // pixels of simplification error a level may show, camera view
   float shadow_lod_error_threshold; // the same for shadow views
-  uint lod_padding;
+  uint camera_key; // canvases bound to a camera draw only where this matches; 0xFFFFFFFF draws them all
   uint* occlusion_visibility;      // per camera-view instance: 1 if it was visible last frame (see frustum_cull's occlusion modes)
   uint* occlusion_culled_counter;  // instances the late cull found hidden behind the depth pyramid this frame
   uint hiz_index;                  // the depth pyramid, sampled through Load with an explicit mip
@@ -211,6 +211,48 @@ struct frame_data {
   uint probe_count;
   uint probe_padding;
 }; // struct frame_data
+
+// Whether the camera draws nodes on layer.
+bool is_layer_visible(frame_data frame, uint layer) {
+  return (frame.culling_mask & (1u << layer)) != 0u;
+}
+
+// An orthographic projection keeps w at 1, so its last element is 1; a perspective one's is 0.
+bool is_orthographic(frame_data frame) {
+  return frame.projection[3][3] == 1.0;
+}
+
+// How far in front of the camera a depth-buffer value lies (non-reversed depth: 0 near, 1 far).
+float linear_view_depth(frame_data frame, float raw_depth) {
+  if (is_orthographic(frame)) {
+    return lerp(frame.near_plane, frame.far_plane, raw_depth);
+  }
+
+  return (frame.near_plane * frame.far_plane) / (frame.far_plane - raw_depth * (frame.far_plane - frame.near_plane));
+}
+
+// View-space position (camera looks down -z) of the point at ndc, depth in front of the camera.
+float3 view_position_at(frame_data frame, float2 ndc, float depth) {
+  float2 scaled = is_orthographic(frame) ? ndc : ndc * depth;
+
+  return float3(scaled.x / frame.projection[0][0], scaled.y / frame.projection[1][1], -depth);
+}
+
+// NDC of a view-space point, without the depth.
+float2 view_to_ndc(frame_data frame, float3 view_position) {
+  float2 ndc = float2(view_position.x * frame.projection[0][0], view_position.y * frame.projection[1][1]);
+
+  return is_orthographic(frame) ? ndc : ndc / -view_position.z;
+}
+
+// The unit vector from a surface toward the eye: toward the camera's position, or straight back along the view for an orthographic camera.
+float3 direction_to_camera(frame_data frame, float3 world_position) {
+  if (is_orthographic(frame)) {
+    return normalize(mul(transpose((float3x3)frame.view), float3(0.0, 0.0, 1.0)));
+  }
+
+  return normalize(frame.camera_position.xyz - world_position);
+}
 
 // The view-projection of shadow view `view`: 0 to shadow_cascade_count - 1 are the sun's cascades, the rest local light shadow tiles.
 // A depth vertex shader's push.cascade_index is a shadow view index; use this rather than indexing light_view_projections, which only holds the cascades.

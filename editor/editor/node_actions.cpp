@@ -276,6 +276,11 @@ auto focus_selection(editor_state& state, sbx::scenes::scene& scene) -> void {
   const auto forward = camera.transform().rotation * sbx::math::vector3{0.0f, 0.0f, -1.0f};
 
   camera.transform().position = bounds.center() - forward * (radius / std::sin(half_fov));
+
+  // An orthographic view frames by its size, not its distance.
+  if (camera.params().projection == sbx::scenes::camera_projection::orthographic) {
+    camera.params().orthographic_size = radius;
+  }
 }
 
 auto focus_or_follow_selection(editor_state& state, sbx::scenes::scene& scene) -> void {

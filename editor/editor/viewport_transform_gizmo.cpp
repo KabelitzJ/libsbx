@@ -205,6 +205,8 @@ auto draw_viewport_gizmo(editor_state& state, const ImVec2& viewport_origin, con
   auto gizmo_projection = matrices.projection;
   gizmo_projection[1][1] *= -1.0f;
 
+  ImGuizmo::SetOrthographic(pose->params.projection == sbx::scenes::camera_projection::orthographic);
+
   const auto operation = to_imguizmo_operation(state.current_gizmo_operation);
   const auto mode = to_imguizmo_mode(state.current_gizmo_operation, state.current_gizmo_mode);
 
@@ -358,6 +360,7 @@ auto draw_gizmo_toolbar(editor_state& state, const ImVec2& viewport_origin) -> b
 
   action_button("view.align_drops");
   action_button("view.ruler");
+  action_button("view.camera_inset");
 
   separator();
 

@@ -180,6 +180,27 @@ public:
   auto create_storage_image(std::uint32_t width, std::uint32_t height, graphics::format format) -> texture2d_handle;
 
   /**
+   * @brief Allocates a texture a camera renders into, cleared to black.
+   *
+   * @param width The width in pixels.
+   * @param height The height in pixels.
+   * @param format The image format.
+   *
+   * @return The texture handle; free it with release_texture.
+   */
+  auto create_render_texture(std::uint32_t width, std::uint32_t height, graphics::format format) -> texture2d_handle;
+
+  /**
+   * @brief Gives a render texture a new size or format; it keeps showing the old image until the new one takes over.
+   *
+   * @param texture The render texture.
+   * @param width The new width in pixels.
+   * @param height The new height in pixels.
+   * @param format The new image format.
+   */
+  auto resize_render_texture(const texture2d_handle& texture, std::uint32_t width, std::uint32_t height, graphics::format format) -> void;
+
+  /**
    * @brief The GPU image behind a texture's sampled bindless index.
    *
    * @param texture The texture.

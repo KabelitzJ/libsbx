@@ -238,7 +238,7 @@ auto bloom_pass::execute(render_context& context) -> void {
   to_general.mip_levels = _mip_count - 1u;
   command_buffer.transition_image_layout(to_general);
 
-  const auto& bloom = context.packet->camera.post_process.bloom;
+  const auto& bloom = context.view->camera.post_process.bloom;
 
   if (!bloom.enabled) {
     // Nothing dispatched: flip the whole chain to the read layout tonemap_pass expects; it zeroes the contribution.

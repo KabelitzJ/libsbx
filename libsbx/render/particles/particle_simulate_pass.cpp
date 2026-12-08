@@ -76,6 +76,11 @@ auto particle_simulate_pass::declare(compute_pass_builder&, const graph_resource
   // No graph declaration: alive_list ping-pongs by frame parity, so the hand-off to particle_pass is a plain memory barrier at the end of execute().
 }
 
+// Scene-wide: the frame's first view runs it for every view.
+auto particle_simulate_pass::should_execute(const render_context& context) const -> bool {
+  return context.view->is_primary;
+}
+
 auto particle_simulate_pass::execute(render_context& context) -> void {
   SBX_PROFILE_SCOPE("particle_simulate_pass::execute");
   SBX_STATS_SCOPE("particle_simulate_pass::execute");

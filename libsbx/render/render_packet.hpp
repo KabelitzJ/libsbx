@@ -44,9 +44,10 @@ struct mesh_key {
   std::uint32_t submesh{0u};
   math::uuid material{math::uuid::nil()};
   std::float_t lod_bias{1.0f}; // instances with another bias pick their levels differently, so they can't share a command
+  std::uint8_t layer{0u}; // cameras filter whole commands by layer, so instances on another layer can't share one
 
   auto operator==(const mesh_key& other) const -> bool {
-    return mesh == other.mesh && submesh == other.submesh && material == other.material && lod_bias == other.lod_bias;
+    return mesh == other.mesh && submesh == other.submesh && material == other.material && lod_bias == other.lod_bias && layer == other.layer;
   }
 
   auto operator<(const mesh_key& other) const -> bool {
@@ -74,7 +75,15 @@ struct mesh_key {
       return false;
     }
 
-    return lod_bias < other.lod_bias;
+    if (lod_bias < other.lod_bias) {
+      return true;
+    }
+
+    if (other.lod_bias < lod_bias) {
+      return false;
+    }
+
+    return layer < other.layer;
   }
 
 }; // struct mesh_key
@@ -83,7 +92,7 @@ struct mesh_key {
 struct mesh_key_hash {
   auto operator()(const mesh_key& key) const noexcept -> std::size_t {
     auto seed = std::hash<math::uuid>{}(key.mesh);
-    utility::hash_combine(seed, key.submesh, std::hash<math::uuid>{}(key.material), std::hash<std::float_t>{}(key.lod_bias));
+    utility::hash_combine(seed, key.submesh, std::hash<math::uuid>{}(key.material), std::hash<std::float_t>{}(key.lod_bias), key.layer);
     return seed;
   }
 }; // struct mesh_key_hash
@@ -123,6 +132,9 @@ struct draw_command {
 
   // Instanced only: how many view blocks of lod_count * instance_count transforms it reserved; the last is the late camera view.
   std::uint32_t instanced_view_blocks{0u};
+
+  // The node's layer (scenes::layer), tested against each camera's culling mask.
+  std::uint8_t layer{0u};
 
   // Resolved once, since several passes submit the same command list and residency can't change mid-frame.
   bool resident{false};
@@ -193,7 +205,7 @@ struct decal_data {
   std::uint32_t albedo_index{0xFFFFFFFFu};
   std::uint32_t normal_index{0xFFFFFFFFu};
   std::float_t edge_fade{0.1f};
-  std::uint32_t padding{0u};
+  std::uint32_t layer{0u}; // the decal node's layer, tested against the camera's culling mask
 }; // struct decal_data
 
 /**
@@ -229,6 +241,7 @@ struct particle_billboard_command {
   assets::emitter_blend_mode blend_mode{assets::emitter_blend_mode::additive};
   std::uint32_t instance_count{0u};
   std::uint32_t instance_offset{0u};
+  std::uint8_t layer{0u}; // the effect node's layer, tested against each camera's culling mask
 }; // struct particle_billboard_command
 
 /** @brief One particle drawn as an unlit mesh instance, carrying a color instead of a normal matrix. */
@@ -245,12 +258,16 @@ struct particle_mesh_command {
   assets::material_handle material{};
   std::uint32_t instance_count{0u};
   std::uint32_t instance_offset{0u};
+  std::uint8_t layer{0u}; // the effect node's layer, tested against each camera's culling mask
 }; // struct particle_mesh_command
 
-/** @brief One vertex of a trail ribbon, with width and camera facing baked in at extraction. */
+/** @brief One vertex of a trail ribbon: a point on its center line, pushed sideways toward each view's camera by the shader. Mirrors shaders/particles/trail.slang. */
 struct trail_vertex {
   math::vector3 position{0.0f, 0.0f, 0.0f};
+  std::float_t half_width{0.0f}; // signed: the two edges of the ribbon take opposite signs
   math::color color{1.0f, 1.0f, 1.0f, 1.0f};
+  math::vector3 direction{0.0f, 0.0f, 1.0f}; // along the ribbon, normalized
+  std::float_t padding{0.0f};
 }; // struct trail_vertex
 
 /** @brief One triangle-list draw of trail vertices sharing a blend mode. */
@@ -258,6 +275,7 @@ struct particle_trail_command {
   assets::emitter_blend_mode blend_mode{assets::emitter_blend_mode::additive};
   std::uint32_t vertex_count{0u};
   std::uint32_t vertex_offset{0u};
+  std::uint8_t layer{0u}; // the effect node's layer, tested against each camera's culling mask
 }; // struct particle_trail_command
 
 /** @brief One GPU-path emitter's per-frame data for particle_simulate_pass; pool_index selects the pool owning `slot`. */
@@ -267,12 +285,31 @@ struct particle_emitter_snapshot {
   emitter_instance data{};
 }; // struct particle_emitter_snapshot
 
-struct render_packet {
+/** @brief What one view renders the frame's packet with: its camera and the sky seen through it. */
+struct view_packet {
+  inline static constexpr auto all_cameras_key = std::uint32_t{0xFFFFFFFFu};
+
   scenes::camera_data camera{};
 
-  // The editor's Viewport panel size, or {0, 0} for the swapchain extent record() is given.
-  math::vector2u viewport_extent{0u, 0u};
+  // Where the view lands in the screen output; it renders at the rect's extent.
+  scenes::pixel_rect rect{};
 
+  // Canvases bound to a camera draw only in the view whose key matches; all_cameras_key draws every one, as the editor's view does.
+  std::uint32_t camera_key{all_cameras_key};
+
+  // The first view recorded this frame runs the scene-wide passes (skinning, particle simulation, local shadows) for every view.
+  bool is_primary{false};
+
+  // The editor's view or the active camera's: draws the grid, the selection outline and debug lines.
+  bool draws_overlays{false};
+
+  assets::environment_map_handle environment{};
+  std::float_t environment_intensity{1.0f};
+  std::float_t ambient_intensity{1.0f};
+}; // struct view_packet
+
+/** @brief Everything the frame draws, extracted once and shared by every view. */
+struct render_packet {
   // This frame's debug lines and canvas geometry, swapped out of scenes_module and canvas_module in prepare().
   scenes::debug_draw debug_draw{};
   canvas::canvas_draw_list canvas{};
@@ -321,9 +358,6 @@ struct render_packet {
   std::float_t shadow_normal_bias{1.0f};
   std::float_t shadow_angular_diameter{0.53f}; // degrees
   std::float_t contact_shadow_length{0.0f};
-  assets::environment_map_handle environment{};
-  std::float_t environment_intensity{1.0f};
-  std::float_t ambient_intensity{1.0f};
   std::float_t time{0.0f};
   std::float_t delta_time{0.0f};
 }; // struct render_packet

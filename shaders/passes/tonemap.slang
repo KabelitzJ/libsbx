@@ -37,8 +37,6 @@ struct push_data {
   float dof_range;       // focus range or band height
   float dof_max_blur;    // fraction of screen height
   uint dof_samples;
-  float near_plane;
-  float far_plane;
   float aspect;          // width / height
 
   uint lut_index;        // 0xFFFFFFFF = none
@@ -85,7 +83,7 @@ float3 tonemap_aces(float3 color) {
 
 float linear_depth(float2 uv) {
   float d = textures[push.depth_index].SampleLevel(samplers[push.sampler_index], uv, 0.0).r;
-  return (push.near_plane * push.far_plane) / (push.far_plane - d * (push.far_plane - push.near_plane));
+  return linear_view_depth(*push.frame, d);
 }
 
 // 0 = sharp, 1 = fully blurred: outside the sharp zone (focus +- range / 2) it ramps up over one
@@ -128,12 +126,10 @@ float3 depth_of_field(float2 uv, float3 centre) {
 
 // --- fog ---------------------------------------------------------------------------------------
 
-// World position of the depth-buffer surface at uv, a linear depth away: the view-space point on
-// that pixel's ray, turned back into the world by the view matrix's (rigid) inverse.
+// World position of the view-space point at uv, a linear depth away, turned back into the world by the view matrix's (rigid) inverse.
 float3 world_position(float2 uv, float depth) {
   frame_data frame = *push.frame;
-  float2 ndc = uv * 2.0 - 1.0;
-  float3 view_position = float3(ndc.x * depth / frame.projection[0][0], ndc.y * depth / frame.projection[1][1], -depth);
+  float3 view_position = view_position_at(frame, uv * 2.0 - 1.0, depth);
   float3x3 rotation = (float3x3)frame.view;
 
   return frame.camera_position.xyz + mul(transpose(rotation), view_position);
@@ -170,8 +166,10 @@ float3 apply_fog(float2 uv, float3 color) {
     return color;
   }
 
-  float depth = sky ? push.far_plane : linear_depth(uv);
-  float3 camera = push.frame->camera_position.xyz;
+  float depth = sky ? push.frame->far_plane : linear_depth(uv);
+
+  // Where this pixel's ray starts: the camera, or the pixel's own point on the image plane for an orthographic camera.
+  float3 camera = world_position(uv, 0.0);
 
   float3 fog_color = float3(push.fog_color_r, push.fog_color_g, push.fog_color_b);
 
@@ -241,7 +239,8 @@ vertex_output vertex_main(vertex_input input) {
 
 [shader("fragment")]
 fragment_output fragment_main(fragment_input input) {
-  float3 hdr = textures[push.color_index].Sample(samplers[push.sampler_index], input.uv).rgb;
+  const float4 scene = textures[push.color_index].Sample(samplers[push.sampler_index], input.uv);
+  float3 hdr = scene.rgb;
 
   if (push.dof_mode != 0u) {
     hdr = depth_of_field(input.uv, hdr);
@@ -261,7 +260,13 @@ fragment_output fragment_main(fragment_input input) {
 
   fragment_output output;
 
-  output.color = float4(color_grade(tonemap_aces(hdr)), 1.0);
+  const float3 color = color_grade(tonemap_aces(hdr));
+
+  // Alpha passes through, so a camera that clears to transparent lets the cameras below it show where it drew nothing; bloom glowing past its geometry stays as opaque as it is bright.
+  const float3 glow = bloom * push.bloom_intensity;
+  const float glow_alpha = saturate(max(glow.r, max(glow.g, glow.b)));
+
+  output.color = float4(color, max(scene.a, glow_alpha));
 
   return output;
 }

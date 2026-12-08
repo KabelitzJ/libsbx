@@ -63,7 +63,8 @@ auto is_shipped_as_is(sbx::assets::asset_type type) -> bool {
     case sbx::assets::asset_type::particle_effect:
     case sbx::assets::asset_type::animation_graph:
     case sbx::assets::asset_type::shader_graph:
-    case sbx::assets::asset_type::shader: {
+    case sbx::assets::asset_type::shader:
+    case sbx::assets::asset_type::render_texture: {
       return true;
     }
     default: {

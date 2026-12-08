@@ -19,7 +19,7 @@ namespace Sbx.Core
   }
 
   /**
-   * A camera's post processing (CameraSettings.PostProcess) -- everything the renderer does to its
+   * A camera's post processing (Camera.PostProcess) -- everything the renderer does to its
    * lit image before the UI. A copy: read it, change fields, assign it back. Every effect is off or
    * neutral by default; see scenes::post_process_settings for what each one does.
    *
@@ -122,7 +122,7 @@ namespace Sbx.Core
     }
 
     /** Colour grading lookup table (a size*size x size strip), or null for none. Always used unorm, however it was loaded. */
-    public Texture2D? Lut
+    public Texture? Lut
     {
       get => _lut != 0 ? Texture2D.FromHandle(_lut) as Texture2D : null;
       set => _lut = value?.UUID ?? 0;

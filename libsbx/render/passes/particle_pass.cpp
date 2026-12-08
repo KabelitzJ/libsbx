@@ -253,23 +253,20 @@ auto particle_pass::declare(graphics_pass_builder& builder, const graph_resource
 }
 
 auto particle_pass::should_execute(const render_context& context, std::uint32_t group) const -> bool {
-  if (!context.packet->camera.is_active) {
+  if (!context.view->camera.is_active) {
     return false;
   }
 
   const auto target_mode = group == alpha_blend_group ? assets::emitter_blend_mode::alpha_blend : assets::emitter_blend_mode::additive;
+  const auto& culling_mask = context.view->camera.culling_mask;
 
-  const auto has_billboards = std::ranges::any_of(context.packet->particle_billboard_commands, [target_mode](const auto& command) {
-    return command.blend_mode == target_mode;
-  });
+  const auto is_drawn = [target_mode, &culling_mask](const auto& command) {
+    return command.blend_mode == target_mode && culling_mask.test(command.layer);
+  };
 
-  const auto has_meshes = std::ranges::any_of(context.packet->particle_mesh_commands, [target_mode](const auto& command) {
-    return command.blend_mode == target_mode;
-  });
-
-  const auto has_trails = std::ranges::any_of(context.packet->trail_commands, [target_mode](const auto& command) {
-    return command.blend_mode == target_mode;
-  });
+  const auto has_billboards = std::ranges::any_of(context.packet->particle_billboard_commands, is_drawn);
+  const auto has_meshes = std::ranges::any_of(context.packet->particle_mesh_commands, is_drawn);
+  const auto has_trails = std::ranges::any_of(context.packet->trail_commands, is_drawn);
 
   const auto has_gpu_particles = group == alpha_blend_group ? context.particle_alpha_draw_args.is_valid() : context.particle_additive_draw_args.is_valid();
 
@@ -360,16 +357,18 @@ auto particle_pass::_draw_billboards(render_context& context, std::uint32_t grou
   const auto& buffer = registry.get<graphics::buffer>(_billboard_buffers[context.slot]);
 
   // Camera right/up axes from the inverted view matrix, avoiding row/column convention ambiguity.
-  const auto camera_world = math::matrix4x4::inverted_affine(context.packet->camera.view);
+  const auto camera_world = math::matrix4x4::inverted_affine(context.view->camera.view);
   const auto camera_right = math::vector3{camera_world[0]};
   const auto camera_up = math::vector3{camera_world[1]};
 
   context.command_buffer->bind_pipeline(*_billboard_pipelines[group]);
 
   const auto target_mode = group == alpha_blend_group ? assets::emitter_blend_mode::alpha_blend : assets::emitter_blend_mode::additive;
+  const auto& culling_mask = context.view->camera.culling_mask;
 
   for (const auto& command : context.packet->particle_billboard_commands) {
-    if (command.blend_mode != target_mode) {
+    // Layers outside the camera's culling mask aren't drawn.
+    if (command.blend_mode != target_mode || !culling_mask.test(command.layer)) {
       continue;
     }
 
@@ -400,12 +399,14 @@ auto particle_pass::_draw_meshes(render_context& context, std::uint32_t group) -
   const auto& buffer = registry.get<graphics::buffer>(_mesh_buffers[context.slot]);
 
   const auto target_mode = group == alpha_blend_group ? assets::emitter_blend_mode::alpha_blend : assets::emitter_blend_mode::additive;
+  const auto& culling_mask = context.view->camera.culling_mask;
 
   auto bound = false;
   auto current_mesh = memory::make_observer<const assets::mesh>(nullptr);
 
   for (const auto& command : context.packet->particle_mesh_commands) {
-    if (command.blend_mode != target_mode) {
+    // Layers outside the camera's culling mask aren't drawn.
+    if (command.blend_mode != target_mode || !culling_mask.test(command.layer)) {
       continue;
     }
 
@@ -454,9 +455,11 @@ auto particle_pass::_draw_trails(render_context& context, std::uint32_t group) -
   context.command_buffer->bind_pipeline(*_trail_pipelines[group]);
 
   const auto target_mode = group == alpha_blend_group ? assets::emitter_blend_mode::alpha_blend : assets::emitter_blend_mode::additive;
+  const auto& culling_mask = context.view->camera.culling_mask;
 
   for (const auto& command : context.packet->trail_commands) {
-    if (command.blend_mode != target_mode) {
+    // Layers outside the camera's culling mask aren't drawn.
+    if (command.blend_mode != target_mode || !culling_mask.test(command.layer)) {
       continue;
     }
 

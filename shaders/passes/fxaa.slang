@@ -72,7 +72,8 @@ fragment_output fragment_main(fragment_input input) {
   float2 texel = float2(push.inverse_width, push.inverse_height);
 
   float3 center_color = sample_color(uv);
-  output.color = float4(center_color, 1.0);
+  const float alpha = textures[push.source_index].SampleLevel(samplers[push.sampler_index], uv, 0.0).a;
+  output.color = float4(center_color, alpha);
 
   if (push.enabled == 0u) {
     return output;
@@ -186,7 +187,7 @@ fragment_output fragment_main(fragment_input input) {
     final_uv.x += final_offset * step_length;
   }
 
-  output.color = float4(sample_color(final_uv), 1.0);
+  output.color = float4(sample_color(final_uv), alpha);
 
   return output;
 }

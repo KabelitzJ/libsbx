@@ -101,7 +101,7 @@ auto canvas_pass::declare(graphics_pass_builder& builder, const graph_resources&
 auto canvas_pass::should_execute(const render_context& context, std::uint32_t /*group*/) const -> bool {
   const auto& draw_list = context.packet->canvas;
 
-  return context.packet->camera.is_active && (!draw_list.vertices().empty() || !draw_list.glyph_vertices().empty());
+  return (!draw_list.vertices().empty() || !draw_list.glyph_vertices().empty());
 }
 
 auto canvas_pass::_draw(render_context& context, graphics::graphics_pipeline& pipeline, std::array<graphics::buffer_handle, graphics::swapchain::max_frames_in_flight>& buffers, std::array<std::size_t, graphics::swapchain::max_frames_in_flight>& capacities, const std::vector<canvas::canvas_vertex>& vertices) -> void {

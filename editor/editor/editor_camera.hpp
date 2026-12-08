@@ -19,6 +19,7 @@ namespace editor {
  * @brief The editor's free-fly viewport camera: not a scene node, so never saved into scenes or the play snapshot. Persisted per project in `.sbx/editor/camera.yaml`.
  *
  * WASD moves, Q/E go down/up, right mouse looks, Shift sprints.
+ * Orthographic, W/S zoom instead of moving, and looking around returns to perspective.
  */
 class editor_camera {
 
@@ -53,6 +54,13 @@ public:
   [[nodiscard]] auto world_matrix() const -> sbx::math::matrix4x4 {
     return _transform.matrix();
   }
+
+  /**
+   * @brief Switches the projection, keeping the size of what's at the origin on screen; the origin is the pivot the view snaps look at.
+   *
+   * @param projection The new projection.
+   */
+  auto set_projection(sbx::scenes::camera_projection projection) -> void;
 
   /**
    * @brief The camera as scene_renderer_module renders it.

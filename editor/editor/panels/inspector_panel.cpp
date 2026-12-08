@@ -373,6 +373,11 @@ auto inspector_panel::_draw_asset_properties(editor_state& state, const asset_se
       case sbx::assets::asset_type::audio_clip: _asset_cache.audio_clip = assets_module.load_audio_clip(asset.id); break;
       case sbx::assets::asset_type::scene: _asset_cache.scene = assets_module.load_scene(asset.id); break;
       case sbx::assets::asset_type::shader: _asset_cache.shader = assets_module.load_shader(asset.id); break;
+      case sbx::assets::asset_type::render_texture: {
+        _asset_cache.texture = assets_module.load_texture(asset.id);
+        _asset_cache.render_texture = sbx::assets::load_render_texture_settings(sbx::core::engine::project().assets_directory() / asset.path);
+        break;
+      }
       case sbx::assets::asset_type::prefab:
       case sbx::assets::asset_type::script:
       case sbx::assets::asset_type::unknown:
@@ -416,6 +421,50 @@ auto inspector_panel::_draw_asset_properties(editor_state& state, const asset_se
           ImGui::Image(ui_module.texture_id(view, ui_module.thumbnail_sampler()), ImVec2{preview_size, preview_size});
         }
       }
+      break;
+    }
+    case sbx::assets::asset_type::render_texture: {
+      ImGui::Text("Type: Render Texture");
+
+      auto& settings = _asset_cache.render_texture;
+
+      auto size = std::array<int, 2u>{static_cast<int>(settings.width), static_cast<int>(settings.height)};
+
+      const auto max_size = static_cast<int>(sbx::assets::max_render_texture_size);
+
+      ImGui::DragInt2("Size", size.data(), 1.0f, 1, max_size);
+
+      auto changed = ImGui::IsItemDeactivatedAfterEdit();
+
+      settings.width = static_cast<std::uint32_t>(std::clamp(size[0], 1, max_size));
+      settings.height = static_cast<std::uint32_t>(std::clamp(size[1], 1, max_size));
+
+      static constexpr auto format_labels = std::array<const char*, 2u>{"RGBA8", "RGBA16F"};
+
+      auto format_index = static_cast<int>(settings.format);
+
+      if (ImGui::Combo("Format", &format_index, format_labels.data(), static_cast<int>(format_labels.size()))) {
+        settings.format = static_cast<sbx::assets::render_texture_format>(format_index);
+        changed = true;
+      }
+
+      if (changed) {
+        sbx::assets::save_render_texture_settings(sbx::core::engine::project().assets_directory() / asset.path, settings);
+        assets_module.reimport(asset.id);
+      }
+
+      const auto& handle = _asset_cache.texture;
+
+      if (const auto view = handle.is_valid() ? assets_module.image_view_of(handle) : VK_NULL_HANDLE; view != VK_NULL_HANDLE) {
+        auto& ui_module = sbx::core::engine::get_module<sbx::render::ui_module>();
+
+        const auto preview_width = std::min(ImGui::GetContentRegionAvail().x, 256.0f);
+        const auto aspect = static_cast<std::float_t>(settings.height) / static_cast<std::float_t>(settings.width);
+
+        ImGui::Image(ui_module.texture_id(view, ui_module.thumbnail_sampler()), ImVec2{preview_width, preview_width * aspect});
+      }
+
+      ImGui::TextDisabled("Assign it as a camera's Target, then use it like any texture.");
       break;
     }
     case sbx::assets::asset_type::mesh: {

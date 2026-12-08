@@ -85,7 +85,7 @@ namespace Sbx.Core
     }
 
     /** Overwrites one of this material's fixed texture slots in place -- see CreateInstance's own doc comment about sharing. */
-    public void SetTexture(MaterialTextureSlot slot, Texture2D texture)
+    public void SetTexture(MaterialTextureSlot slot, Texture texture)
     {
       unsafe { InternalCalls.Material_SetTexture(_uuid, (uint)slot, texture.UUID); }
     }
@@ -95,7 +95,7 @@ namespace Sbx.Core
      * without a `properties` struct reads as `material.generic_textures[index]`. Prefer
      * SetTexture(reference, ...) for shaders that declare properties. Same sharing caveat as SetTexture.
      */
-    public void SetGenericTexture(int index, Texture2D texture)
+    public void SetGenericTexture(int index, Texture texture)
     {
       unsafe { InternalCalls.Material_SetGenericTexture(_uuid, (uint)index, texture.UUID); }
     }
@@ -147,7 +147,7 @@ namespace Sbx.Core
 
     public bool SetColor(string reference, Color value) => SetValue(reference, value.R, value.G, value.B, value.A);
 
-    public bool SetTexture(string reference, Texture2D texture)
+    public bool SetTexture(string reference, Texture texture)
     {
       using (NativeString nativeReference = reference)
       {

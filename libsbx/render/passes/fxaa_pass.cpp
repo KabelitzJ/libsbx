@@ -72,7 +72,7 @@ auto fxaa_pass::execute(render_context& context, std::uint32_t /*group*/) -> voi
   SBX_STATS_SCOPE("fxaa_pass::execute");
   SBX_PROFILE_GPU_SCOPE((*context.command_buffer), "fxaa_pass::execute");
 
-  if (!context.packet->camera.is_active) {
+  if (!context.view->camera.is_active) {
     return;
   }
 
@@ -87,7 +87,7 @@ auto fxaa_pass::execute(render_context& context, std::uint32_t /*group*/) -> voi
     .sampler_index = context.clamp_sampler_index,
     .inverse_width = 1.0f / static_cast<std::float_t>(std::max(context.extent.x(), 1u)),
     .inverse_height = 1.0f / static_cast<std::float_t>(std::max(context.extent.y(), 1u)),
-    .enabled = context.packet->camera.post_process.anti_aliasing == scenes::post_anti_aliasing::fxaa ? 1u : 0u
+    .enabled = context.view->camera.post_process.anti_aliasing == scenes::post_anti_aliasing::fxaa ? 1u : 0u
   };
 
   context.command_buffer->push_constants(bindless_table.pipeline_layout(), graphics::bindless_table::push_constant_stages, 0u, memory::as_bytes(values));

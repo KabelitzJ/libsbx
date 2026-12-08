@@ -29,14 +29,14 @@ namespace Sbx.Core.Components
   {
 
     /** sRGB albedo; its alpha masks the decal. Null projects Color alone. */
-    public Texture2D? Albedo
+    public Texture? Albedo
     {
       get { var data = Get(); return data.Albedo != 0 ? new Texture2D(data.Albedo) : null; }
       set { var data = Get(); data.Albedo = value?.UUID ?? 0; Set(data); }
     }
 
     /** Tangent-space normal map in the decal's X/Y; load it with TextureFormat.Rgba8Unorm. */
-    public Texture2D? Normal
+    public Texture? Normal
     {
       get { var data = Get(); return data.Normal != 0 ? new Texture2D(data.Normal) : null; }
       set { var data = Get(); data.Normal = value?.UUID ?? 0; Set(data); }

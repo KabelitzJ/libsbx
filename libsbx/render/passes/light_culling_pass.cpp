@@ -13,8 +13,6 @@
 
 #include <vulkan/vulkan.h>
 
-#include <libsbx/math/angle.hpp>
-
 #include <libsbx/core/engine.hpp>
 
 #include <libsbx/graphics/graphics_module.hpp>
@@ -52,12 +50,14 @@ light_culling_pass::light_culling_pass() {
   });
 }
 
+// Mirrors shaders/clusters/build_clusters.slang's push_data.
 struct build_cluster_push_data {
   graphics::buffer::address_type clusters;
-  std::float_t tan_half_fov_y;
+  std::float_t half_height;
   std::float_t aspect;
   std::float_t near_plane;
   std::float_t far_plane;
+  std::uint32_t is_orthographic;
 }; // struct build_cluster_push_data
 
 struct cull_lights_push_data {
@@ -79,14 +79,13 @@ auto light_culling_pass::execute(render_context& context) -> void {
   SBX_STATS_SCOPE("light_culling_pass::execute");
   SBX_PROFILE_GPU_SCOPE((*context.command_buffer), "light_culling_pass::execute");
 
-  if (!context.packet->camera.is_active) {
+  if (!context.view->camera.is_active) {
     return;
   }
 
   bind_compute_globals(context);
 
-  const auto& camera = context.packet->camera;
-  const auto tan_half_fov_y = std::tan(math::angle{math::degree{camera.fov_degrees}}.to_radians() / 2.0f);
+  const auto& camera = context.view->camera;
   const auto aspect = static_cast<std::float_t>(context.extent.x()) / static_cast<std::float_t>(context.extent.y());
 
   const auto groups_x = (cluster_dimensions.x() + threads_per_group - 1u) / threads_per_group;
@@ -96,10 +95,11 @@ auto light_culling_pass::execute(render_context& context) -> void {
 
   const auto build_cluster_data = build_cluster_push_data{
     context.cluster_aabb_address,
-    tan_half_fov_y,
+    scenes::half_height_at(camera, 1.0f),
     aspect,
     camera.near_plane,
-    camera.far_plane
+    camera.far_plane,
+    camera.projection == scenes::camera_projection::orthographic ? 1u : 0u
   };
 
   write_push_constants(context, build_cluster_data);

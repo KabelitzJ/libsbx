@@ -37,23 +37,20 @@ float raw_depth(int2 pixel) {
 }
 
 float linearize(float raw) {
-  frame_data frame = *push.frame;
-  return (frame.near_plane * frame.far_plane) / (frame.far_plane - raw * (frame.far_plane - frame.near_plane));
+  return linear_view_depth(*push.frame, raw);
 }
 
 // View-space position (camera looks down -z) of the depth-buffer surface at a full-res pixel.
 float3 view_position(int2 pixel, float2 size) {
-  frame_data frame = *push.frame;
   float d = linearize(raw_depth(pixel));
   float2 ndc = (float2(pixel) + 0.5) / size * 2.0 - 1.0;
 
-  return float3(ndc.x * d / frame.projection[0][0], ndc.y * d / frame.projection[1][1], -d);
+  return view_position_at(*push.frame, ndc, d);
 }
 
 // Full-res pixel a view-space point projects to.
 float2 project(float3 p, float2 size) {
-  frame_data frame = *push.frame;
-  float2 ndc = float2(p.x * frame.projection[0][0], p.y * frame.projection[1][1]) / -p.z;
+  float2 ndc = view_to_ndc(*push.frame, p);
 
   return (ndc * 0.5 + 0.5) * size;
 }
@@ -94,7 +91,10 @@ void occlusion_main(compute_input input) {
   float3 dy = abs(down.z) < abs(up.z) ? down : up;
   float3 n = normalize(cross(dx, dy));
 
-  if (dot(n, -p) < 0.0) {
+  // Toward the eye: the view's origin, or straight back for an orthographic camera.
+  float3 to_eye = is_orthographic(*push.frame) ? float3(0.0, 0.0, 1.0) : -p;
+
+  if (dot(n, to_eye) < 0.0) {
     n = -n;
   }
 

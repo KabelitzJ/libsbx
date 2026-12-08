@@ -23,6 +23,8 @@ struct push_data {
   uint environment_index;
   uint sampler_index;
   float environment_intensity;
+  uint uses_environment;
+  float4 background;
 }; // struct push_data
 
 [[vk::push_constant]] ConstantBuffer<push_data> push;
@@ -43,6 +45,14 @@ vertex_output vertex_main(uint vertex_id : SV_VertexID) {
 
 [shader("fragment")]
 fragment_output fragment_main(fragment_input input) {
+  fragment_output output;
+
+  if (push.uses_environment == 0u) {
+    output.color = push.background;
+
+    return output;
+  }
+
   // Reconstruct the world-space view ray for this pixel from the far-plane clip position.
   float4 world = mul(push.inverse_view_projection, float4(input.clip, 1.0, 1.0));
   world /= world.w;
@@ -54,8 +64,6 @@ fragment_output fragment_main(fragment_input input) {
   const float v = acos(clamp(direction.y, -1.0, 1.0)) / pi;
 
   float3 color = textures[push.environment_index].SampleLevel(samplers[push.sampler_index], float2(u, v), 0.0).rgb * push.environment_intensity;
-
-  fragment_output output;
 
   output.color = float4(color, 1.0);
 

@@ -26,9 +26,11 @@ namespace sbx::render {
 
 constexpr auto growth_factor = 1.5f;
 
+// Mirrors shaders/passes/canvas.slang's push_data.
 struct canvas_world_push {
   graphics::buffer::address_type vertex_address;
   std::uint32_t sampler_index;
+  graphics::buffer::address_type frame_address;
 }; // struct canvas_world_push
 
 canvas_world_pass::canvas_world_pass(graphics::samples samples)
@@ -39,12 +41,12 @@ canvas_world_pass::canvas_world_pass(graphics::samples samples)
   auto& pipeline_cache = graphics_module.pipeline_cache();
 
   const auto entry_points = std::vector<graphics::shader_compiler::entry_point_request>{
-    {VK_SHADER_STAGE_VERTEX_BIT, "vertex_main"},
+    {VK_SHADER_STAGE_VERTEX_BIT, "vertex_main_world"},
     {VK_SHADER_STAGE_FRAGMENT_BIT, "fragment_main"}
   };
 
   const auto text_entry_points = std::vector<graphics::shader_compiler::entry_point_request>{
-    {VK_SHADER_STAGE_VERTEX_BIT, "vertex_main"},
+    {VK_SHADER_STAGE_VERTEX_BIT, "vertex_main_world"},
     {VK_SHADER_STAGE_FRAGMENT_BIT, "fragment_main_text"}
   };
 
@@ -111,7 +113,7 @@ auto canvas_world_pass::declare(graphics_pass_builder& builder, const graph_reso
 auto canvas_world_pass::should_execute(const render_context& context, std::uint32_t /*group*/) const -> bool {
   const auto& draw_list = context.packet->canvas;
 
-  return context.packet->camera.is_active && (!draw_list.world_vertices().empty() || !draw_list.world_glyph_vertices().empty());
+  return context.view->camera.is_active && (!draw_list.world_vertices().empty() || !draw_list.world_glyph_vertices().empty());
 }
 
 auto canvas_world_pass::_draw(render_context& context, graphics::graphics_pipeline& pipeline, std::array<graphics::buffer_handle, graphics::swapchain::max_frames_in_flight>& buffers, std::array<std::size_t, graphics::swapchain::max_frames_in_flight>& capacities, const std::vector<canvas::canvas_vertex>& vertices) -> void {
@@ -147,7 +149,7 @@ auto canvas_world_pass::_draw(render_context& context, graphics::graphics_pipeli
 
   context.command_buffer->bind_pipeline(pipeline);
 
-  write_push_constants(context, canvas_world_push{buffer.address(), context.sampler_index});
+  write_push_constants(context, canvas_world_push{buffer.address(), context.sampler_index, context.frame_address});
 
   context.command_buffer->draw(static_cast<std::uint32_t>(vertices.size()), 1u, 0u, 0u);
 }

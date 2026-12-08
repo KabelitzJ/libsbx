@@ -141,7 +141,7 @@ auto opaque_pass::execute(render_context& context, std::uint32_t /*group*/) -> v
   SBX_STATS_SCOPE("opaque_pass::execute");
   SBX_PROFILE_GPU_SCOPE((*context.command_buffer), "opaque_pass::execute");
 
-  if (!context.packet->camera.is_active) {
+  if (!context.view->camera.is_active) {
     return;
   }
 

@@ -139,7 +139,14 @@ auto submit_draw_commands(render_context& context, const std::vector<draw_comman
   auto current_pipeline = static_cast<const graphics::graphics_pipeline*>(nullptr);
   auto current_mesh = memory::make_observer<const assets::mesh>(nullptr);
 
+  // Camera draws only show the layers in its culling mask.
+  const auto& culling_mask = context.view->camera.culling_mask;
+
   for (const auto& command : commands) {
+    if (cascade_index == 0xFFFFFFFFu && !culling_mask.test(command.layer)) {
+      continue;
+    }
+
     auto values = push_constants{};
     values.cascade_index = cascade_index;
 

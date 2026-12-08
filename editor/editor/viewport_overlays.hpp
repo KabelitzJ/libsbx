@@ -3,7 +3,13 @@
 #ifndef EDITOR_VIEWPORT_OVERLAYS_HPP_
 #define EDITOR_VIEWPORT_OVERLAYS_HPP_
 
+#include <cmath>
+
 #include <imgui.h>
+
+#include <libsbx/scenes/components.hpp>
+
+#include <libsbx/graphics/resources/sampler.hpp>
 
 #include <editor/editor_state.hpp>
 
@@ -28,6 +34,26 @@ auto draw_node_icons(editor_state& state, const ImVec2& viewport_origin, const I
  * @param viewport_size Screen-space size of the viewport image; its aspect ratio shapes the frustum.
  */
 auto draw_camera_frustum_gizmo(editor_state& state, const ImVec2& viewport_size) -> void;
+
+/**
+ * @brief The width over height a camera renders at: its target texture's, or its viewport rectangle's within the Viewport.
+ *
+ * @param camera The camera.
+ * @param viewport_size Screen-space size of the viewport image.
+ *
+ * @return The aspect ratio.
+ */
+[[nodiscard]] auto camera_aspect(const sbx::scenes::camera& camera, const ImVec2& viewport_size) -> std::float_t;
+
+/**
+ * @brief Shows what the selected camera sees in the Viewport's bottom-right corner while the camera inset is on, and asks the renderer for that view.
+ *
+ * @param state The editor state.
+ * @param viewport_origin Screen-space top-left of the viewport image.
+ * @param viewport_size Screen-space size of the viewport image.
+ * @param sampler The sampler the Viewport image is drawn with.
+ */
+auto draw_camera_inset(editor_state& state, const ImVec2& viewport_origin, const ImVec2& viewport_size, const sbx::graphics::sampler& sampler) -> void;
 
 /**
  * @brief Debug-draws the selected node's box volumes: a decal's projection box, a reflection probe's box and blend region.

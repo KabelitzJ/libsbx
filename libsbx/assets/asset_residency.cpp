@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Jonas Kabelitz
 #include <libsbx/assets/asset_residency.hpp>
+#include <libsbx/assets/render_texture.hpp>
 
 #include <algorithm>
 #include <array>
@@ -156,6 +157,11 @@ auto asset_residency::_texture_cache_key(const math::uuid& id, graphics::format 
   return fmt::format("{}:{}", id.value(), (is_srgb ? "#srgb" : "#linear"));
 }
 
+// One record per render texture asset, whatever format a caller asks load_texture for.
+auto render_texture_cache_key(const math::uuid& id) -> std::string {
+  return fmt::format("{}:#render", id.value());
+}
+
 auto asset_residency::load_texture(const math::uuid& id, graphics::format format) -> texture2d_handle {
   const auto key = _texture_cache_key(id, format);
 
@@ -172,6 +178,20 @@ auto asset_residency::load_texture(const math::uuid& id, graphics::format format
   if (source.empty()) {
     utility::logger<"assets">::warn("Unknown texture uuid {}", id);
     return texture2d_handle{};
+  }
+
+  if (asset_type_of(source) == asset_type::render_texture) {
+    {
+      auto lock = std::lock_guard{_mutex};
+
+      if (const auto entry = _textures.find(render_texture_cache_key(id)); entry != _textures.end()) {
+        return texture2d_handle{entry->second};
+      }
+    }
+
+    const auto settings = load_render_texture_settings(source);
+
+    return _add_render_texture(id, settings.width, settings.height, to_graphics_format(settings.format));
   }
 
   const auto cooked = _manifest.cooked_path(id, ".sbxtex");
@@ -266,6 +286,124 @@ auto asset_residency::create_storage_image(std::uint32_t width, std::uint32_t he
   }
 
   return texture2d_handle{record};
+}
+
+auto asset_residency::_create_render_texture_image(std::uint32_t width, std::uint32_t height, graphics::format format) -> std::pair<graphics::image_handle, std::uint32_t> {
+  auto& graphics_module = core::engine::get_module<graphics::graphics_module>();
+
+  auto& registry = graphics_module.resource_registry();
+  auto& bindless_table = graphics_module.bindless_table();
+
+  const auto index = bindless_table.reserve_sampled_image();
+
+  // Written by blits from the views that render into it.
+  const auto handle = registry.emplace<graphics::image>(graphics::image::create_info{
+    .extent = math::vector3u{width, height, 1u},
+    .format = format,
+    .usage = graphics::image_usage::sampled | graphics::image_usage::transfer_destination,
+    .mip_levels = 1u,
+    .name = "Render Texture"
+  });
+
+  auto& image = registry.get<graphics::image>(handle);
+
+  auto command_buffer = graphics::command_buffer{graphics::queue::type::graphics, true};
+
+  auto to_transfer = graphics::command_buffer::image_transition_data{};
+  to_transfer.image = image.handle();
+  to_transfer.src_stage_mask = VK_PIPELINE_STAGE_2_NONE;
+  to_transfer.src_access_mask = VK_ACCESS_2_NONE;
+  to_transfer.dst_stage_mask = VK_PIPELINE_STAGE_2_CLEAR_BIT;
+  to_transfer.dst_access_mask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+  to_transfer.old_layout = graphics::image_layout::undefined;
+  to_transfer.new_layout = graphics::image_layout::transfer_destination_optimal;
+  to_transfer.aspect_mask = image.aspect();
+  to_transfer.layer_count = 1u;
+  command_buffer.transition_image_layout(to_transfer);
+
+  // Black until a camera first renders into it, so an on-demand camera's texture never shows garbage.
+  const auto black = VkClearColorValue{.float32 = {0.0f, 0.0f, 0.0f, 1.0f}};
+  const auto range = image.subresource_range();
+
+  vkCmdClearColorImage(command_buffer.handle(), image.handle(), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &black, 1u, &range);
+
+  auto to_read = graphics::command_buffer::image_transition_data{};
+  to_read.image = image.handle();
+  to_read.src_stage_mask = VK_PIPELINE_STAGE_2_CLEAR_BIT;
+  to_read.src_access_mask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+  to_read.dst_stage_mask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+  to_read.dst_access_mask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
+  to_read.old_layout = graphics::image_layout::transfer_destination_optimal;
+  to_read.new_layout = graphics::image_layout::shader_read_only_optimal;
+  to_read.aspect_mask = image.aspect();
+  to_read.layer_count = 1u;
+  command_buffer.transition_image_layout(to_read);
+
+  command_buffer.submit_idle();
+
+  bindless_table.write_sampled_image(index, image.view());
+  bindless_table.flush_writes();
+
+  return {handle, index};
+}
+
+auto asset_residency::_add_render_texture(const math::uuid& id, std::uint32_t width, std::uint32_t height, graphics::format format) -> texture2d_handle {
+  const auto [image, index] = _create_render_texture_image(width, height, format);
+
+  auto record = std::make_shared<texture2d>(index);
+  record->_id = id;
+
+  auto lock = std::lock_guard{_mutex};
+
+  _textures.emplace(render_texture_cache_key(id), record);
+  _images.emplace(index, image);
+
+  // Cleared already, so resident immediately.
+  _resident_frame.emplace(index, 0u);
+  ++_texture_epoch;
+
+  return texture2d_handle{record};
+}
+
+auto asset_residency::create_render_texture(std::uint32_t width, std::uint32_t height, graphics::format format) -> texture2d_handle {
+  return _add_render_texture(math::uuid::create(), width, height, format);
+}
+
+auto asset_residency::resize_render_texture(const texture2d_handle& texture, std::uint32_t width, std::uint32_t height, graphics::format format) -> void {
+  if (!texture.is_valid()) {
+    return;
+  }
+
+  auto& graphics_module = core::engine::get_module<graphics::graphics_module>();
+
+  const auto frame_index = graphics_module.frame_context().frame_index();
+
+  const auto [image, index] = _create_render_texture_image(width, height, format);
+
+  auto lock = std::lock_guard{_mutex};
+
+  const auto entry = std::ranges::find_if(_textures, [&texture](const auto& candidate) { return candidate.second.get() == texture.get(); });
+
+  if (entry == _textures.end()) {
+    graphics_module.resource_registry().retire(image, frame_index);
+    graphics_module.bindless_table().unregister_sampled_image(index);
+    return;
+  }
+
+  _images.emplace(index, image);
+  _resident_frame.emplace(index, 0u);
+
+  // A resize still waiting to take over is replaced, so the original index is discarded exactly once.
+  const auto pending = std::ranges::find_if(_texture_swaps, [&texture](const auto& swap) { return swap.record.get() == texture.get(); });
+
+  if (pending != _texture_swaps.end()) {
+    _discard_texture_index(lock, pending->new_index, frame_index);
+    pending->new_index = index;
+    pending->ready_value = frame_index;
+    return;
+  }
+
+  _texture_swaps.push_back(pending_texture_swap{entry->second, texture->index(), index, frame_index});
 }
 
 auto asset_residency::release_texture(const texture2d_handle& texture) -> void {
@@ -700,6 +838,25 @@ auto asset_residency::reimport(const math::uuid& id) -> void {
 
   // Every branch resubmits into the existing record, whose finalize updates it in place and bumps its generation.
   switch (asset_type_of(source)) {
+    case asset_type::render_texture: {
+      auto record = texture2d_handle{};
+
+      {
+        auto lock = std::lock_guard{_mutex};
+
+        if (const auto entry = _textures.find(render_texture_cache_key(id)); entry != _textures.end()) {
+          record = texture2d_handle{entry->second};
+        }
+      }
+
+      if (record.is_valid()) {
+        const auto settings = load_render_texture_settings(source);
+
+        resize_render_texture(record, settings.width, settings.height, to_graphics_format(settings.format));
+      }
+
+      break;
+    }
     case asset_type::texture: {
       const auto prefix = fmt::format("{}:", id.value());
       auto formats = std::vector<graphics::format>{};

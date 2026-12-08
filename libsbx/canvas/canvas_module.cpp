@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <optional>
 #include <cmath>
 #include <utility>
 #include <vector>
@@ -17,12 +18,12 @@
 #include <libsbx/platform/window.hpp>
 
 #include <libsbx/math/ray.hpp>
-#include <libsbx/math/angle.hpp>
 #include <libsbx/math/quaternion.hpp>
 #include <libsbx/math/matrix_cast.hpp>
 #include <libsbx/math/constants.hpp>
 
 #include <libsbx/scenes/components.hpp>
+#include <libsbx/scenes/view.hpp>
 
 #include <libsbx/assets/assets_module.hpp>
 
@@ -138,28 +139,13 @@ auto canvas_module::update() -> void {
       continue;
     }
 
-    auto scale_factor = 1.0f;
-    auto virtual_size = screen_size;
+    const auto& canvas_layer = node.get_component<scenes::layer>();
 
-    if (node.has_component<canvas_scaler>()) {
-      const auto& scaler = node.get_component<canvas_scaler>();
-
-      if (scaler.mode == canvas_scale_mode::scale_with_screen_size && scaler.reference_resolution.x() > 0.0f && scaler.reference_resolution.y() > 0.0f) {
-        const auto log_width = std::log2(screen_size.x() / scaler.reference_resolution.x());
-        const auto log_height = std::log2(screen_size.y() / scaler.reference_resolution.y());
-        const auto blended = log_width + (log_height - log_width) * scaler.match_width_or_height;
-
-        scale_factor = std::pow(2.0f, blended);
-        virtual_size = screen_size / scale_factor;
-      }
-    }
-
-    const auto aspect = screen_size.y() > 0.0f ? screen_size.x() / screen_size.y() : 1.0f;
-
-    auto view = math::matrix4x4::identity;
-    auto projection = math::matrix4x4::identity;
+    auto canvas_screen_size = screen_size;
+    auto canvas_mouse_position = mouse_position;
     auto camera_world_matrix = math::matrix4x4::identity;
-    auto camera_fov_degrees = 60.0f;
+    auto plane_half_height = 0.0f;
+    auto input_view_projection = std::optional<math::matrix4x4>{};
 
     if (root.mode == render_mode::screen_space_camera) {
       auto camera_node = scene.find(root.camera);
@@ -170,24 +156,70 @@ auto canvas_module::update() -> void {
 
       const auto& camera_settings = camera_node.get_component<scenes::camera>();
 
-      camera_world_matrix = camera_node.world_matrix();
-      camera_fov_degrees = camera_settings.fov_degrees;
-      view = camera_node.get_component<scenes::world_transform>().inverse;
-      projection = math::matrix4x4::perspective(math::degree{camera_settings.fov_degrees}, aspect, camera_settings.near_plane, camera_settings.far_plane);
-    } else {
-      const auto camera = scenes_module.effective_camera();
-
-      if (!camera.is_active) {
+      if (!camera_settings.culling_mask.test(canvas_layer.index)) {
         continue;
       }
 
-      camera_fov_degrees = camera.fov_degrees;
-      camera_world_matrix = math::matrix4x4::inverted_affine(camera.view);
-      view = camera.view;
-      projection = math::matrix4x4::perspective(math::degree{camera.fov_degrees}, aspect, camera.near_plane, camera.far_plane);
+      const auto rect = scenes::viewport_pixel_rect(camera_settings.viewport, scene_view.target_extent);
+
+      if (rect.extent.x() == 0u || rect.extent.y() == 0u) {
+        continue;
+      }
+
+      const auto rect_offset = math::vector2{rect.offset};
+
+      canvas_screen_size = math::vector2{rect.extent};
+      canvas_mouse_position = mouse_position - rect_offset;
+      camera_world_matrix = camera_node.world_matrix();
+      plane_half_height = scenes::half_height_at(camera_settings, root.plane_distance);
+
+      const auto& camera_transform = camera_node.get_component<scenes::world_transform>();
+
+      input_view_projection = scenes::projection_matrix(camera_settings, canvas_screen_size.x() / canvas_screen_size.y()) * camera_transform.inverse;
+      _world_filter = camera_filter_bit | scenes::camera_key(camera_node.id());
+    } else {
+      auto input_camera = std::optional<scenes::camera_data>{};
+      auto input_rect = scenes::pixel_rect{math::vector2u{0u, 0u}, scene_view.target_extent};
+
+      if (scene_view.camera_override) {
+        input_camera = *scene_view.camera_override;
+      } else if (auto camera_node = scenes_module.camera_at(mouse_position); camera_node.is_valid()) {
+        const auto& camera_settings = camera_node.get_component<scenes::camera>();
+        const auto& camera_transform = camera_node.get_component<scenes::world_transform>();
+
+        input_camera = scenes::make_camera_data(camera_settings, camera_transform.matrix, camera_transform.inverse);
+        input_rect = scenes::viewport_pixel_rect(camera_settings.viewport, scene_view.target_extent);
+      }
+
+      if (input_camera && input_camera->culling_mask.test(canvas_layer.index) && input_rect.extent.x() > 0u && input_rect.extent.y() > 0u) {
+        const auto rect_offset = math::vector2{input_rect.offset};
+        const auto rect_size = math::vector2{input_rect.extent};
+
+        canvas_mouse_position = (mouse_position - rect_offset) / rect_size * screen_size;
+        input_view_projection = scenes::projection_matrix(*input_camera, rect_size.x() / rect_size.y()) * input_camera->view;
+      }
+
+      const auto main_camera = scenes_module.effective_camera();
+
+      camera_world_matrix = math::matrix4x4::inverted_affine(main_camera.view);
+      _world_filter = canvas_layer.index;
     }
 
-    const auto view_projection = projection * view;
+    auto scale_factor = 1.0f;
+    auto virtual_size = canvas_screen_size;
+
+    if (node.has_component<canvas_scaler>()) {
+      const auto& scaler = node.get_component<canvas_scaler>();
+
+      if (scaler.mode == canvas_scale_mode::scale_with_screen_size && scaler.reference_resolution.x() > 0.0f && scaler.reference_resolution.y() > 0.0f) {
+        const auto log_width = std::log2(canvas_screen_size.x() / scaler.reference_resolution.x());
+        const auto log_height = std::log2(canvas_screen_size.y() / scaler.reference_resolution.y());
+        const auto blended = log_width + (log_height - log_width) * scaler.match_width_or_height;
+
+        scale_factor = std::pow(2.0f, blended);
+        virtual_size = canvas_screen_size / scale_factor;
+      }
+    }
 
     auto canvas_to_world = math::matrix4x4::identity;
     auto mask_clip_supported = true;
@@ -201,8 +233,7 @@ auto canvas_module::update() -> void {
 
     if (root.mode == render_mode::screen_space_camera) {
       const auto plane_placement = camera_world_matrix * math::matrix4x4::translated(math::matrix4x4::identity, math::vector3{0.0f, 0.0f, -root.plane_distance});
-      const auto half_height = root.plane_distance * math::tan(math::angle{math::degree{camera_fov_degrees * 0.5f}});
-      const auto units_per_pixel = virtual_size.y() > 0.0f ? (2.0f * half_height) / virtual_size.y() : 1.0f;
+      const auto units_per_pixel = virtual_size.y() > 0.0f ? (2.0f * plane_half_height) / virtual_size.y() : 1.0f;
 
       canvas_to_world = plane_placement * make_pixel_to_local(units_per_pixel);
     } else {
@@ -219,15 +250,13 @@ auto canvas_module::update() -> void {
       mask_clip_supported = false;
     }
 
-    const auto world_mvp = view_projection * canvas_to_world;
-
     auto virtual_mouse_position = math::vector2{-1e9f, -1e9f};
 
-    {
-      const auto inverse_view_projection = math::matrix4x4::inverted(view_projection);
+    if (input_view_projection) {
+      const auto inverse_view_projection = math::matrix4x4::inverted(*input_view_projection);
 
-      const auto ndc_x = screen_size.x() > 0.0f ? (mouse_position.x() / screen_size.x()) * 2.0f - 1.0f : 0.0f;
-      const auto ndc_y = screen_size.y() > 0.0f ? (mouse_position.y() / screen_size.y()) * 2.0f - 1.0f : 0.0f;
+      const auto ndc_x = canvas_screen_size.x() > 0.0f ? (canvas_mouse_position.x() / canvas_screen_size.x()) * 2.0f - 1.0f : 0.0f;
+      const auto ndc_y = canvas_screen_size.y() > 0.0f ? (canvas_mouse_position.y() / canvas_screen_size.y()) * 2.0f - 1.0f : 0.0f;
 
       const auto unproject = [&inverse_view_projection, ndc_x, ndc_y](std::float_t ndc_z) -> math::vector3 {
         const auto point = inverse_view_projection * math::vector4{ndc_x, ndc_y, ndc_z, 1.0f};
@@ -256,10 +285,19 @@ auto canvas_module::update() -> void {
     }
 
     const auto root_rect = resolved_rect{math::vector2{0.0f, 0.0f}, virtual_size};
-    const auto root_state = canvas_inherited_state{1.0f, true, true, math::vector4{0.0f, 0.0f, screen_size.x(), screen_size.y()}};
+    const auto root_state = canvas_inherited_state{1.0f, true, true, math::vector4{0.0f, 0.0f, canvas_screen_size.x(), canvas_screen_size.y()}};
+
+    const auto first_vertex = _draw_list.world_vertices().size();
+    const auto first_glyph_vertex = _draw_list.world_glyph_vertices().size();
 
     for (const auto child_entity : node.get_component<scenes::relationship>().children) {
-      _visit(scene, scene.node_of(child_entity), root_rect, root_state, screen_size, virtual_mouse_position, white_texture_index, scale_factor, nullptr, &world_mvp, mask_clip_supported);
+      _visit(scene, scene.node_of(child_entity), root_rect, root_state, canvas_screen_size, virtual_mouse_position, white_texture_index, scale_factor, nullptr, &canvas_to_world, mask_clip_supported);
+    }
+
+    if (root.mode != render_mode::screen_space_camera && root.billboard) {
+      const auto& pivot = node.world_matrix();
+
+      _draw_list.make_billboards(first_vertex, first_glyph_vertex, math::vector3{pivot[3]}, camera_world_matrix);
     }
   }
 
@@ -396,8 +434,8 @@ auto canvas_module::_toggle(scenes::scene& scene, const scenes::node& node, ui_t
   _on_value_changed.emit(node);
 }
 
-auto canvas_module::_add_selectable(const scenes::node& node, const resolved_rect& screen_rect, bool is_over, const math::matrix4x4* world_mvp) -> bool {
-  if (world_mvp == nullptr) {
+auto canvas_module::_add_selectable(const scenes::node& node, const resolved_rect& screen_rect, bool is_over, const math::matrix4x4* to_world) -> bool {
+  if (to_world == nullptr) {
     _selectables.push_back(selectable{node.id(), screen_rect.position + screen_rect.size * 0.5f});
   }
 
@@ -409,30 +447,30 @@ auto canvas_module::_add_selectable(const scenes::node& node, const resolved_rec
   return node.id() == _focused;
 }
 
-auto canvas_module::_emit_focus_frame(const resolved_rect& screen_rect, std::uint32_t white_texture_index, std::float_t alpha, const math::vector2& screen_size, const math::vector4& clip_rect, const math::matrix4x4* world_mvp) -> void {
+auto canvas_module::_emit_focus_frame(const resolved_rect& screen_rect, std::uint32_t white_texture_index, std::float_t alpha, const math::vector2& screen_size, const math::vector4& clip_rect, const math::matrix4x4* to_world) -> void {
   const auto full_uv_rect = math::vector4{0.0f, 0.0f, 1.0f, 1.0f};
   const auto color = math::color{1.0f, 1.0f, 1.0f, 0.8f * alpha};
   const auto thickness = 2.0f;
   const auto& position = screen_rect.position;
   const auto& size = screen_rect.size;
 
-  _emit_quad(position, math::vector2{size.x(), thickness}, full_uv_rect, white_texture_index, color, screen_size, clip_rect, world_mvp);
-  _emit_quad(math::vector2{position.x(), position.y() + size.y() - thickness}, math::vector2{size.x(), thickness}, full_uv_rect, white_texture_index, color, screen_size, clip_rect, world_mvp);
-  _emit_quad(position, math::vector2{thickness, size.y()}, full_uv_rect, white_texture_index, color, screen_size, clip_rect, world_mvp);
-  _emit_quad(math::vector2{position.x() + size.x() - thickness, position.y()}, math::vector2{thickness, size.y()}, full_uv_rect, white_texture_index, color, screen_size, clip_rect, world_mvp);
+  _emit_quad(position, math::vector2{size.x(), thickness}, full_uv_rect, white_texture_index, color, screen_size, clip_rect, to_world);
+  _emit_quad(math::vector2{position.x(), position.y() + size.y() - thickness}, math::vector2{size.x(), thickness}, full_uv_rect, white_texture_index, color, screen_size, clip_rect, to_world);
+  _emit_quad(position, math::vector2{thickness, size.y()}, full_uv_rect, white_texture_index, color, screen_size, clip_rect, to_world);
+  _emit_quad(math::vector2{position.x() + size.x() - thickness, position.y()}, math::vector2{thickness, size.y()}, full_uv_rect, white_texture_index, color, screen_size, clip_rect, to_world);
 }
 
-auto canvas_module::_emit_quad(const math::vector2& position, const math::vector2& size, const math::vector4& uv_rect, std::uint32_t texture_index, const math::color& color, const math::vector2& screen_size, const math::vector4& clip_rect, const math::matrix4x4* world_mvp) -> void {
-  if (world_mvp != nullptr) {
-    _draw_list.add_quad_world(position, size, uv_rect, texture_index, color, *world_mvp, clip_rect);
+auto canvas_module::_emit_quad(const math::vector2& position, const math::vector2& size, const math::vector4& uv_rect, std::uint32_t texture_index, const math::color& color, const math::vector2& screen_size, const math::vector4& clip_rect, const math::matrix4x4* to_world) -> void {
+  if (to_world != nullptr) {
+    _draw_list.add_quad_world(position, size, uv_rect, texture_index, color, *to_world, _world_filter, clip_rect);
   } else {
     _draw_list.add_quad(position, size, uv_rect, texture_index, color, screen_size, clip_rect);
   }
 }
 
-auto canvas_module::_emit_glyph_quad(const math::vector2& position, const math::vector2& size, const math::vector4& uv_rect, std::uint32_t texture_index, const math::color& color, const math::vector2& screen_size, const math::vector4& clip_rect, const math::matrix4x4* world_mvp) -> void {
-  if (world_mvp != nullptr) {
-    _draw_list.add_glyph_quad_world(position, size, uv_rect, texture_index, color, *world_mvp, clip_rect);
+auto canvas_module::_emit_glyph_quad(const math::vector2& position, const math::vector2& size, const math::vector4& uv_rect, std::uint32_t texture_index, const math::color& color, const math::vector2& screen_size, const math::vector4& clip_rect, const math::matrix4x4* to_world) -> void {
+  if (to_world != nullptr) {
+    _draw_list.add_glyph_quad_world(position, size, uv_rect, texture_index, color, *to_world, _world_filter, clip_rect);
   } else {
     _draw_list.add_glyph_quad(position, size, uv_rect, texture_index, color, screen_size, clip_rect);
   }
@@ -456,7 +494,7 @@ static auto fitted_rect_transform(scenes::scene& scene, scenes::node node, rect_
   return rt;
 }
 
-auto canvas_module::_visit(scenes::scene& scene, scenes::node node, const resolved_rect& parent_rect, const canvas_inherited_state& inherited, const math::vector2& screen_size, const math::vector2& mouse_position, std::uint32_t white_texture_index, std::float_t scale_factor, const resolved_rect* rect_override, const math::matrix4x4* world_mvp, bool mask_clip_supported) -> void {
+auto canvas_module::_visit(scenes::scene& scene, scenes::node node, const resolved_rect& parent_rect, const canvas_inherited_state& inherited, const math::vector2& screen_size, const math::vector2& mouse_position, std::uint32_t white_texture_index, std::float_t scale_factor, const resolved_rect* rect_override, const math::matrix4x4* to_world, bool mask_clip_supported) -> void {
   auto rect_transform_component = node.try_get_component<rect_transform>();
 
   if (!rect_transform_component) {
@@ -511,7 +549,7 @@ auto canvas_module::_visit(scenes::scene& scene, scenes::node node, const resolv
     auto is_focused = false;
 
     if (button.interactable && state.interactable && state.blocks_raycasts) {
-      is_focused = _add_selectable(node, screen_rect, is_over, world_mvp);
+      is_focused = _add_selectable(node, screen_rect, is_over, to_world);
 
       if (is_over) {
         _wants_pointer_capture = true;
@@ -537,11 +575,11 @@ auto canvas_module::_visit(scenes::scene& scene, scenes::node node, const resolv
       auto fill_color = button.is_pressed ? button.pressed_color : (button.is_hovered || is_focused ? button.hovered_color : button.normal_color);
       fill_color.a() *= state.alpha;
 
-      _emit_quad(screen_rect.position, screen_rect.size, full_uv_rect, white_texture_index, fill_color, screen_size, state.clip_rect, world_mvp);
+      _emit_quad(screen_rect.position, screen_rect.size, full_uv_rect, white_texture_index, fill_color, screen_size, state.clip_rect, to_world);
     }
 
     if (is_focused) {
-      _emit_focus_frame(screen_rect, white_texture_index, state.alpha, screen_size, state.clip_rect, world_mvp);
+      _emit_focus_frame(screen_rect, white_texture_index, state.alpha, screen_size, state.clip_rect, to_world);
     }
   } else if (auto image_component = node.try_get_component<ui_image>()) {
     const auto& image = *image_component;
@@ -555,9 +593,9 @@ auto canvas_module::_visit(scenes::scene& scene, scenes::node node, const resolv
       tint.a() *= state.alpha;
 
       if (image.sprite && image.sprite->is_valid()) {
-        _emit_quad(screen_rect.position, screen_rect.size, image.uv_rect, image.sprite->index(), tint, screen_size, state.clip_rect, world_mvp);
+        _emit_quad(screen_rect.position, screen_rect.size, image.uv_rect, image.sprite->index(), tint, screen_size, state.clip_rect, to_world);
       } else {
-        _emit_quad(screen_rect.position, screen_rect.size, full_uv_rect, white_texture_index, tint, screen_size, state.clip_rect, world_mvp);
+        _emit_quad(screen_rect.position, screen_rect.size, full_uv_rect, white_texture_index, tint, screen_size, state.clip_rect, to_world);
       }
     }
   } else if (auto text_component = node.try_get_component<ui_text>()) {
@@ -580,7 +618,7 @@ auto canvas_module::_visit(scenes::scene& scene, scenes::node node, const resolv
       }
 
       for (const auto& glyph : cache_entry.glyphs) {
-        _emit_glyph_quad(glyph.rect.position * scale_factor, glyph.rect.size * scale_factor, glyph.uv_rect, glyph.texture_index, color, screen_size, state.clip_rect, world_mvp);
+        _emit_glyph_quad(glyph.rect.position * scale_factor, glyph.rect.size * scale_factor, glyph.uv_rect, glyph.texture_index, color, screen_size, state.clip_rect, to_world);
       }
     }
   } else if (auto toggle_component = node.try_get_component<ui_toggle>()) {
@@ -588,7 +626,7 @@ auto canvas_module::_visit(scenes::scene& scene, scenes::node node, const resolv
     auto is_focused = false;
 
     if (toggle.interactable && state.interactable && state.blocks_raycasts) {
-      is_focused = _add_selectable(node, screen_rect, is_over, world_mvp);
+      is_focused = _add_selectable(node, screen_rect, is_over, to_world);
 
       if (is_over) {
         _wants_pointer_capture = true;
@@ -611,18 +649,18 @@ auto canvas_module::_visit(scenes::scene& scene, scenes::node node, const resolv
       auto fill_color = toggle.is_on ? toggle.on_color : toggle.off_color;
       fill_color.a() *= state.alpha;
 
-      _emit_quad(screen_rect.position, screen_rect.size, full_uv_rect, white_texture_index, fill_color, screen_size, state.clip_rect, world_mvp);
+      _emit_quad(screen_rect.position, screen_rect.size, full_uv_rect, white_texture_index, fill_color, screen_size, state.clip_rect, to_world);
     }
 
     if (is_focused) {
-      _emit_focus_frame(screen_rect, white_texture_index, state.alpha, screen_size, state.clip_rect, world_mvp);
+      _emit_focus_frame(screen_rect, white_texture_index, state.alpha, screen_size, state.clip_rect, to_world);
     }
   } else if (auto slider_component = node.try_get_component<ui_slider>()) {
     auto& slider = *slider_component;
     auto is_focused = false;
 
     if (slider.interactable && state.interactable && state.blocks_raycasts) {
-      is_focused = _add_selectable(node, screen_rect, is_over, world_mvp);
+      is_focused = _add_selectable(node, screen_rect, is_over, to_world);
 
       if (is_over) {
         _wants_pointer_capture = true;
@@ -663,7 +701,7 @@ auto canvas_module::_visit(scenes::scene& scene, scenes::node node, const resolv
       auto track_tint = slider.track_color;
       track_tint.a() *= state.alpha;
 
-      _emit_quad(screen_rect.position, screen_rect.size, full_uv_rect, white_texture_index, track_tint, screen_size, state.clip_rect, world_mvp);
+      _emit_quad(screen_rect.position, screen_rect.size, full_uv_rect, white_texture_index, track_tint, screen_size, state.clip_rect, to_world);
 
       const auto fill_fraction = slider.max_value > slider.min_value ? std::clamp((slider.value - slider.min_value) / (slider.max_value - slider.min_value), 0.0f, 1.0f) : 0.0f;
 
@@ -681,11 +719,11 @@ auto canvas_module::_visit(scenes::scene& scene, scenes::node node, const resolv
       auto fill_tint = slider.fill_color;
       fill_tint.a() *= state.alpha;
 
-      _emit_quad(fill_position, fill_size, full_uv_rect, white_texture_index, fill_tint, screen_size, state.clip_rect, world_mvp);
+      _emit_quad(fill_position, fill_size, full_uv_rect, white_texture_index, fill_tint, screen_size, state.clip_rect, to_world);
     }
 
     if (is_focused) {
-      _emit_focus_frame(screen_rect, white_texture_index, state.alpha, screen_size, state.clip_rect, world_mvp);
+      _emit_focus_frame(screen_rect, white_texture_index, state.alpha, screen_size, state.clip_rect, to_world);
     }
   } else if (auto scrollbar_component = node.try_get_component<ui_scrollbar>()) {
     auto& scrollbar = *scrollbar_component;
@@ -724,7 +762,7 @@ auto canvas_module::_visit(scenes::scene& scene, scenes::node node, const resolv
       auto track_tint = scrollbar.track_color;
       track_tint.a() *= state.alpha;
 
-      _emit_quad(screen_rect.position, screen_rect.size, full_uv_rect, white_texture_index, track_tint, screen_size, state.clip_rect, world_mvp);
+      _emit_quad(screen_rect.position, screen_rect.size, full_uv_rect, white_texture_index, track_tint, screen_size, state.clip_rect, to_world);
 
       const auto handle_fraction = std::clamp(scrollbar.size, 0.0f, 1.0f);
 
@@ -742,7 +780,7 @@ auto canvas_module::_visit(scenes::scene& scene, scenes::node node, const resolv
       auto handle_tint = scrollbar.handle_color;
       handle_tint.a() *= state.alpha;
 
-      _emit_quad(handle_position, handle_size, full_uv_rect, white_texture_index, handle_tint, screen_size, state.clip_rect, world_mvp);
+      _emit_quad(handle_position, handle_size, full_uv_rect, white_texture_index, handle_tint, screen_size, state.clip_rect, to_world);
     }
   }
 
@@ -830,12 +868,12 @@ auto canvas_module::_visit(scenes::scene& scene, scenes::node node, const resolv
         const auto entry = std::find_if(group_layout.begin(), group_layout.end(), [&](const auto& pair) { return pair.first == child; });
 
         if (entry != group_layout.end()) {
-          _visit(scene, child, rect, state, screen_size, mouse_position, white_texture_index, scale_factor, &entry->second, world_mvp, mask_clip_supported);
+          _visit(scene, child, rect, state, screen_size, mouse_position, white_texture_index, scale_factor, &entry->second, to_world, mask_clip_supported);
           continue;
         }
       }
 
-      _visit(scene, child, rect, state, screen_size, mouse_position, white_texture_index, scale_factor, nullptr, world_mvp, mask_clip_supported);
+      _visit(scene, child, rect, state, screen_size, mouse_position, white_texture_index, scale_factor, nullptr, to_world, mask_clip_supported);
     }
   }
 }

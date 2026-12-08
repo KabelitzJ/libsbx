@@ -5,7 +5,6 @@
 #include <algorithm>
 #include <cmath>
 
-#include <libsbx/math/angle.hpp>
 #include <libsbx/math/vector4.hpp>
 
 namespace sbx::render {
@@ -40,10 +39,13 @@ auto compute_cascades(const scenes::camera_data& camera, std::float_t aspect, co
   const auto camera_world = math::matrix4x4::inverted_affine(camera.view);
   const auto camera_forward = math::vector3::normalized(math::vector3{-camera_world[2].x(), -camera_world[2].y(), -camera_world[2].z()});
 
-  const auto fov_y = math::to_radians(math::degree{camera.fov_degrees}).value();
-  const auto tan_half_y = std::tan(fov_y * 0.5f);
-  const auto tan_half_x = tan_half_y * aspect;
-  const auto tan_sq = tan_half_x * tan_half_x + tan_half_y * tan_half_y;
+  // Squared half diagonal of the view's cross-section at a distance: it widens with distance for a perspective camera, and stays the same for an orthographic one.
+  const auto half_diagonal_squared = [&camera, aspect](std::float_t distance) {
+    const auto half_height = scenes::half_height_at(camera, distance);
+    const auto half_width = half_height * aspect;
+
+    return half_width * half_width + half_height * half_height;
+  };
 
   const auto light_dir = math::vector3::normalized(light_direction);
 
@@ -61,7 +63,7 @@ auto compute_cascades(const scenes::camera_data& camera, std::float_t aspect, co
     const auto slice_far = splits[i];
 
     const auto half_length = (slice_far - slice_near) * 0.5f;
-    const auto radius = std::sqrt(half_length * half_length + slice_far * slice_far * tan_sq);
+    const auto radius = std::sqrt(half_length * half_length + half_diagonal_squared(slice_far));
 
     const auto center_world = camera.position + camera_forward * ((slice_near + slice_far) * 0.5f);
 

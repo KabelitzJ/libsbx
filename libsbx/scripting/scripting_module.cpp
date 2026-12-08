@@ -231,14 +231,14 @@ scripting_module::scripting_module() {
 
   register_internal_call<"Camera_ScreenPointToRay", &interop::camera_screen_point_to_ray>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Camera_WorldToScreenPoint", &interop::camera_world_to_screen_point>(_core_assembly, "Sbx.Core.InternalCalls");
-  register_internal_call<"Camera_MainGetPosition", &interop::camera_main_get_position>(_core_assembly, "Sbx.Core.InternalCalls");
-  register_internal_call<"Camera_MainSetPosition", &interop::camera_main_set_position>(_core_assembly, "Sbx.Core.InternalCalls");
-  register_internal_call<"Camera_MainGetRotation", &interop::camera_main_get_rotation>(_core_assembly, "Sbx.Core.InternalCalls");
-  register_internal_call<"Camera_MainSetRotation", &interop::camera_main_set_rotation>(_core_assembly, "Sbx.Core.InternalCalls");
-  register_internal_call<"Camera_MainGetForward", &interop::camera_main_get_forward>(_core_assembly, "Sbx.Core.InternalCalls");
-  register_internal_call<"Camera_MainGetRight", &interop::camera_main_get_right>(_core_assembly, "Sbx.Core.InternalCalls");
-  register_internal_call<"Camera_MainGetUp", &interop::camera_main_get_up>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Camera_GetViewport", &interop::camera_get_viewport>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"Camera_GetMain", &interop::camera_get_main>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"Camera_GetAll", &interop::camera_get_all>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"Camera_Render", &interop::camera_render>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"Camera_GetSettings", &interop::camera_get_settings>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"Camera_SetSettings", &interop::camera_set_settings>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"Camera_GetTarget", &interop::camera_get_target>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"Camera_SetTarget", &interop::camera_set_target>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Camera_GetViewportOffset", &interop::camera_get_viewport_offset>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"RenderSettings_SetWireframeEnabled", &interop::render_settings_set_wireframe_enabled>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"RenderSettings_GetWireframeEnabled", &interop::render_settings_get_wireframe_enabled>(_core_assembly, "Sbx.Core.InternalCalls");
@@ -248,14 +248,6 @@ scripting_module::scripting_module() {
   register_internal_call<"RenderSettings_SetLodBias", &interop::render_settings_set_lod_bias>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"RenderSettings_GetOcclusionCulling", &interop::render_settings_get_occlusion_culling>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"RenderSettings_SetOcclusionCulling", &interop::render_settings_set_occlusion_culling>(_core_assembly, "Sbx.Core.InternalCalls");
-  register_internal_call<"Camera_GetFovDegrees", &interop::camera_get_fov_degrees>(_core_assembly, "Sbx.Core.InternalCalls");
-  register_internal_call<"Camera_SetFovDegrees", &interop::camera_set_fov_degrees>(_core_assembly, "Sbx.Core.InternalCalls");
-  register_internal_call<"Camera_GetNearPlane", &interop::camera_get_near_plane>(_core_assembly, "Sbx.Core.InternalCalls");
-  register_internal_call<"Camera_SetNearPlane", &interop::camera_set_near_plane>(_core_assembly, "Sbx.Core.InternalCalls");
-  register_internal_call<"Camera_GetFarPlane", &interop::camera_get_far_plane>(_core_assembly, "Sbx.Core.InternalCalls");
-  register_internal_call<"Camera_SetFarPlane", &interop::camera_set_far_plane>(_core_assembly, "Sbx.Core.InternalCalls");
-  register_internal_call<"Camera_GetExposure", &interop::camera_get_exposure>(_core_assembly, "Sbx.Core.InternalCalls");
-  register_internal_call<"Camera_SetExposure", &interop::camera_set_exposure>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Camera_GetPostProcess", &interop::camera_get_post_process>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Decal_Get", &interop::decal_get>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Decal_Set", &interop::decal_set>(_core_assembly, "Sbx.Core.InternalCalls");
@@ -343,6 +335,8 @@ scripting_module::scripting_module() {
   register_internal_call<"Texture_CreateStorageImage", &interop::texture_create_storage_image>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Texture_ReadPixels", &interop::texture_read_pixels>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Texture_Release", &interop::texture_release>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"RenderTexture_Create", &interop::render_texture_create>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"RenderTexture_Load", &interop::render_texture_load>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Debug_WritePng", &interop::debug_write_png>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Texture_IsResident", &interop::texture_is_resident>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Texture2DArray_Create", &interop::texture2d_array_create>(_core_assembly, "Sbx.Core.InternalCalls");
@@ -1136,7 +1130,7 @@ auto scripting_module::_register_managed_components() -> void {
   interop::register_managed_component<particles::particle_effect>("Sbx.Core.Components.ParticleEffect", _core_assembly);
   interop::register_managed_component<scenes::audio_source>("Sbx.Core.Components.AudioSource", _core_assembly);
   interop::register_managed_component<scenes::audio_listener>("Sbx.Core.Components.AudioListener", _core_assembly);
-  interop::register_managed_component<scenes::camera>("Sbx.Core.Components.CameraSettings", _core_assembly);
+  interop::register_managed_component<scenes::camera>("Sbx.Core.Camera", _core_assembly);
   interop::register_managed_component<scenes::decal>("Sbx.Core.Components.Decal", _core_assembly);
   interop::register_managed_component<scenes::reflection_probe>("Sbx.Core.Components.ReflectionProbe", _core_assembly);
   interop::register_managed_component<physics::rigidbody>("Sbx.Core.Physics.Rigidbody", _core_assembly);

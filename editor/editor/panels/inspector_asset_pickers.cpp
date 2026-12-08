@@ -122,13 +122,14 @@ auto extract_material_to_asset(const sbx::assets::material_handle& source, const
   return handle;
 }
 
-auto draw_texture_picker(editor_state& state, const char* popup_id, sbx::assets::texture2d_handle& slot, sbx::graphics::format format) -> bool {
+auto draw_texture_picker(editor_state& state, const char* popup_id, sbx::assets::texture2d_handle& slot, sbx::graphics::format format, bool render_textures_only) -> bool {
   auto& assets_module = sbx::core::engine::get_module<sbx::assets::assets_module>();
 
   const auto current = slot.is_valid() ? to_picker_item(slot->id()) : sbx::render::asset_picker_item{};
 
   const auto options = sbx::render::asset_picker_options{
-    .kind = sbx::assets::asset_type::texture,
+    .kind = render_textures_only ? sbx::assets::asset_type::render_texture : sbx::assets::asset_type::texture,
+    .alternate_kind = render_textures_only ? sbx::assets::asset_type::unknown : sbx::assets::asset_type::render_texture,
     .allow_none = true,
     .show_reveal_button = true,
     .load_format = format,

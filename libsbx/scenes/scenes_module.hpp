@@ -248,6 +248,29 @@ public:
   [[nodiscard]] auto effective_camera() -> camera_data;
 
   /**
+   * @brief The active scene's cameras that draw to the screen, in drawing order: every camera node that isn't inactive and has no target texture, by ascending priority.
+   *
+   * @return The camera nodes.
+   */
+  [[nodiscard]] auto screen_cameras() -> std::vector<node>;
+
+  /**
+   * @brief The active scene's cameras that draw into a target texture, in drawing order: every camera node that isn't inactive and has a target, by ascending priority.
+   *
+   * @return The camera nodes.
+   */
+  [[nodiscard]] auto texture_cameras() -> std::vector<node>;
+
+  /**
+   * @brief The topmost screen camera whose viewport contains a point.
+   *
+   * @param point The point in pixels from the top left of the view's target extent.
+   *
+   * @return The camera node, or an invalid node when no camera covers the point.
+   */
+  [[nodiscard]] auto camera_at(const math::vector2& point) -> node;
+
+  /**
    * @brief The shared immediate-mode line accumulator. Main thread only; the renderer takes its lines once per frame.
    *
    * @return The accumulator.

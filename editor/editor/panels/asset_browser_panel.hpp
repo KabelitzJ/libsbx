@@ -71,6 +71,14 @@ private:
   auto _create_animation_graph(editor_state& state, const std::filesystem::path& target_directory) -> void;
   auto _create_shader_graph(editor_state& state, const std::filesystem::path& target_directory, bool is_lit) -> void;
   auto _create_scene(editor_state& state, const std::filesystem::path& target_directory) -> void;
+
+  /**
+   * @brief Writes a default 512x512 `.rendertexture` and selects it.
+   *
+   * @param state The editor state.
+   * @param target_directory The project-relative folder to create in.
+   */
+  auto _create_render_texture(editor_state& state, const std::filesystem::path& target_directory) -> void;
   auto _create_script(editor_state& state, const std::filesystem::path& target_directory) -> void;
   auto _create_folder(const std::filesystem::path& target_directory) -> void;
 

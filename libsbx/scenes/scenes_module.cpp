@@ -39,26 +39,66 @@ auto scenes_module::effective_camera() -> camera_data {
     return *_view.camera_override;
   }
 
-  auto data = camera_data{};
-
   if (!_scene.has_active_camera()) {
-    return data;
+    return camera_data{};
   }
 
   auto camera_node = _scene.active_camera();
 
   const auto& camera = camera_node.get_component<scenes::camera>();
-  const auto& world = camera_node.world_matrix();
+  const auto& world = camera_node.get_component<world_transform>();
 
-  data.view = camera_node.get_component<world_transform>().inverse;
-  data.position = math::vector3{world[3]};
-  data.fov_degrees = camera.fov_degrees;
-  data.near_plane = camera.near_plane;
-  data.far_plane = camera.far_plane;
-  data.post_process = camera.post_process;
-  data.is_active = true;
+  return make_camera_data(camera, world.matrix, world.inverse);
+}
 
-  return data;
+auto cameras_by_priority(scene& source, bool has_target) -> std::vector<node> {
+  auto result = std::vector<node>{};
+
+  for (auto&& [entity, camera] : source.query<scenes::camera>(ecs::exclude<inactive>).each()) {
+    if (camera.target.is_valid() == has_target) {
+      result.push_back(source.node_of(entity));
+    }
+  }
+
+  // Equal priorities fall back to the node id, so their order doesn't change from frame to frame.
+  std::ranges::sort(result, [](const node& lhs, const node& rhs) {
+    const auto& lhs_camera = lhs.get_component<scenes::camera>();
+    const auto& rhs_camera = rhs.get_component<scenes::camera>();
+
+    if (lhs_camera.priority != rhs_camera.priority) {
+      return lhs_camera.priority < rhs_camera.priority;
+    }
+
+    return lhs.id() < rhs.id();
+  });
+
+  return result;
+}
+
+auto scenes_module::screen_cameras() -> std::vector<node> {
+  return cameras_by_priority(_scene, false);
+}
+
+auto scenes_module::texture_cameras() -> std::vector<node> {
+  return cameras_by_priority(_scene, true);
+}
+
+auto scenes_module::camera_at(const math::vector2& point) -> node {
+  auto cameras = screen_cameras();
+
+  for (auto camera = cameras.rbegin(); camera != cameras.rend(); ++camera) {
+    const auto& settings = camera->get_component<scenes::camera>();
+    const auto rect = viewport_pixel_rect(settings.viewport, _view.target_extent);
+
+    const auto top_left = math::vector2{rect.offset};
+    const auto bottom_right = top_left + math::vector2{rect.extent};
+
+    if (point.x() >= top_left.x() && point.y() >= top_left.y() && point.x() < bottom_right.x() && point.y() < bottom_right.y()) {
+      return *camera;
+    }
+  }
+
+  return node{};
 }
 
 auto scenes_module::load_scene(const std::filesystem::path& path, load_scene_mode mode) -> queued_load {

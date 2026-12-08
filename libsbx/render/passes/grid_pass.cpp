@@ -85,7 +85,7 @@ auto grid_pass::declare(graphics_pass_builder& builder, const graph_resources& r
 }
 
 auto grid_pass::should_execute(const render_context& context, std::uint32_t /*group*/) const -> bool {
-  return context.show_grid && context.packet->camera.is_active;
+  return context.show_grid && context.view->draws_overlays && context.view->camera.is_active;
 }
 
 auto grid_pass::execute(render_context& context, std::uint32_t /*group*/) -> void {

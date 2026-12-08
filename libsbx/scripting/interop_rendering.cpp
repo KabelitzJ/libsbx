@@ -25,6 +25,8 @@
 #include <libsbx/assets/asset_cooker.hpp>
 #include <libsbx/assets/assets_module.hpp>
 #include <libsbx/assets/primitive_meshes.hpp>
+#include <libsbx/assets/render_texture.hpp>
+#include <libsbx/assets/asset_type.hpp>
 
 #include <vulkan/vulkan.h>
 
@@ -498,6 +500,33 @@ auto interop::texture_release(std::uint64_t texture_uuid) -> void {
   auto texture = assets_module.find_texture(math::uuid::from_value(texture_uuid));
 
   assets_module.release_texture(texture);
+}
+
+auto render_texture_graphics_format(std::uint32_t format) -> graphics::format {
+  return assets::to_graphics_format(format == 1u ? assets::render_texture_format::rgba16f : assets::render_texture_format::rgba8);
+}
+
+auto interop::render_texture_create(std::uint32_t width, std::uint32_t height, std::uint32_t format) -> std::uint64_t {
+  auto& assets_module = core::engine::get_module<assets::assets_module>();
+
+  auto texture = assets_module.create_render_texture(std::max(width, 1u), std::max(height, 1u), render_texture_graphics_format(format));
+
+  return texture.is_valid() ? texture->handle().value() : 0u;
+}
+
+auto interop::render_texture_load(managed::string path) -> std::uint64_t {
+  const auto file = std::filesystem::path{std::string{path}};
+
+  if (assets::asset_type_of(file) != assets::asset_type::render_texture) {
+    utility::logger<"scripting">::error("RenderTexture.Load: '{}' is not a .rendertexture", file.string());
+    return 0u;
+  }
+
+  auto& assets_module = core::engine::get_module<assets::assets_module>();
+
+  auto texture = assets_module.load_texture(file);
+
+  return texture.is_valid() ? texture->handle().value() : 0u;
 }
 
 auto interop::texture2d_array_create(std::uint64_t* layer_uuids, std::uint32_t layer_count, std::uint32_t width, std::uint32_t height) -> std::uint64_t {

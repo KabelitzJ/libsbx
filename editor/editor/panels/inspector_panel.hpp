@@ -13,6 +13,7 @@
 
 #include <libsbx/scenes/components.hpp>
 
+#include <libsbx/assets/render_texture.hpp>
 #include <libsbx/assets/assets_module.hpp>
 #include <libsbx/assets/material.hpp>
 #include <libsbx/assets/particle_effect.hpp>
@@ -56,6 +57,7 @@ private:
     sbx::assets::font_handle font{};
     sbx::assets::audio_clip_handle audio_clip{};
     sbx::assets::scene_handle scene{};
+    sbx::assets::render_texture_settings render_texture{};
     std::optional<import_settings_editor> import_settings{};
   }; // struct asset_property_cache
 

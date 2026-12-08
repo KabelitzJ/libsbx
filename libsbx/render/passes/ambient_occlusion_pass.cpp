@@ -98,9 +98,9 @@ auto ambient_occlusion_pass::execute(render_context& context) -> void {
       VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
   }
 
-  const auto& settings = context.packet->camera.post_process.ambient_occlusion;
+  const auto& settings = context.view->camera.post_process.ambient_occlusion;
 
-  if (!settings.enabled || !context.packet->camera.is_active) {
+  if (!settings.enabled || !context.view->camera.is_active) {
     // Nothing samples them this frame, but opaque_pass's declared read expects read-only layouts.
     for (auto* image : {&raw, &blurred}) {
       transition(command_buffer, *image, graphics::image_layout::general, graphics::image_layout::shader_read_only_optimal,

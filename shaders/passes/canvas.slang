@@ -2,19 +2,26 @@
 // Copyright (c) 2026 Jonas Kabelitz
 
 #include <descriptors.slang>
+#include <frame_data.slang>
 
 struct canvas_vertex {
   float4 position;
   float4 color;
   float2 uv;
   uint texture_index;
-  uint padding;
-  float4 clip_rect;
+  uint filter; // world quads: a layer index, or camera_filter_bit with the key of the only camera that draws it; billboard_filter_bit marks a quad facing each view's camera
+  float4 clip_rect; // a billboard's pivot instead, since world quads are never clipped
 }; // struct canvas_vertex
 
+static const uint camera_filter_bit = 0x80000000u;
+static const uint billboard_filter_bit = 0x40000000u;
+static const uint all_cameras_key = 0xFFFFFFFFu;
+
+// frame is only set for world quads.
 struct push_data {
   canvas_vertex* vertices;
   uint sampler_index;
+  frame_data* frame;
 }; // struct push_data
 
 [[vk::push_constant]] ConstantBuffer<push_data> push;
@@ -54,6 +61,42 @@ vertex_output vertex_main(vertex_input input) {
   output.texture_index = vertex.texture_index;
   output.clip_rect = vertex.clip_rect;
   output.sv_position = vertex.position;
+
+  return output;
+}
+
+bool is_drawn_in_view(frame_data frame, uint filter) {
+  if ((filter & camera_filter_bit) == 0u) {
+    return is_layer_visible(frame, filter & ~billboard_filter_bit);
+  }
+
+  return frame.camera_key == all_cameras_key || (filter & ~camera_filter_bit) == frame.camera_key;
+}
+
+// World quads hold world positions, projected through each view's own camera; a billboard holds its offset from the pivot along the camera's right, up and back axes.
+[shader("vertex")]
+vertex_output vertex_main_world(vertex_input input) {
+  canvas_vertex vertex = push.vertices[input.vertex_id];
+  frame_data frame = *push.frame;
+
+  float4 position = vertex.position;
+
+  // Only layer-filtered quads can be billboards: a camera key may have the billboard bit set.
+  if ((vertex.filter & camera_filter_bit) == 0u && (vertex.filter & billboard_filter_bit) != 0u) {
+    const float3 right = frame.view[0].xyz;
+    const float3 up = frame.view[1].xyz;
+    const float3 back = frame.view[2].xyz;
+
+    position = float4(vertex.clip_rect.xyz + right * position.x + up * position.y + back * position.z, 1.0);
+  }
+
+  vertex_output output;
+
+  output.color = vertex.color;
+  output.uv = vertex.uv;
+  output.texture_index = vertex.texture_index;
+  output.clip_rect = float4(-1e30, -1e30, 1e30, 1e30);
+  output.sv_position = is_drawn_in_view(frame, vertex.filter) ? mul(frame.projection, mul(frame.view, position)) : float4(2.0, 2.0, 2.0, 1.0);
 
   return output;
 }

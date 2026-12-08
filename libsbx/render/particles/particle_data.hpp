@@ -53,9 +53,13 @@ struct emitter_instance {
   std::uint32_t shape{static_cast<std::uint32_t>(assets::emitter_shape::point)};
   math::vector3 shape_extents{math::vector3::zero};
   std::uint32_t texture_index{particle_texture_index_none};
+  std::uint32_t layer{0u}; // the effect node's layer, tested against each camera's culling mask
+  std::uint32_t padding0{0u};
+  std::uint32_t padding1{0u};
+  std::uint32_t padding2{0u};
 }; // struct emitter_instance
 
-static_assert(sizeof(emitter_instance) == 128u, "emitter_instance must stay byte-mirrored with shaders/particles/particle_data.slang's emitter_instance struct");
+static_assert(sizeof(emitter_instance) == 144u, "emitter_instance must stay byte-mirrored with shaders/particles/particle_data.slang's emitter_instance struct");
 
 /** @brief GPU-maintained free stack and alive list counters; `alive_count[2]` is indexed by a parity that flips every frame. */
 struct particle_counters {

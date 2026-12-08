@@ -5,12 +5,14 @@
 #include <frame_data.slang>
 #include <shading_policy.slang>
 
-// Matches render::trail_vertex (render_packet.hpp) byte for byte. The ribbon's width extrusion and
-// camera-facing orientation are already baked into each vertex's world-space position at extraction
-// time (scene_renderer_module.cpp) -- this shader only transforms to clip space and shades.
+// Matches render::trail_vertex (render_packet.hpp) byte for byte.
+// Each vertex sits on the ribbon's center line and is pushed sideways here, so every view sees the ribbon face its own camera.
 struct trail_vertex {
   float3 position;
+  float half_width;
   float4 color;
+  float3 direction;
+  float padding;
 }; // struct trail_vertex
 
 struct push_data {
@@ -53,7 +55,11 @@ vertex_output vertex_main(vertex_input input) {
 
   vertex_output output;
   output.color = v.color;
-  output.sv_position = mul(frame_data.projection, mul(frame_data.view, float4(v.position, 1.0)));
+  const float3 side = cross(v.direction, direction_to_camera(frame_data, v.position));
+  const float side_length = length(side);
+  const float3 offset = side_length > 1e-5 ? side * (v.half_width / side_length) : float3(0.0, 0.0, 0.0);
+
+  output.sv_position = mul(frame_data.projection, mul(frame_data.view, float4(v.position + offset, 1.0)));
 
   return output;
 }

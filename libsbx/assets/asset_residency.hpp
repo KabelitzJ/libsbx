@@ -14,6 +14,7 @@
 #include <span>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include <libsbx/utility/profiler.hpp>
@@ -100,6 +101,27 @@ public:
    * @return The texture handle.
    */
   auto create_storage_image(std::uint32_t width, std::uint32_t height, graphics::format format) -> texture2d_handle;
+
+  /**
+   * @brief Allocates a texture a camera renders into, cleared to black and sampleable before returning.
+   *
+   * @param width The width in pixels.
+   * @param height The height in pixels.
+   * @param format The image format.
+   *
+   * @return The texture handle; release it with release_texture.
+   */
+  auto create_render_texture(std::uint32_t width, std::uint32_t height, graphics::format format) -> texture2d_handle;
+
+  /**
+   * @brief Gives a render texture a new image of another size or format; frames keep sampling the old one until the new one takes over.
+   *
+   * @param texture A texture from create_render_texture or a `.rendertexture` asset.
+   * @param width The new width in pixels.
+   * @param height The new height in pixels.
+   * @param format The new image format.
+   */
+  auto resize_render_texture(const texture2d_handle& texture, std::uint32_t width, std::uint32_t height, graphics::format format) -> void;
 
   /**
    * @brief Finds a resident texture by uuid under any format, unlike load_texture which keys on (uuid, format).
@@ -581,6 +603,29 @@ private:
    * @return Whether any texture moved, so materials need re-uploading.
    */
   auto _complete_texture_swaps(std::uint64_t frame_index) -> bool;
+
+  /**
+   * @brief Creates a cleared, shader-readable render texture image and a bindless index pointing at it.
+   *
+   * @param width The width in pixels.
+   * @param height The height in pixels.
+   * @param format The image format.
+   *
+   * @return The image and its sampled index.
+   */
+  auto _create_render_texture_image(std::uint32_t width, std::uint32_t height, graphics::format format) -> std::pair<graphics::image_handle, std::uint32_t>;
+
+  /**
+   * @brief Registers a render texture record under its own cache key.
+   *
+   * @param id The asset id, or a fresh id for a runtime texture.
+   * @param width The width in pixels.
+   * @param height The height in pixels.
+   * @param format The image format.
+   *
+   * @return The texture handle.
+   */
+  auto _add_render_texture(const math::uuid& id, std::uint32_t width, std::uint32_t height, graphics::format format) -> texture2d_handle;
 
   /**
    * @brief Retires the image at a sampled index and releases the index, both once @p frame_index completes.

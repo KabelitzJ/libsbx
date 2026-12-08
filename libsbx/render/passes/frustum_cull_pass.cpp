@@ -113,7 +113,7 @@ auto frustum_cull_pass::execute(render_context& context) -> void {
   SBX_STATS_SCOPE("frustum_cull_pass::execute");
   SBX_PROFILE_GPU_SCOPE((*context.command_buffer), "frustum_cull_pass::execute");
 
-  if (!context.packet->camera.is_active) {
+  if (!context.view->camera.is_active) {
     return;
   }
 
@@ -132,8 +132,8 @@ auto frustum_cull_pass::execute(render_context& context) -> void {
     }
   }
 
-  // Local light tiles are shadow views after the cascades, culled whether or not the sun casts.
-  const auto local_view_count = static_cast<std::uint32_t>(context.packet->local_shadow_views.size());
+  // Local light tiles are shadow views after the cascades, culled whether or not the sun casts, and only by the primary view that draws them.
+  const auto local_view_count = context.view->is_primary ? static_cast<std::uint32_t>(context.packet->local_shadow_views.size()) : 0u;
 
   for (auto tile = std::uint32_t{0u}; tile < local_view_count; ++tile) {
     _cull_view(context, context.packet->shadow_caster_commands, shadow_cascade_count + tile, occlusion_mode_none);
@@ -147,6 +147,10 @@ auto frustum_cull_pass::_cull_view(render_context& context, const std::vector<dr
   const auto dest_transforms = context.culled_transform_address + view * context.culled_transform_view_stride * sizeof(transform_data);
   const auto indirect_args = context.culled_indirect_args_address + view * context.culled_indirect_args_view_stride * sizeof(VkDrawIndexedIndirectCommand);
 
+  // The camera and its sun cascades draw only the layers in its culling mask; local light tiles are shared by every camera, and lights ignore masks.
+  const auto& culling_mask = context.view->camera.culling_mask;
+  const auto is_masked = cascade_index == 0xFFFFFFFFu || cascade_index == late_camera_view || cascade_index < shadow_cascade_count;
+
   // Commands of both kinds interleave, so only rebind on change.
   auto bound = memory::observer_ptr<graphics::compute_pipeline>{};
 
@@ -157,6 +161,11 @@ auto frustum_cull_pass::_cull_view(render_context& context, const std::vector<dr
   for (const auto& command : commands) {
     // Same skip conditions as submit_draw_commands_indirect.
     if (!command.mesh.is_valid() || !command.material.is_valid() || !command.resident || command.instance_count == 0u || command.lod_args_offset + command.lod_count > context.culled_indirect_args_view_stride) {
+      continue;
+    }
+
+    // Left at zero instances: _prepare_frame reset every command's args.
+    if (is_masked && !culling_mask.test(command.layer)) {
       continue;
     }
 

@@ -199,15 +199,15 @@ namespace Sbx.Core
     internal static delegate* unmanaged<Bool32> InputMap_SaveOverrides;
     internal static delegate* unmanaged<Bool32> InputMap_LoadOverrides;
 
-    internal static delegate* unmanaged<Ray*, Vector2*, void> Camera_ScreenPointToRay;
-    internal static delegate* unmanaged<Vector3*, Vector2*, bool> Camera_WorldToScreenPoint;
-    internal static delegate* unmanaged<Vector3*, void> Camera_MainGetPosition;
-    internal static delegate* unmanaged<Vector3*, void> Camera_MainSetPosition;
-    internal static delegate* unmanaged<Quaternion*, void> Camera_MainGetRotation;
-    internal static delegate* unmanaged<Quaternion*, void> Camera_MainSetRotation;
-    internal static delegate* unmanaged<Vector3*, void> Camera_MainGetForward;
-    internal static delegate* unmanaged<Vector3*, void> Camera_MainGetRight;
-    internal static delegate* unmanaged<Vector3*, void> Camera_MainGetUp;
+    internal static delegate* unmanaged<ulong, Ray*, Vector2*, void> Camera_ScreenPointToRay;
+    internal static delegate* unmanaged<ulong, Vector3*, Vector2*, bool> Camera_WorldToScreenPoint;
+    internal static delegate* unmanaged<ulong> Camera_GetMain;
+    internal static delegate* unmanaged<ulong*, uint, uint> Camera_GetAll;
+    internal static delegate* unmanaged<ulong, void> Camera_Render;
+    internal static delegate* unmanaged<ulong, CameraSettingsData*, void> Camera_GetSettings;
+    internal static delegate* unmanaged<ulong, CameraSettingsData*, void> Camera_SetSettings;
+    internal static delegate* unmanaged<ulong, ulong> Camera_GetTarget;
+    internal static delegate* unmanaged<ulong, ulong, void> Camera_SetTarget;
 
     internal static delegate* unmanaged<Vector2*, void> Camera_GetViewport;
     internal static delegate* unmanaged<Vector2*, void> Camera_GetViewportOffset;
@@ -220,14 +220,6 @@ namespace Sbx.Core
     internal static delegate* unmanaged<bool> RenderSettings_GetOcclusionCulling;
     internal static delegate* unmanaged<bool, void> RenderSettings_SetOcclusionCulling;
 
-    internal static delegate* unmanaged<ulong, float*, void> Camera_GetFovDegrees;
-    internal static delegate* unmanaged<ulong, float, void> Camera_SetFovDegrees;
-    internal static delegate* unmanaged<ulong, float*, void> Camera_GetNearPlane;
-    internal static delegate* unmanaged<ulong, float, void> Camera_SetNearPlane;
-    internal static delegate* unmanaged<ulong, float*, void> Camera_GetFarPlane;
-    internal static delegate* unmanaged<ulong, float, void> Camera_SetFarPlane;
-    internal static delegate* unmanaged<ulong, float*, void> Camera_GetExposure;
-    internal static delegate* unmanaged<ulong, float, void> Camera_SetExposure;
     internal static delegate* unmanaged<ulong, PostProcessSettings*, void> Camera_GetPostProcess;
     internal static delegate* unmanaged<ulong, PostProcessSettings*, void> Camera_SetPostProcess;
     internal static delegate* unmanaged<ulong, Components.DecalData*, void> Decal_Get;
@@ -306,6 +298,8 @@ namespace Sbx.Core
     internal static delegate* unmanaged<uint, uint, uint, ulong> Texture_CreateStorageImage;
     internal static delegate* unmanaged<ulong, uint, uint, uint, Color*, void> Texture_ReadPixels;
     internal static delegate* unmanaged<ulong, void> Texture_Release;
+    internal static delegate* unmanaged<uint, uint, uint, ulong> RenderTexture_Create;
+    internal static delegate* unmanaged<NativeString, ulong> RenderTexture_Load;
     internal static delegate* unmanaged<NativeString, uint, uint, byte*, bool> Debug_WritePng;
     internal static delegate* unmanaged<ulong, bool> Texture_IsResident;
     internal static delegate* unmanaged<ulong*, uint, uint, uint, ulong> Texture2DArray_Create;

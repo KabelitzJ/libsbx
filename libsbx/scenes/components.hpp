@@ -239,10 +239,37 @@ struct layer_mask {
   }
 }; // struct layer_mask
 
+/** @brief How a camera projects the scene onto its image. */
+enum class [[=reflection::named]] camera_projection : std::uint8_t {
+  perspective,
+  orthographic
+}; // enum class camera_projection
+
+enum class [[=reflection::named]] camera_clear_mode : std::uint8_t {
+  skybox,
+  color,
+  transparent
+}; // enum class camera_clear_mode
+
+enum class [[=reflection::named]] camera_render_mode : std::uint8_t {
+  every_frame,
+  on_demand
+}; // enum class camera_render_mode
+
 struct camera {
-  std::float_t fov_degrees{60.0f};
+  camera_projection projection{camera_projection::perspective};
+  std::float_t fov_degrees{60.0f}; // vertical, perspective only
+  std::float_t orthographic_size{5.0f}; // half the visible height in world units, orthographic only
   std::float_t near_plane{0.1f};
   std::float_t far_plane{1000.0f};
+  layer_mask culling_mask{}; // the layers whose nodes this camera draws and takes sun shadows from; lights, and point and spot light shadows, ignore it
+  bool render_shadows{true}; // whether this camera renders the sun's shadow cascades
+  camera_clear_mode clear_mode{camera_clear_mode::skybox}; // skybox shows background_color where no skybox is set; transparent lets lower cameras show through
+  math::color background_color{0.05f, 0.05f, 0.08f, 1.0f};
+  std::int32_t priority{0}; // cameras draw to the screen in ascending priority, so a higher one lands on top
+  math::vector4 viewport{0.0f, 0.0f, 1.0f, 1.0f}; // the normalized screen rectangle drawn to: x, y from the top left, then width and height
+  assets::texture2d_handle target{}; // a render texture drawn into instead of the screen, at its own size; viewport is then ignored
+  camera_render_mode render_mode{camera_render_mode::every_frame}; // with a target, on_demand draws only on frames a script asked for with Camera.Render()
   post_process_settings post_process{};
 }; // struct camera
 

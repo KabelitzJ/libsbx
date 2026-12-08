@@ -28,6 +28,8 @@
 
 #include <libsbx/assets/assets_module.hpp>
 
+#include <libsbx/scenes/scenes_module.hpp>
+
 #include <libsbx/render/scene_renderer_module.hpp>
 
 #include <libsbx/utility/stats_registry.hpp>
@@ -233,6 +235,33 @@ auto statistics_panel::_draw_performance_tab() -> void {
 
     _table_row({"FPS", fmt::format("{:.1f}", fps)});
     _table_row({"Frame time", fmt::format("{:.3f} ms", smoothed_ms)});
+
+    ImGui::EndTable();
+  }
+
+  ImGui::SeparatorText("Views");
+
+  auto& scene_renderer_module = sbx::core::engine::get_module<sbx::render::scene_renderer_module>();
+  auto& scene = sbx::core::engine::get_module<sbx::scenes::scenes_module>().active_scene();
+
+  if (ImGui::BeginTable("##views_table", 4, table_flags)) {
+    ImGui::TableSetupColumn("Camera");
+    ImGui::TableSetupColumn("Size");
+    ImGui::TableSetupColumn("GPU time");
+    ImGui::TableSetupColumn("Triangles");
+    ImGui::TableHeadersRow();
+
+    for (const auto& view : scene_renderer_module.per_view_statistics()) {
+      auto node = scene.find(view.camera);
+
+      auto name = view.camera == sbx::math::uuid::nil() ? std::string{"Editor"} : node.is_valid() ? std::string{node.name().c_str()} : std::string{"(removed)"};
+
+      if (view.has_target) {
+        name += " (texture)";
+      }
+
+      _table_row({name, fmt::format("{}x{}", view.extent.x(), view.extent.y()), fmt::format("{:.3f} ms", view.gpu_time_ms), fmt::format("{}", view.pipeline.clipping_primitives)});
+    }
 
     ImGui::EndTable();
   }

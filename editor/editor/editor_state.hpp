@@ -114,6 +114,9 @@ struct editor_state {
   // Dropped meshes and prefabs stand on the surface under the cursor, rotated to its normal.
   bool align_drops_to_surface{false};
 
+  // A corner of the Viewport shows what the selected camera sees.
+  bool show_camera_inset{false};
+
   // The Ruler tool and the up to two surface points it measures between.
   bool is_ruler_active{false};
   std::vector<sbx::math::vector3> ruler_points{};

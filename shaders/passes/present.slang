@@ -20,9 +20,10 @@ struct fragment_output {
   float4 color : SV_Target0;
 }; // struct fragment_output
 
-struct push_data { 
-  uint color_index; 
-  uint sampler_index; 
+struct push_data {
+  uint color_index;
+  uint sampler_index;
+  uint is_transparent; // keeps the image's alpha, for a camera composited over the ones below it
 }; // struct push_data
 
 [[vk::push_constant]] ConstantBuffer<push_data> push;
@@ -43,7 +44,9 @@ vertex_output vertex_main(vertex_input input) {
 fragment_output fragment_main(fragment_input input) {
   fragment_output output;
 
-  output.color = float4(textures[push.color_index].Sample(samplers[push.sampler_index], input.uv).rgb, 1.0);
+  const float4 color = textures[push.color_index].Sample(samplers[push.sampler_index], input.uv);
+
+  output.color = float4(color.rgb, push.is_transparent != 0u ? color.a : 1.0);
   
   return output;
 }

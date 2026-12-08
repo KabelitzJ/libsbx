@@ -25,10 +25,16 @@
 #include <libsbx/scenes/node.hpp>
 #include <libsbx/scenes/scene.hpp>
 #include <libsbx/scenes/scenes_module.hpp>
+#include <libsbx/scenes/view.hpp>
 
 #include <libsbx/physics/character_controller.hpp>
 
+#include <libsbx/assets/assets_module.hpp>
+
+#include <libsbx/graphics/graphics_module.hpp>
+
 #include <libsbx/render/scene_renderer_module.hpp>
+#include <libsbx/render/ui/ui_module.hpp>
 #include <libsbx/render/probes/cubemap_capture.hpp>
 
 #include <editor/editor_module.hpp>
@@ -164,12 +170,11 @@ auto draw_camera_frustum_gizmo(editor_state& state, const ImVec2& viewport_size)
 
   const auto& camera = node.get_component<sbx::scenes::camera>();
   const auto world = node.world_matrix();
-  const auto aspect = viewport_size.x / viewport_size.y;
+  const auto aspect = camera_aspect(camera, viewport_size);
 
-  const auto half_fov = sbx::math::to_radians(sbx::math::degree{camera.fov_degrees}).value() * 0.5f;
-  const auto half_height_near = camera.near_plane * std::tan(half_fov);
+  const auto half_height_near = sbx::scenes::half_height_at(camera, camera.near_plane);
   const auto half_width_near = half_height_near * aspect;
-  const auto half_height_far = camera.far_plane * std::tan(half_fov);
+  const auto half_height_far = sbx::scenes::half_height_at(camera, camera.far_plane);
   const auto half_width_far = half_height_far * aspect;
 
   // Camera-local, forward along -Z.
@@ -202,6 +207,90 @@ auto draw_camera_frustum_gizmo(editor_state& state, const ImVec2& viewport_size)
     debug_draw.add_line(to_world(far_corners[i]), to_world(far_corners[next]), color);
     debug_draw.add_line(to_world(near_corners[i]), to_world(far_corners[i]), color);
   }
+}
+
+auto camera_aspect(const sbx::scenes::camera& camera, const ImVec2& viewport_size) -> std::float_t {
+  auto& assets_module = sbx::core::engine::get_module<sbx::assets::assets_module>();
+
+  if (const auto image = assets_module.image_handle_for(camera.target); image.is_valid()) {
+    auto& registry = sbx::core::engine::get_module<sbx::graphics::graphics_module>().resource_registry();
+
+    const auto& extent = registry.get<sbx::graphics::image>(image).extent();
+
+    return static_cast<std::float_t>(extent.x()) / static_cast<std::float_t>(extent.y());
+  }
+
+  const auto width = viewport_size.x * camera.viewport.z();
+  const auto height = viewport_size.y * camera.viewport.w();
+
+  return width > 0.0f && height > 0.0f ? width / height : 1.0f;
+}
+
+auto draw_camera_inset(editor_state& state, const ImVec2& viewport_origin, const ImVec2& viewport_size, const sbx::graphics::sampler& sampler) -> void {
+  auto& scenes_module = sbx::core::engine::get_module<sbx::scenes::scenes_module>();
+  auto& assets_module = sbx::core::engine::get_module<sbx::assets::assets_module>();
+  auto& editor_module = sbx::core::engine::get_module<editor::editor_module>();
+
+  auto& view = scenes_module.view();
+
+  view.inset_camera = sbx::math::uuid::nil();
+  view.inset_extent = sbx::math::vector2u{0u, 0u};
+
+  if (!state.show_camera_inset) {
+    return;
+  }
+
+  auto& scene = scenes_module.active_scene();
+
+  auto node = state.selected_node(scene);
+
+  // A camera the whole Viewport already looks through needs no inset.
+  if (!node.is_valid() || !node.has_component<sbx::scenes::camera>() || node.id() == editor_module.preview_camera()) {
+    return;
+  }
+
+  const auto& camera = node.get_component<sbx::scenes::camera>();
+  const auto aspect = camera_aspect(camera, viewport_size);
+
+  auto width = viewport_size.x * 0.25f;
+  auto height = width / aspect;
+
+  if (height > viewport_size.y * 0.4f) {
+    height = viewport_size.y * 0.4f;
+    width = height * aspect;
+  }
+
+  auto image_view = VkImageView{VK_NULL_HANDLE};
+
+  if (camera.target.is_valid()) {
+    image_view = assets_module.image_view_of(camera.target);
+  } else {
+    view.inset_camera = node.id();
+    view.inset_extent = sbx::math::vector2u{static_cast<std::uint32_t>(std::max(width, 1.0f)), static_cast<std::uint32_t>(std::max(height, 1.0f))};
+
+    auto& renderer = sbx::core::engine::get_module<sbx::render::scene_renderer_module>();
+
+    if (const auto image = renderer.inset_image(); image.is_valid()) {
+      auto& registry = sbx::core::engine::get_module<sbx::graphics::graphics_module>().resource_registry();
+
+      image_view = registry.get<sbx::graphics::image>(image).view();
+    }
+  }
+
+  if (image_view == VK_NULL_HANDLE) {
+    return;
+  }
+
+  auto& ui_module = sbx::core::engine::get_module<sbx::render::ui_module>();
+
+  const auto margin = ImGui::GetFontSize() * 0.5f;
+  const auto min = ImVec2{viewport_origin.x + viewport_size.x - width - margin, viewport_origin.y + viewport_size.y - height - margin};
+  const auto max = ImVec2{min.x + width, min.y + height};
+
+  auto* draw_list = ImGui::GetWindowDrawList();
+
+  draw_list->AddImage(ui_module.texture_id(image_view, sampler), min, max);
+  draw_list->AddRect(min, max, ImGui::GetColorU32(ImGuiCol_Border));
 }
 
 auto draw_audio_source_gizmo(editor_state& state) -> void {

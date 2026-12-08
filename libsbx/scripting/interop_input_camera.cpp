@@ -22,6 +22,7 @@
 #include <libsbx/assets/assets_module.hpp>
 
 #include <libsbx/scenes/components.hpp>
+#include <libsbx/scenes/view.hpp>
 
 #include <libsbx/render/scene_renderer_module.hpp>
 
@@ -325,15 +326,15 @@ auto interop::render_settings_get_wireframe_enabled() -> managed::bool32 {
   return scene_renderer_module.wireframe_enabled();
 }
 
-auto interop::camera_screen_point_to_ray(math::ray* ray, math::vector2* position) -> void {
+auto interop::camera_screen_point_to_ray(std::uint64_t uuid, math::ray* ray, math::vector2* position) -> void {
   auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
 
   auto& scene = scenes_module.active_scene();
 
-  auto node = scene.active_camera();
+  auto node = scene.find(math::uuid::from_value(uuid));
 
   if (!node.is_valid()) {
-    utility::logger<"scripting">::error("Attempting to call screen_point_to_ray with no active camera");
+    utility::logger<"scripting">::error("Camera.ScreenPointToRay: camera node {} does not exist", uuid);
 
     return;
   }
@@ -347,18 +348,20 @@ auto interop::camera_screen_point_to_ray(math::ray* ray, math::vector2* position
   const auto camera = node.try_get_component<scenes::camera>();
 
   if (!camera) {
-    utility::logger<"scripting">::error("Camera.ScreenPointToRay: the active camera node '{}' has no camera", node.name());
+    utility::logger<"scripting">::error("Camera.ScreenPointToRay: node '{}' has no camera", node.name());
 
     return;
   }
 
-  const auto extent = scenes_module.view().target_extent;
-  const auto offset = scenes_module.view().viewport_offset;
+  // The camera draws into its viewport rectangle of the screen, so screen points map through that rectangle.
+  const auto rect = scenes::viewport_pixel_rect(camera->viewport, scenes_module.view().target_extent);
+  const auto extent = rect.extent;
+  const auto offset = scenes_module.view().viewport_offset + math::vector2{rect.offset};
 
   const auto aspect = (extent.y() > 0u) ? (static_cast<std::float_t>(extent.x()) / static_cast<std::float_t>(extent.y())) : 1.0f;
 
   const auto view = node.get_component<scenes::world_transform>().inverse;
-  const auto projection = math::matrix4x4::perspective(math::degree{camera->fov_degrees}, aspect, camera->near_plane, camera->far_plane);
+  const auto projection = scenes::projection_matrix(*camera, aspect);
   const auto inverse_view_projection = math::matrix4x4::inverted(projection * view);
 
   const auto ndc_x = (extent.x() > 0u) ? (((position->x() - offset.x()) / static_cast<std::float_t>(extent.x())) * 2.0f - 1.0f) : 0.0f;
@@ -375,15 +378,15 @@ auto interop::camera_screen_point_to_ray(math::ray* ray, math::vector2* position
   *ray = math::ray{near_point, far_point - near_point};
 }
 
-auto interop::camera_world_to_screen_point(math::vector3* world_position, math::vector2* out_position) -> managed::bool32 {
+auto interop::camera_world_to_screen_point(std::uint64_t uuid, math::vector3* world_position, math::vector2* out_position) -> managed::bool32 {
   auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
 
   auto& scene = scenes_module.active_scene();
 
-  auto node = scene.active_camera();
+  auto node = scene.find(math::uuid::from_value(uuid));
 
   if (!node.is_valid()) {
-    utility::logger<"scripting">::error("Attempting to call world_to_screen_point with no active camera");
+    utility::logger<"scripting">::error("Camera.WorldToScreenPoint: camera node {} does not exist", uuid);
 
     return false;
   }
@@ -397,18 +400,20 @@ auto interop::camera_world_to_screen_point(math::vector3* world_position, math::
   const auto camera = node.try_get_component<scenes::camera>();
 
   if (!camera) {
-    utility::logger<"scripting">::error("Camera.WorldToScreenPoint: the active camera node '{}' has no camera", node.name());
+    utility::logger<"scripting">::error("Camera.WorldToScreenPoint: node '{}' has no camera", node.name());
 
     return false;
   }
 
-  const auto extent = scenes_module.view().target_extent;
-  const auto offset = scenes_module.view().viewport_offset;
+  // The camera draws into its viewport rectangle of the screen, so screen points map through that rectangle.
+  const auto rect = scenes::viewport_pixel_rect(camera->viewport, scenes_module.view().target_extent);
+  const auto extent = rect.extent;
+  const auto offset = scenes_module.view().viewport_offset + math::vector2{rect.offset};
 
   const auto aspect = (extent.y() > 0u) ? (static_cast<std::float_t>(extent.x()) / static_cast<std::float_t>(extent.y())) : 1.0f;
 
   const auto view = node.get_component<scenes::world_transform>().inverse;
-  const auto projection = math::matrix4x4::perspective(math::degree{camera->fov_degrees}, aspect, camera->near_plane, camera->far_plane);
+  const auto projection = scenes::projection_matrix(*camera, aspect);
 
   const auto clip = projection * view * math::vector4{*world_position, 1.0f};
 
@@ -426,208 +431,103 @@ auto interop::camera_world_to_screen_point(math::vector3* world_position, math::
   return true;
 }
 
-auto interop::camera_main_get_position(math::vector3* position) -> void {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+auto interop::camera_get_main() -> std::uint64_t {
+  auto& scene = core::engine::get_module<scenes::scenes_module>().active_scene();
 
-  auto& scene = scenes_module.active_scene();
+  if (!scene.has_active_camera()) {
+    return 0u;
+  }
 
   auto node = scene.active_camera();
 
-  if (!node.is_valid()) {
-    utility::logger<"scripting">::error("Attempting to get position with no active camera");
-
-    return;
-  }
-
-  *position = node.transform().position;
+  return node.id().value();
 }
 
-auto interop::camera_main_set_position(math::vector3* position) -> void {
+auto interop::camera_get_all(std::uint64_t* out_uuids, std::uint32_t capacity) -> std::uint32_t {
   auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
 
-  auto& scene = scenes_module.active_scene();
+  auto cameras = scenes_module.texture_cameras();
+  auto screen = scenes_module.screen_cameras();
 
-  auto node = scene.active_camera();
+  cameras.insert(cameras.end(), screen.begin(), screen.end());
 
-  if (!node.is_valid()) {
-    utility::logger<"scripting">::error("Attempting to set position with no active camera");
-
-    return;
+  if (out_uuids) {
+    for (auto index = std::size_t{0u}; index < std::min<std::size_t>(cameras.size(), capacity); ++index) {
+      out_uuids[index] = cameras[index].id().value();
+    }
   }
 
-  if (!position) {
-    utility::logger<"scripting">::error("Attempting to set null position of camera node '{}'", node.name());
-
-    return;
-  }
-
-  node.transform().position = *position;
+  return static_cast<std::uint32_t>(cameras.size());
 }
 
-auto interop::camera_main_get_rotation(math::quaternion* rotation) -> void {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
-
-  auto& scene = scenes_module.active_scene();
-
-  auto node = scene.active_camera();
-
-  if (!node.is_valid()) {
-    utility::logger<"scripting">::error("Attempting to get rotation with no active camera");
-
-    return;
-  }
-
-  *rotation = node.transform().rotation;
+auto interop::camera_render(std::uint64_t uuid) -> void {
+  core::engine::get_module<render::scene_renderer_module>().request_render(math::uuid::from_value(uuid));
 }
 
-auto interop::camera_main_set_rotation(math::quaternion* rotation) -> void {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+auto interop::camera_get_settings(std::uint64_t uuid, camera_settings_data* out_value) -> void {
+  auto component = find_component<scenes::camera>(uuid, "Camera get");
 
-  auto& scene = scenes_module.active_scene();
-
-  auto node = scene.active_camera();
-
-  if (!node.is_valid()) {
-    utility::logger<"scripting">::error("Attempting to set rotation with no active camera");
-
+  if (!component || !out_value) {
     return;
   }
 
-  if (!rotation) {
-    utility::logger<"scripting">::error("Attempting to set null rotation of camera node '{}'", node.name());
-
-    return;
-  }
-
-  node.transform().rotation = *rotation;
+  *out_value = camera_settings_data{
+    .projection = static_cast<std::uint32_t>(component->projection),
+    .orthographic_size = component->orthographic_size,
+    .fov_degrees = component->fov_degrees,
+    .near_plane = component->near_plane,
+    .far_plane = component->far_plane,
+    .culling_mask = component->culling_mask.bits,
+    .render_shadows = component->render_shadows ? 1u : 0u,
+    .clear_mode = static_cast<std::uint32_t>(component->clear_mode),
+    .background_color = component->background_color,
+    .priority = component->priority,
+    .viewport = component->viewport,
+    .render_mode = static_cast<std::uint32_t>(component->render_mode)
+  };
 }
 
-auto interop::camera_main_get_forward(math::vector3* forward) -> void {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+auto interop::camera_set_settings(std::uint64_t uuid, const camera_settings_data* value) -> void {
+  auto component = find_component<scenes::camera>(uuid, "Camera set");
 
-  auto& scene = scenes_module.active_scene();
-
-  auto node = scene.active_camera();
-
-  if (!node.is_valid()) {
-    utility::logger<"scripting">::error("Attempting to get forward with no active camera");
-
+  if (!component || !value) {
     return;
   }
 
-  *forward = node.transform().forward();
+  component->projection = value->projection == 1u ? scenes::camera_projection::orthographic : scenes::camera_projection::perspective;
+  component->orthographic_size = value->orthographic_size;
+  component->fov_degrees = value->fov_degrees;
+  component->near_plane = value->near_plane;
+  component->far_plane = value->far_plane;
+  component->culling_mask.bits = value->culling_mask;
+  component->render_shadows = value->render_shadows != 0u;
+  component->clear_mode = static_cast<scenes::camera_clear_mode>(std::min(value->clear_mode, 2u));
+  component->background_color = value->background_color;
+  component->priority = value->priority;
+  component->viewport = value->viewport;
+  component->render_mode = value->render_mode == 1u ? scenes::camera_render_mode::on_demand : scenes::camera_render_mode::every_frame;
 }
 
-auto interop::camera_main_get_right(math::vector3* right) -> void {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+auto interop::camera_get_target(std::uint64_t uuid) -> std::uint64_t {
+  auto component = find_component<scenes::camera>(uuid, "Camera.TargetTexture get");
 
-  auto& scene = scenes_module.active_scene();
-
-  auto node = scene.active_camera();
-
-  if (!node.is_valid()) {
-    utility::logger<"scripting">::error("Attempting to get right with no active camera");
-
-    return;
+  if (!component || !component->target.is_valid()) {
+    return 0u;
   }
 
-  *right = node.transform().right();
+  return component->target->handle().value();
 }
 
-auto interop::camera_main_get_up(math::vector3* up) -> void {
-  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
-
-  auto& scene = scenes_module.active_scene();
-
-  auto node = scene.active_camera();
-
-  if (!node.is_valid()) {
-    utility::logger<"scripting">::error("Attempting to get up with no active camera");
-
-    return;
-  }
-
-  *up = node.transform().up();
-}
-
-auto interop::camera_get_fov_degrees(std::uint64_t uuid, std::float_t* fov_degrees) -> void {
-  auto component = find_component<scenes::camera>(uuid, "Attempting to get fov_degrees");
-
-  if (!component || !fov_degrees) {
-    return;
-  }
-
-  *fov_degrees = component->fov_degrees;
-}
-
-auto interop::camera_set_fov_degrees(std::uint64_t uuid, std::float_t fov_degrees) -> void {
-  auto component = find_component<scenes::camera>(uuid, "Attempting to set fov_degrees");
+auto interop::camera_set_target(std::uint64_t uuid, std::uint64_t texture) -> void {
+  auto component = find_component<scenes::camera>(uuid, "Camera.TargetTexture set");
 
   if (!component) {
     return;
   }
 
-  component->fov_degrees = fov_degrees;
-}
+  auto& assets_module = core::engine::get_module<assets::assets_module>();
 
-auto interop::camera_get_near_plane(std::uint64_t uuid, std::float_t* near_plane) -> void {
-  auto component = find_component<scenes::camera>(uuid, "Attempting to get near_plane");
-
-  if (!component || !near_plane) {
-    return;
-  }
-
-  *near_plane = component->near_plane;
-}
-
-auto interop::camera_set_near_plane(std::uint64_t uuid, std::float_t near_plane) -> void {
-  auto component = find_component<scenes::camera>(uuid, "Attempting to set near_plane");
-
-  if (!component) {
-    return;
-  }
-
-  component->near_plane = near_plane;
-}
-
-auto interop::camera_get_far_plane(std::uint64_t uuid, std::float_t* far_plane) -> void {
-  auto component = find_component<scenes::camera>(uuid, "Attempting to get far_plane");
-
-  if (!component || !far_plane) {
-    return;
-  }
-
-  *far_plane = component->far_plane;
-}
-
-auto interop::camera_set_far_plane(std::uint64_t uuid, std::float_t far_plane) -> void {
-  auto component = find_component<scenes::camera>(uuid, "Attempting to set far_plane");
-
-  if (!component) {
-    return;
-  }
-
-  component->far_plane = far_plane;
-}
-
-auto interop::camera_get_exposure(std::uint64_t uuid, std::float_t* exposure) -> void {
-  auto component = find_component<scenes::camera>(uuid, "Attempting to get exposure");
-
-  if (!component || !exposure) {
-    return;
-  }
-
-  *exposure = component->post_process.exposure;
-}
-
-auto interop::camera_set_exposure(std::uint64_t uuid, std::float_t exposure) -> void {
-  auto component = find_component<scenes::camera>(uuid, "Attempting to set exposure");
-
-  if (!component) {
-    return;
-  }
-
-  component->post_process.exposure = exposure;
+  component->target = texture != 0u ? assets_module.find_texture(math::uuid::from_value(texture)) : assets::texture2d_handle{};
 }
 
 auto interop::camera_get_post_process(std::uint64_t uuid, post_process_data* out_value) -> void {

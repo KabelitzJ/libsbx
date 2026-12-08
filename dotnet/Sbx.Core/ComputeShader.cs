@@ -71,7 +71,7 @@ namespace Sbx.Core
     public unsafe void SetColor(string name, Color value) => SetValue(name, ValueKind.Float4, &value);
 
     /** For a sampled_texture field. Gate Load()'d textures on Texture2D.IsResident first. */
-    public void SetTexture(string name, Texture2D texture) => SetTextureImpl(name, texture, false);
+    public void SetTexture(string name, Texture texture) => SetTextureImpl(name, texture, false);
 
     /** For a storage_texture field; the texture must come from Texture2D.CreateStorageImage. */
     public void SetStorageTexture(string name, Texture2D texture) => SetTextureImpl(name, texture, true);
@@ -112,7 +112,7 @@ namespace Sbx.Core
       ThrowIfFailed(ok, name);
     }
 
-    private void SetTextureImpl(string name, Texture2D texture, bool storage)
+    private void SetTextureImpl(string name, Texture texture, bool storage)
     {
       bool ok;
 

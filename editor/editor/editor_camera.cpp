@@ -18,6 +18,11 @@
 
 namespace editor {
 
+// The perspective image's half height at distance 1, whatever the camera's current projection.
+auto tan_half_fov(const sbx::scenes::camera& camera) -> std::float_t {
+  return std::tan(sbx::math::to_radians(sbx::math::degree{camera.fov_degrees}).value() * 0.5f);
+}
+
 // update() rebuilds the rotation from _yaw/_pitch, so re-derive them after anything sets the rotation directly (loading, the view gizmo). Inverts forward = Ry(yaw) * Rx(pitch) * (0,0,-1).
 auto editor_camera::_sync_angles_from_rotation() -> void {
   const auto forward = _transform.rotation * sbx::math::vector3{0.0f, 0.0f, -1.0f};
@@ -45,6 +50,10 @@ auto editor_camera::update() -> void {
   if (_is_looking) {
     const auto delta = mouse - _last_mouse;
     _last_mouse = mouse;
+
+    if (delta.x() != 0.0f || delta.y() != 0.0f) {
+      set_projection(sbx::scenes::camera_projection::perspective);
+    }
 
     _yaw -= static_cast<std::float_t>(delta.x()) * _look_sensitivity;
     _pitch -= static_cast<std::float_t>(delta.y()) * _look_sensitivity;
@@ -77,24 +86,45 @@ auto editor_camera::update() -> void {
   }
 
   if (direction.length_squared() > 0.0f) {
-    _transform.position += sbx::math::vector3::normalized(direction) * speed * delta_time.value();
+    auto motion = sbx::math::vector3::normalized(direction) * speed * delta_time.value();
+
+    // Distance doesn't change an orthographic image, so the forward part zooms by what it would show in perspective at the pivot.
+    if (_params.projection == sbx::scenes::camera_projection::orthographic) {
+      const auto forward_motion = sbx::math::vector3::dot(motion, forward);
+
+      motion -= forward * forward_motion;
+      _params.orthographic_size = std::max(_params.orthographic_size - forward_motion * tan_half_fov(_params), 0.01f);
+    }
+
+    _transform.position += motion;
   }
 
   _transform.rotation = rotation;
 }
 
+auto editor_camera::set_projection(sbx::scenes::camera_projection projection) -> void {
+  if (_params.projection == projection) {
+    return;
+  }
+
+  if (projection == sbx::scenes::camera_projection::orthographic) {
+    _params.orthographic_size = tan_half_fov(_params) * std::max(_transform.position.length(), 1.0f);
+  } else {
+    // Back to perspective at the distance that shows the same height.
+    const auto forward = _transform.rotation * sbx::math::vector3{0.0f, 0.0f, -1.0f};
+    const auto distance = _params.orthographic_size / tan_half_fov(_params);
+    const auto pivot = _transform.position + forward * std::max(_transform.position.length(), 1.0f);
+
+    _transform.position = pivot - forward * distance;
+  }
+
+  _params.projection = projection;
+}
+
 auto editor_camera::to_camera_data() const -> sbx::scenes::camera_data {
-  auto data = sbx::scenes::camera_data{};
+  const auto world = world_matrix();
 
-  data.view = sbx::math::matrix4x4::inverted(world_matrix());
-  data.position = _transform.position;
-  data.fov_degrees = _params.fov_degrees;
-  data.near_plane = _params.near_plane;
-  data.far_plane = _params.far_plane;
-  data.post_process = _params.post_process;
-  data.is_active = true;
-
-  return data;
+  return sbx::scenes::make_camera_data(_params, world, sbx::math::matrix4x4::inverted(world));
 }
 
 auto editor_camera::load(const std::filesystem::path& path) -> editor_camera {
@@ -126,6 +156,14 @@ auto editor_camera::load(const std::filesystem::path& path) -> editor_camera {
     result._params.far_plane = root["far_plane"].as<std::float_t>();
   }
 
+  if (root["orthographic"] && root["orthographic"].as<bool>()) {
+    result._params.projection = sbx::scenes::camera_projection::orthographic;
+  }
+
+  if (root["orthographic_size"]) {
+    result._params.orthographic_size = root["orthographic_size"].as<std::float_t>();
+  }
+
   if (root["exposure"]) {
     result._params.post_process.exposure = root["exposure"].as<std::float_t>();
   }
@@ -149,6 +187,8 @@ auto editor_camera::save(const std::filesystem::path& path) const -> void {
   root["fov_degrees"] = _params.fov_degrees;
   root["near_plane"] = _params.near_plane;
   root["far_plane"] = _params.far_plane;
+  root["orthographic"] = _params.projection == sbx::scenes::camera_projection::orthographic;
+  root["orthographic_size"] = _params.orthographic_size;
   root["exposure"] = _params.post_process.exposure;
   root["move_speed"] = _move_speed;
   root["look_sensitivity"] = _look_sensitivity;

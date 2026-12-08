@@ -94,7 +94,7 @@ auto debug_draw_pass::declare(graphics_pass_builder& builder, const graph_resour
 }
 
 auto debug_draw_pass::should_execute(const render_context& context, std::uint32_t /*group*/) const -> bool {
-  return context.packet->camera.is_active && !context.is_capture && !context.packet->debug_draw.vertices().empty();
+  return context.view->draws_overlays && context.view->camera.is_active && !context.is_capture && !context.packet->debug_draw.vertices().empty();
 }
 
 auto debug_draw_pass::execute(render_context& context, std::uint32_t /*group*/) -> void {

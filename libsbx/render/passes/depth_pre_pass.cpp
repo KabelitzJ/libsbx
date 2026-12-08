@@ -142,7 +142,7 @@ auto depth_pre_pass::execute(render_context& context, std::uint32_t group) -> vo
     return;
   }
 
-  if (!context.packet->camera.is_active) {
+  if (!context.view->camera.is_active) {
     return;
   }
 

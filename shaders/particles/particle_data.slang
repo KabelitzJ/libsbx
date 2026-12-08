@@ -42,6 +42,10 @@ struct emitter_instance {
   emission_shape shape;
   float3 shape_extents;
   uint texture_index;
+  uint layer; // the effect node's layer, tested against each camera's culling mask
+  uint padding0;
+  uint padding1;
+  uint padding2;
 }; // struct emitter_instance
 
 struct particle_counters {

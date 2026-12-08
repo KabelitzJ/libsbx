@@ -33,18 +33,14 @@ namespace Sbx.Core
    * disposed -- Dispose is safe to skip entirely for those. No finalizer, same reasoning as
    * ComputeBuffer: native calls assume the script thread, not the GC finalizer thread.
    */
-  public sealed class Texture2D : Managed.INativeHandle, IDisposable
+  public sealed class Texture2D : Texture, Managed.INativeHandle, IDisposable
   {
-    private readonly ulong _uuid;
     private bool _disposed;
 
-    public ulong UUID => _uuid;
+    ulong Managed.INativeHandle.Handle => UUID;
 
-    ulong Managed.INativeHandle.Handle => _uuid;
-
-    internal Texture2D(ulong uuid)
+    internal Texture2D(ulong uuid) : base(uuid)
     {
-      _uuid = uuid;
     }
 
     public static object? FromHandle(ulong handle) => handle != 0 ? new Texture2D(handle) : null;
@@ -87,7 +83,7 @@ namespace Sbx.Core
 
       fixed (Color* ptr = pixels)
       {
-        InternalCalls.Texture_ReadPixels(_uuid, (uint)width, (uint)height, (uint)format, ptr);
+        InternalCalls.Texture_ReadPixels(UUID, (uint)width, (uint)height, (uint)format, ptr);
       }
 
       return pixels;
@@ -103,7 +99,7 @@ namespace Sbx.Core
      */
     public bool IsResident
     {
-      get { unsafe { return InternalCalls.Texture_IsResident(_uuid); } }
+      get { unsafe { return InternalCalls.Texture_IsResident(UUID); } }
     }
 
     /** Frees this texture's bindless indices and GPU image. Only call on an instance from CreateStorageImage -- never on a shared Load()'d texture, see the class doc comment. */
@@ -114,7 +110,7 @@ namespace Sbx.Core
         return;
       }
 
-      unsafe { InternalCalls.Texture_Release(_uuid); }
+      unsafe { InternalCalls.Texture_Release(UUID); }
 
       _disposed = true;
     }

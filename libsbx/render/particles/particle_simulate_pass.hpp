@@ -36,6 +36,8 @@ public:
 
   auto declare(compute_pass_builder& builder, const graph_resources& resources) -> void override;
 
+  [[nodiscard]] auto should_execute(const render_context& context) const -> bool override;
+
   auto execute(render_context& context) -> void override;
 
 private:

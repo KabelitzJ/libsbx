@@ -79,6 +79,11 @@ vertex_output vertex_main(vertex_input input) {
   output.color = color;
   output.texture_index = emitter.texture_index;
 
+  // Every vertex of a particle the camera doesn't show lands on one point outside the clip volume, so the quad is never rasterized.
+  if (!is_layer_visible(frame, emitter.layer)) {
+    output.sv_position = float4(2.0, 2.0, 2.0, 1.0);
+  }
+
   return output;
 }
 

@@ -51,6 +51,11 @@ struct skin_push_data {
   std::uint32_t vertex_count;
 }; // struct skin_push_data
 
+// Scene-wide: the frame's first view runs it for every view.
+auto skin_pass::should_execute(const render_context& context) const -> bool {
+  return context.view->is_primary;
+}
+
 auto skin_pass::execute(render_context& context) -> void {
   SBX_PROFILE_SCOPE("skin_pass::execute");
   SBX_STATS_SCOPE("skin_pass::execute");

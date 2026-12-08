@@ -69,12 +69,120 @@ auto draw_camera_section(editor_state& state, sbx::scenes::scene& target, sbx::s
   auto& camera = node.get_component<sbx::scenes::camera>();
   static auto pending = std::optional<sbx::scenes::camera>{};
 
-  ImGui::DragFloat("FOV (degrees)", &camera.fov_degrees, 0.5f, 1.0f, 179.0f);
+  static constexpr auto projection_labels = std::array<const char*, 2u>{"Perspective", "Orthographic"};
+
+  auto projection_index = static_cast<int>(camera.projection);
+
+  if (ImGui::Combo("Projection", &projection_index, projection_labels.data(), static_cast<int>(projection_labels.size()))) {
+    camera.projection = static_cast<sbx::scenes::camera_projection>(projection_index);
+  }
+
   bracket_edit(state, target, node, camera, pending, "Edit Camera");
+
+  if (camera.projection == sbx::scenes::camera_projection::orthographic) {
+    ImGui::DragFloat("Size", &camera.orthographic_size, 0.05f, 0.01f, 10000.0f);
+    bracket_edit(state, target, node, camera, pending, "Edit Camera");
+
+    if (ImGui::IsItemHovered()) {
+      ImGui::SetTooltip("Half the visible height, in world units.");
+    }
+  } else {
+    ImGui::DragFloat("FOV (degrees)", &camera.fov_degrees, 0.5f, 1.0f, 179.0f);
+    bracket_edit(state, target, node, camera, pending, "Edit Camera");
+  }
+
   ImGui::DragFloat("Near Plane", &camera.near_plane, 0.01f, 0.001f, camera.far_plane);
   bracket_edit(state, target, node, camera, pending, "Edit Camera");
   ImGui::DragFloat("Far Plane", &camera.far_plane, 1.0f, camera.near_plane, 100000.0f);
   bracket_edit(state, target, node, camera, pending, "Edit Camera");
+
+  {
+    const auto before = camera;
+
+    if (draw_layer_mask_field(state, "Culling Mask", camera.culling_mask)) {
+      state.push_command(target, std::make_unique<modify_component_command<sbx::scenes::camera>>(node.id(), before, camera, "Edit Camera"));
+    }
+  }
+
+  ImGui::Checkbox("Render Shadows", &camera.render_shadows);
+  bracket_edit(state, target, node, camera, pending, "Edit Camera");
+
+  if (ImGui::IsItemHovered()) {
+    ImGui::SetTooltip("Whether this camera shows the sun's shadows. Point and spot light shadows always show.");
+  }
+
+  static constexpr auto clear_mode_labels = std::array<const char*, 3u>{"Skybox", "Color", "Transparent"};
+
+  auto clear_mode_index = static_cast<int>(camera.clear_mode);
+
+  if (ImGui::Combo("Clear Mode", &clear_mode_index, clear_mode_labels.data(), static_cast<int>(clear_mode_labels.size()))) {
+    camera.clear_mode = static_cast<sbx::scenes::camera_clear_mode>(clear_mode_index);
+  }
+
+  bracket_edit(state, target, node, camera, pending, "Edit Camera");
+
+  if (ImGui::IsItemHovered()) {
+    ImGui::SetTooltip("What the camera shows where nothing is drawn. Skybox uses the camera's Skybox component, or the background color without one. Transparent shows the cameras below it.");
+  }
+
+  ImGui::BeginDisabled(camera.clear_mode == sbx::scenes::camera_clear_mode::transparent);
+  draw_color_field("Background", camera.background_color);
+  bracket_edit(state, target, node, camera, pending, "Edit Camera");
+  ImGui::EndDisabled();
+
+  ImGui::DragInt("Priority", &camera.priority, 0.1f);
+  bracket_edit(state, target, node, camera, pending, "Edit Camera");
+
+  if (ImGui::IsItemHovered()) {
+    ImGui::SetTooltip("Cameras draw to the screen in ascending priority, so a higher one lands on top.");
+  }
+
+  {
+    const auto before = camera;
+
+    if (draw_property_row("Target", [&] { return draw_texture_picker(state, "##camera_target_picker_popup", camera.target, sbx::graphics::format::r8g8b8a8_srgb, true); })) {
+      state.push_command(target, std::make_unique<modify_component_command<sbx::scenes::camera>>(node.id(), before, camera, "Edit Camera"));
+    }
+  }
+
+  if (ImGui::IsItemHovered()) {
+    ImGui::SetTooltip("A render texture the camera draws into instead of the screen, at the texture's size.");
+  }
+
+  ImGui::BeginDisabled(!camera.target.is_valid());
+
+  static constexpr auto render_mode_labels = std::array<const char*, 2u>{"Every Frame", "On Demand"};
+
+  auto render_mode_index = static_cast<int>(camera.render_mode);
+
+  if (ImGui::Combo("Render Mode", &render_mode_index, render_mode_labels.data(), static_cast<int>(render_mode_labels.size()))) {
+    camera.render_mode = static_cast<sbx::scenes::camera_render_mode>(render_mode_index);
+  }
+
+  bracket_edit(state, target, node, camera, pending, "Edit Camera");
+
+  if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+    ImGui::SetTooltip("On Demand draws the target only on frames a script calls Camera.Render().");
+  }
+
+  ImGui::EndDisabled();
+
+  ImGui::BeginDisabled(camera.target.is_valid());
+
+  auto viewport = std::array<std::float_t, 4u>{camera.viewport.x(), camera.viewport.y(), camera.viewport.z(), camera.viewport.w()};
+
+  if (ImGui::DragFloat4("Viewport (X Y W H)", viewport.data(), 0.005f, 0.0f, 1.0f)) {
+    camera.viewport = sbx::math::vector4{viewport[0], viewport[1], viewport[2], viewport[3]};
+  }
+
+  bracket_edit(state, target, node, camera, pending, "Edit Camera");
+
+  if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+    ImGui::SetTooltip("The part of the screen the camera draws to, as fractions of its width and height from the top left. A camera with a target fills the whole texture.");
+  }
+
+  ImGui::EndDisabled();
+
   // One group per effect, in the order the renderer applies them.
   auto& post = camera.post_process;
 

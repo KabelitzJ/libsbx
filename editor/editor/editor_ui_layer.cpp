@@ -222,10 +222,30 @@ auto editor_ui_layer::_register_actions(const editor_preferences& preferences) -
   }});
   actions.add(editor_action{.id = "gizmo.snap", .label = "Use Snap", .icon = ICON_MDI_MAGNET, .category = "Viewport", .default_chords = {ImGuiKey_Y}, .context = action_context::viewport, .is_checked = [this] { return _state.is_snap_enabled; }, .run = [this] { _state.is_snap_enabled = !_state.is_snap_enabled; }});
 
-  // Numpad views (Alt for the opposite side), and Focus Origin. Perspective only for now: orthographic needs renderer support.
+  // Numpad views (Alt for the opposite side) snap and switch to orthographic; Num 5 toggles the projection; Focus Origin.
   const auto view_action = [&actions, is_editing](std::string id, std::string label, ImGuiKeyChord chord, sbx::math::vector3 look_from) {
-    actions.add(editor_action{.id = std::move(id), .label = std::move(label), .icon = ICON_MDI_AXIS_ARROW_INFO, .category = "View", .default_chords = {chord}, .context = action_context::viewport, .is_enabled = is_editing, .run = [look_from] { request_view_snap(look_from); }});
+    actions.add(editor_action{.id = std::move(id), .label = std::move(label), .icon = ICON_MDI_AXIS_ARROW_INFO, .category = "View", .default_chords = {chord}, .context = action_context::viewport, .is_enabled = is_editing, .run = [look_from] {
+      auto& editor_module = sbx::core::engine::get_module<editor::editor_module>();
+      auto& camera = editor_module.editor_camera();
+
+      camera.set_projection(sbx::scenes::camera_projection::orthographic);
+      request_view_snap(look_from);
+    }});
   };
+
+  actions.add(editor_action{.id = "view.orthographic", .label = "Orthographic", .icon = ICON_MDI_VECTOR_SQUARE, .category = "View", .default_chords = {ImGuiKey_Keypad5}, .context = action_context::viewport, .is_enabled = is_editing, .is_checked = [] {
+    auto& editor_module = sbx::core::engine::get_module<editor::editor_module>();
+    const auto& camera = editor_module.editor_camera();
+
+    return camera.params().projection == sbx::scenes::camera_projection::orthographic;
+  }, .run = [] {
+    auto& editor_module = sbx::core::engine::get_module<editor::editor_module>();
+    auto& camera = editor_module.editor_camera();
+
+    const auto is_orthographic = camera.params().projection == sbx::scenes::camera_projection::orthographic;
+
+    camera.set_projection(is_orthographic ? sbx::scenes::camera_projection::perspective : sbx::scenes::camera_projection::orthographic);
+  }});
 
   view_action("view.front", "Front View", ImGuiKey_Keypad1, sbx::math::vector3{0.0f, 0.0f, 1.0f});
   view_action("view.rear", "Rear View", ImGuiMod_Alt | ImGuiKey_Keypad1, sbx::math::vector3{0.0f, 0.0f, -1.0f});
@@ -259,6 +279,8 @@ auto editor_ui_layer::_register_actions(const editor_preferences& preferences) -
       editor_module.set_preview_camera(selected.id());
     }
   }});
+
+  actions.add(editor_action{.id = "view.camera_inset", .label = "Camera Inset", .icon = ICON_MDI_PICTURE_IN_PICTURE_BOTTOM_RIGHT, .category = "View", .is_enabled = is_editing, .is_checked = [this] { return _state.show_camera_inset; }, .run = [this] { _state.show_camera_inset = !_state.show_camera_inset; }});
 
   // Viewport display.
   actions.add(editor_action{.id = "view.grid", .label = "Show Grid", .icon = ICON_MDI_GRID, .category = "View", .is_checked = [] { return sbx::core::engine::get_module<sbx::render::scene_renderer_module>().grid_enabled(); }, .run = [] {

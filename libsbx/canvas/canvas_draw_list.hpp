@@ -3,10 +3,12 @@
 #ifndef LIBSBX_CANVAS_CANVAS_DRAW_LIST_HPP_
 #define LIBSBX_CANVAS_CANVAS_DRAW_LIST_HPP_
 
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
 #include <libsbx/math/vector2.hpp>
+#include <libsbx/math/vector3.hpp>
 #include <libsbx/math/vector4.hpp>
 #include <libsbx/math/color.hpp>
 #include <libsbx/math/matrix4x4.hpp>
@@ -18,9 +20,12 @@ struct canvas_vertex {
   math::color color;
   math::vector2 uv;
   std::uint32_t texture_index;
-  std::uint32_t padding;
+  std::uint32_t filter;
   math::vector4 clip_rect;
 }; // struct canvas_vertex
+
+inline constexpr auto camera_filter_bit = std::uint32_t{0x80000000u};
+inline constexpr auto billboard_filter_bit = std::uint32_t{0x40000000u};
 
 static_assert(sizeof(canvas_vertex) == 64u, "canvas_vertex must stay byte-mirrored with shaders/passes/canvas.slang's canvas_vertex struct");
 
@@ -32,9 +37,11 @@ public:
 
   auto add_glyph_quad(const math::vector2& top_left, const math::vector2& size, const math::vector4& uv_rect, std::uint32_t texture_index, const math::color& color, const math::vector2& screen_size, const math::vector4& clip_rect) -> void;
 
-  auto add_quad_world(const math::vector2& top_left, const math::vector2& size, const math::vector4& uv_rect, std::uint32_t texture_index, const math::color& color, const math::matrix4x4& model_view_projection, const math::vector4& clip_rect) -> void;
+  auto add_quad_world(const math::vector2& top_left, const math::vector2& size, const math::vector4& uv_rect, std::uint32_t texture_index, const math::color& color, const math::matrix4x4& to_world, std::uint32_t filter, const math::vector4& clip_rect) -> void;
 
-  auto add_glyph_quad_world(const math::vector2& top_left, const math::vector2& size, const math::vector4& uv_rect, std::uint32_t texture_index, const math::color& color, const math::matrix4x4& model_view_projection, const math::vector4& clip_rect) -> void;
+  auto add_glyph_quad_world(const math::vector2& top_left, const math::vector2& size, const math::vector4& uv_rect, std::uint32_t texture_index, const math::color& color, const math::matrix4x4& to_world, std::uint32_t filter, const math::vector4& clip_rect) -> void;
+
+  auto make_billboards(std::size_t first_vertex, std::size_t first_glyph_vertex, const math::vector3& pivot, const math::matrix4x4& camera_world) -> void;
 
   [[nodiscard]] auto vertices() const noexcept -> const std::vector<canvas_vertex>& {
     return _vertices;

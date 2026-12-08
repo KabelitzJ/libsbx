@@ -81,16 +81,7 @@ auto editor_module::edit_camera_data(sbx::scenes::scene& scene) const -> sbx::sc
   const auto& camera = node.get_component<sbx::scenes::camera>();
   const auto& world = node.get_component<sbx::scenes::world_transform>();
 
-  auto data = sbx::scenes::camera_data{};
-  data.view = world.inverse;
-  data.position = sbx::math::vector3{world.matrix[3]};
-  data.fov_degrees = camera.fov_degrees;
-  data.near_plane = camera.near_plane;
-  data.far_plane = camera.far_plane;
-  data.post_process = camera.post_process;
-  data.is_active = true;
-
-  return data;
+  return sbx::scenes::make_camera_data(camera, world.matrix, world.inverse);
 }
 
 auto editor_module::viewport_camera(sbx::scenes::scene& scene) const -> std::optional<editor::viewport_camera_pose> {

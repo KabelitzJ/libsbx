@@ -21,6 +21,7 @@
 #include <libsbx/assets/particle_effect.hpp>
 #include <libsbx/assets/animation_graph.hpp>
 #include <libsbx/assets/shader_graph.hpp>
+#include <libsbx/assets/render_texture.hpp>
 
 #include <libsbx/scenes/components.hpp>
 #include <libsbx/scenes/scene_serializer.hpp>
@@ -139,6 +140,23 @@ auto asset_browser_panel::_create_scene(editor_state& state, const std::filesyst
   state.select_asset(id, relative_path, sbx::assets::asset_type::scene);
 }
 
+auto asset_browser_panel::_create_render_texture(editor_state& state, const std::filesystem::path& target_directory) -> void {
+  auto& project = sbx::core::engine::project();
+  auto& assets_module = sbx::core::engine::get_module<sbx::assets::assets_module>();
+
+  const auto absolute_directory = project.assets_directory() / target_directory;
+  std::filesystem::create_directories(absolute_directory);
+
+  const auto relative_path = target_directory / unique_name(absolute_directory, "New Render Texture", ".rendertexture");
+
+  sbx::assets::save_render_texture_settings(project.assets_directory() / relative_path, sbx::assets::render_texture_settings{});
+
+  const auto id = assets_module.import(project.assets_directory() / relative_path);
+
+  _navigate_to(target_directory);
+  state.select_asset(id, relative_path, sbx::assets::asset_type::render_texture);
+}
+
 auto asset_browser_panel::_create_script(editor_state& state, const std::filesystem::path& target_directory) -> void {
   auto& project = sbx::core::engine::project();
 
@@ -208,6 +226,10 @@ auto asset_browser_panel::_draw_create_menu(editor_state& state, const std::file
     }
 
     ImGui::EndMenu();
+  }
+
+  if (ImGui::MenuItem(ICON_MDI_MONITOR_SCREENSHOT " Render Texture")) {
+    _create_render_texture(state, target_directory);
   }
 
   if (ImGui::MenuItem(ICON_MDI_FILE_TREE " Scene")) {

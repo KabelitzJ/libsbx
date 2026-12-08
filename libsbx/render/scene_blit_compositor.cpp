@@ -28,9 +28,11 @@
 
 namespace sbx::render {
 
+// Mirrors shaders/passes/present.slang's push_data.
 struct scene_blit_push {
   std::uint32_t color_index;
   std::uint32_t sampler_index;
+  std::uint32_t is_transparent;
 }; // struct scene_blit_push
 
 scene_blit_compositor::scene_blit_compositor() {
@@ -102,7 +104,7 @@ auto scene_blit_compositor::execute(compositor_context& context) -> void {
 
   context.command_buffer->bind_pipeline(*_pipeline);
 
-  auto values = scene_blit_push{scene_renderer.final_image_index(), scene_renderer.sampler_index()};
+  auto values = scene_blit_push{scene_renderer.final_image_index(), scene_renderer.sampler_index(), 0u};
 
   context.command_buffer->push_constants(bindless_table.pipeline_layout(), graphics::bindless_table::push_constant_stages, 0u, memory::as_bytes(values));
 

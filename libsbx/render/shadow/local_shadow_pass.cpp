@@ -42,7 +42,8 @@ auto local_shadow_pass::declare(graphics_pass_builder& builder, const graph_reso
 }
 
 auto local_shadow_pass::should_execute(const render_context& context, std::uint32_t /*group*/) const -> bool {
-  return std::ranges::any_of(context.packet->local_shadow_dirty, [](const auto dirty) { return dirty != 0u; });
+  // Scene-wide: the frame's first view renders the atlas every view samples.
+  return context.view->is_primary && std::ranges::any_of(context.packet->local_shadow_dirty, [](const auto dirty) { return dirty != 0u; });
 }
 
 auto local_shadow_pass::execute(render_context& context, std::uint32_t /*group*/) -> void {

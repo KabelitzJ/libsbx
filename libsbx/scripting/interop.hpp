@@ -91,6 +91,24 @@ struct post_process_data {
   std::uint32_t anti_aliasing; // scenes::post_anti_aliasing
 }; // struct post_process_data
 
+/** @brief Mirrors Sbx.Core.CameraSettingsData: scenes::camera without its post processing and target, with bools and enums as uint32. */
+struct camera_settings_data {
+  std::uint32_t projection; // scenes::camera_projection
+  std::float_t orthographic_size;
+  std::float_t fov_degrees;
+  std::float_t near_plane;
+  std::float_t far_plane;
+  std::uint32_t culling_mask;
+  std::uint32_t render_shadows;
+  std::uint32_t clear_mode; // scenes::camera_clear_mode
+  math::color background_color;
+  std::int32_t priority;
+  math::vector4 viewport;
+  std::uint32_t render_mode; // scenes::camera_render_mode
+}; // struct camera_settings_data
+
+static_assert(sizeof(camera_settings_data) == 72u, "camera_settings_data must stay byte-mirrored with Sbx.Core.CameraSettingsData");
+
 // Whole-component mirrors for the layout calls: flags are uint32 (0/1) and enums their underlying value, so the managed structs lay out identically.
 
 struct layout_group_data {
@@ -580,25 +598,82 @@ struct interop {
 
   static auto input_map_load_overrides() -> managed::bool32;
 
-  // Main*: always resolved against the scene's active camera, not the calling script's node.
-  static auto camera_screen_point_to_ray(math::ray* ray, math::vector2* position) -> void;
+  /**
+   * @brief The ray from a camera through a screen point.
+   *
+   * @param uuid The camera node's id.
+   * @param ray The ray, written on success.
+   * @param position The point, in window pixels.
+   */
+  static auto camera_screen_point_to_ray(std::uint64_t uuid, math::ray* ray, math::vector2* position) -> void;
 
-  /** @brief Inverse of camera_screen_point_to_ray. False, leaving out_position untouched, if world_position is behind the camera. */
-  static auto camera_world_to_screen_point(math::vector3* world_position, math::vector2* out_position) -> managed::bool32;
+  /**
+   * @brief Inverse of camera_screen_point_to_ray.
+   *
+   * @param uuid The camera node's id.
+   * @param world_position The point to project.
+   * @param out_position The window pixel, written on success.
+   *
+   * @return False, leaving out_position untouched, if world_position is behind the camera.
+   */
+  static auto camera_world_to_screen_point(std::uint64_t uuid, math::vector3* world_position, math::vector2* out_position) -> managed::bool32;
 
-  static auto camera_main_get_position(math::vector3* position) -> void;
+  /**
+   * @brief The active scene's active camera.
+   *
+   * @return Its node id, or 0 without one.
+   */
+  static auto camera_get_main() -> std::uint64_t;
 
-  static auto camera_main_set_position(math::vector3* position) -> void;
+  /**
+   * @brief Every camera that isn't inactive: those drawing into textures first, then the screen's, each by ascending priority.
+   *
+   * @param out_uuids Receives up to capacity node ids; may be null to only count.
+   * @param capacity The size of out_uuids.
+   *
+   * @return The number of cameras, which may exceed capacity.
+   */
+  static auto camera_get_all(std::uint64_t* out_uuids, std::uint32_t capacity) -> std::uint32_t;
 
-  static auto camera_main_get_rotation(math::quaternion* rotation) -> void;
+  /**
+   * @brief Draws an on-demand camera with a target texture on the next frame.
+   *
+   * @param uuid The camera node's id.
+   */
+  static auto camera_render(std::uint64_t uuid) -> void;
 
-  static auto camera_main_set_rotation(math::quaternion* rotation) -> void;
+  /**
+   * @brief Reads every camera field except the post processing and the target.
+   *
+   * @param uuid The camera node's id.
+   * @param out_value The fields.
+   */
+  static auto camera_get_settings(std::uint64_t uuid, camera_settings_data* out_value) -> void;
 
-  static auto camera_main_get_forward(math::vector3* forward) -> void;
+  /**
+   * @brief Writes every camera field except the post processing and the target.
+   *
+   * @param uuid The camera node's id.
+   * @param value The fields.
+   */
+  static auto camera_set_settings(std::uint64_t uuid, const camera_settings_data* value) -> void;
 
-  static auto camera_main_get_right(math::vector3* right) -> void;
+  /**
+   * @brief The texture a camera draws into.
+   *
+   * @param uuid The camera node's id.
+   *
+   * @return The texture's handle, or 0 for the screen.
+   */
+  static auto camera_get_target(std::uint64_t uuid) -> std::uint64_t;
 
-  static auto camera_main_get_up(math::vector3* up) -> void;
+  /**
+   * @brief Sets the texture a camera draws into.
+   *
+   * @param uuid The camera node's id.
+   * @param texture The texture's handle, or 0 for the screen.
+   */
+  static auto camera_set_target(std::uint64_t uuid, std::uint64_t texture) -> void;
 
   static auto camera_get_viewport(math::vector2* viewport) -> void;
 
@@ -607,23 +682,6 @@ struct interop {
   static auto render_settings_set_wireframe_enabled(managed::bool32 enabled) -> void;
 
   static auto render_settings_get_wireframe_enabled() -> managed::bool32;
-
-  // Per-node scenes::camera access (GetComponent<CameraSettings>()), unlike the Main* functions above.
-  static auto camera_get_fov_degrees(std::uint64_t uuid, std::float_t* fov_degrees) -> void;
-
-  static auto camera_set_fov_degrees(std::uint64_t uuid, std::float_t fov_degrees) -> void;
-
-  static auto camera_get_near_plane(std::uint64_t uuid, std::float_t* near_plane) -> void;
-
-  static auto camera_set_near_plane(std::uint64_t uuid, std::float_t near_plane) -> void;
-
-  static auto camera_get_far_plane(std::uint64_t uuid, std::float_t* far_plane) -> void;
-
-  static auto camera_set_far_plane(std::uint64_t uuid, std::float_t far_plane) -> void;
-
-  static auto camera_get_exposure(std::uint64_t uuid, std::float_t* exposure) -> void;
-
-  static auto camera_set_exposure(std::uint64_t uuid, std::float_t exposure) -> void;
 
   /** @brief The camera's whole post processing; the managed side edits a copy and writes it back. */
   static auto camera_get_post_process(std::uint64_t uuid, post_process_data* out_value) -> void;
@@ -828,6 +886,26 @@ struct interop {
 
   /** @brief Frees the texture's bindless indices and GPU image. No-op if texture_uuid doesn't resolve. */
   static auto texture_release(std::uint64_t texture_uuid) -> void;
+
+  /**
+   * @brief Creates a texture a camera can draw into; free it with texture_release.
+   *
+   * @param width The width in pixels.
+   * @param height The height in pixels.
+   * @param format 0 for 8-bit color, 1 for 16-bit float color.
+   *
+   * @return The texture's handle.
+   */
+  static auto render_texture_create(std::uint32_t width, std::uint32_t height, std::uint32_t format) -> std::uint64_t;
+
+  /**
+   * @brief Loads a `.rendertexture` asset, shared like any loaded texture.
+   *
+   * @param path The asset's path, relative to the assets folder.
+   *
+   * @return The texture's handle, or 0 if the path isn't a render texture.
+   */
+  static auto render_texture_load(managed::string path) -> std::uint64_t;
 
   /** @brief A 2D texture array of the given layers, each exactly width x height. Returns 0 (and logs why) if any layer doesn't fit. */
   static auto texture2d_array_create(std::uint64_t* layer_uuids, std::uint32_t layer_count, std::uint32_t width, std::uint32_t height) -> std::uint64_t;

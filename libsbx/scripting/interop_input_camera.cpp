@@ -3,14 +3,21 @@
 #include <libsbx/scripting/interop.hpp>
 
 #include <algorithm>
+#include <optional>
+#include <utility>
 
 #include <libsbx/utility/logger.hpp>
+#include <libsbx/utility/overload.hpp>
 
 #include <libsbx/core/engine.hpp>
 
 #include <libsbx/math/angle.hpp>
 #include <libsbx/math/matrix4x4.hpp>
 #include <libsbx/math/vector4.hpp>
+
+#include <libsbx/platform/platform_module.hpp>
+
+#include <libsbx/input/input_module.hpp>
 
 #include <libsbx/assets/assets_module.hpp>
 
@@ -20,28 +27,32 @@
 
 namespace sbx::scripting {
 
+auto has_game_input() -> bool {
+  return core::engine::get_module<input::input_module>().is_game_input_enabled();
+}
+
 auto interop::input_is_key_pressed(platform::key key) -> managed::bool32 { 
-  return platform::input::is_key_pressed(key); 
+  return has_game_input() && platform::input::is_key_pressed(key); 
 }
 
 auto interop::input_is_key_down(platform::key key) -> managed::bool32 { 
-  return platform::input::is_key_down(key); 
+  return has_game_input() && platform::input::is_key_down(key); 
 }
 
 auto interop::input_is_key_released(platform::key key) -> managed::bool32 { 
-  return platform::input::is_key_released(key); 
+  return has_game_input() && platform::input::is_key_released(key); 
 }
 
 auto interop::input_is_mouse_button_pressed(platform::mouse_button mouse_button) -> managed::bool32 { 
-  return platform::input::is_mouse_button_pressed(mouse_button); 
+  return has_game_input() && platform::input::is_mouse_button_pressed(mouse_button); 
 }
 
 auto interop::input_is_mouse_button_down(platform::mouse_button mouse_button) -> managed::bool32 { 
-  return platform::input::is_mouse_button_down(mouse_button); 
+  return has_game_input() && platform::input::is_mouse_button_down(mouse_button); 
 }
 
 auto interop::input_is_mouse_button_released(platform::mouse_button mouse_button) -> managed::bool32 { 
-  return platform::input::is_mouse_button_released(mouse_button); 
+  return has_game_input() && platform::input::is_mouse_button_released(mouse_button); 
 }
 
 auto interop::input_mouse_position(math::vector2* position) -> void {
@@ -49,7 +60,210 @@ auto interop::input_mouse_position(math::vector2* position) -> void {
 }
 
 auto interop::input_scroll_delta(math::vector2* scroll_delta) -> void {
-  *scroll_delta = platform::input::scroll_delta();
+  *scroll_delta = has_game_input() ? platform::input::scroll_delta() : math::vector2{};
+}
+
+auto interop::input_mouse_delta(math::vector2* mouse_delta) -> void {
+  *mouse_delta = has_game_input() ? platform::input::mouse_delta() : math::vector2{};
+}
+
+auto interop::input_get_mouse_mode() -> platform::mouse_mode {
+  return core::engine::get_module<platform::platform_module>().window().mouse_mode();
+}
+
+auto interop::input_set_mouse_mode(platform::mouse_mode mode) -> void {
+  core::engine::get_module<platform::platform_module>().window().set_mouse_mode(mode);
+}
+
+auto interop::input_get_key_label(platform::key key) -> managed::string {
+  return managed::string::create(platform::input::key_label(key));
+}
+
+auto interop::input_is_gamepad_connected(std::int32_t device) -> managed::bool32 {
+  return platform::input::is_gamepad_connected(device);
+}
+
+auto interop::input_get_gamepad_name(std::int32_t device) -> managed::string {
+  return managed::string::create(platform::input::gamepad_name(device));
+}
+
+auto interop::input_is_gamepad_button_pressed(std::int32_t device, platform::gamepad_button button) -> managed::bool32 {
+  return has_game_input() && platform::input::is_gamepad_button_pressed(device, button);
+}
+
+auto interop::input_is_gamepad_button_down(std::int32_t device, platform::gamepad_button button) -> managed::bool32 {
+  return has_game_input() && platform::input::is_gamepad_button_down(device, button);
+}
+
+auto interop::input_is_gamepad_button_released(std::int32_t device, platform::gamepad_button button) -> managed::bool32 {
+  return has_game_input() && platform::input::is_gamepad_button_released(device, button);
+}
+
+auto interop::input_get_gamepad_axis(std::int32_t device, platform::gamepad_axis axis) -> std::float_t {
+  return has_game_input() ? platform::input::gamepad_axis(device, axis) : 0.0f;
+}
+
+auto interop::input_add_gamepad_mappings(managed::string mappings) -> managed::bool32 {
+  return platform::input::add_gamepad_mappings(std::string{mappings});
+}
+
+auto to_input_event(const input_event_data& data) -> std::optional<input::input_event> {
+  const auto modifiers = static_cast<platform::input_mod>(data.modifiers);
+
+  switch (data.kind) {
+    case 0u: return input::key_event{static_cast<platform::key>(data.code), modifiers};
+    case 1u: return input::mouse_button_event{static_cast<platform::mouse_button>(data.code), modifiers};
+    case 2u: return input::mouse_wheel_event{static_cast<input::mouse_wheel>(data.code), modifiers};
+    case 3u: return input::gamepad_button_event{data.device, static_cast<platform::gamepad_button>(data.code)};
+    case 4u: return input::gamepad_axis_event{data.device, static_cast<platform::gamepad_axis>(data.code), data.direction < 0.0f ? -1.0f : 1.0f};
+    default: return std::nullopt;
+  }
+}
+
+auto to_input_event_data(const input::input_event& event) -> input_event_data {
+  return std::visit(utility::overload(
+    [](const input::key_event& key) { return input_event_data{0u, std::to_underlying(key.key), std::to_underlying(key.modifiers), input::any_device, 1.0f}; },
+    [](const input::mouse_button_event& button) { return input_event_data{1u, std::to_underlying(button.button), std::to_underlying(button.modifiers), input::any_device, 1.0f}; },
+    [](const input::mouse_wheel_event& wheel) { return input_event_data{2u, static_cast<std::int32_t>(wheel.direction), std::to_underlying(wheel.modifiers), input::any_device, 1.0f}; },
+    [](const input::gamepad_button_event& button) { return input_event_data{3u, std::to_underlying(button.button), 0, button.device, 1.0f}; },
+    [](const input::gamepad_axis_event& axis) { return input_event_data{4u, std::to_underlying(axis.axis), 0, axis.device, axis.direction}; }
+  ), event);
+}
+
+auto game_input() -> const input::action_tracker& {
+  return core::engine::get_module<input::input_module>().actions();
+}
+
+auto input_map() -> input::input_map& {
+  return core::engine::get_module<input::input_module>().map();
+}
+
+auto interop::input_is_action_pressed(std::uint64_t action, managed::bool32 exact_match) -> managed::bool32 {
+  return game_input().is_action_pressed(input::action_id::from_hash(action), exact_match != 0u);
+}
+
+auto interop::input_is_action_just_pressed(std::uint64_t action, managed::bool32 exact_match) -> managed::bool32 {
+  return game_input().is_action_just_pressed(input::action_id::from_hash(action), exact_match != 0u);
+}
+
+auto interop::input_is_action_just_released(std::uint64_t action, managed::bool32 exact_match) -> managed::bool32 {
+  return game_input().is_action_just_released(input::action_id::from_hash(action), exact_match != 0u);
+}
+
+auto interop::input_get_action_strength(std::uint64_t action, managed::bool32 exact_match) -> std::float_t {
+  return game_input().get_action_strength(input::action_id::from_hash(action), exact_match != 0u);
+}
+
+auto interop::input_get_action_raw_strength(std::uint64_t action, managed::bool32 exact_match) -> std::float_t {
+  return game_input().get_action_raw_strength(input::action_id::from_hash(action), exact_match != 0u);
+}
+
+auto interop::input_get_axis(std::uint64_t negative, std::uint64_t positive) -> std::float_t {
+  return game_input().get_axis(input::action_id::from_hash(negative), input::action_id::from_hash(positive));
+}
+
+auto interop::input_get_vector(std::uint64_t negative_x, std::uint64_t positive_x, std::uint64_t negative_y, std::uint64_t positive_y, std::float_t deadzone, math::vector2* result) -> void {
+  *result = game_input().get_vector(input::action_id::from_hash(negative_x), input::action_id::from_hash(positive_x), input::action_id::from_hash(negative_y), input::action_id::from_hash(positive_y), deadzone);
+}
+
+auto interop::input_try_get_pressed_event(input_event_data* event) -> managed::bool32 {
+  const auto& pressed = core::engine::get_module<input::input_module>().pressed_event();
+
+  if (!has_game_input() || !pressed) {
+    return false;
+  }
+
+  *event = to_input_event_data(*pressed);
+
+  return true;
+}
+
+auto interop::input_event_get_display_string(const input_event_data* event) -> managed::string {
+  const auto converted = to_input_event(*event);
+
+  return managed::string::create(converted ? input::to_display_string(*converted) : std::string{});
+}
+
+auto interop::input_map_add_action(managed::string name, std::float_t deadzone) -> managed::bool32 {
+  return input_map().add_action(std::string{name}, deadzone);
+}
+
+auto interop::input_map_erase_action(std::uint64_t action) -> managed::bool32 {
+  return input_map().erase_action(input::action_id::from_hash(action));
+}
+
+auto interop::input_map_has_action(std::uint64_t action) -> managed::bool32 {
+  return input_map().has_action(input::action_id::from_hash(action));
+}
+
+auto interop::input_map_get_action_count() -> std::int32_t {
+  return static_cast<std::int32_t>(input_map().actions().size());
+}
+
+auto interop::input_map_get_action_name(std::int32_t index) -> managed::string {
+  const auto& actions = input_map().actions();
+
+  if (index < 0 || static_cast<std::size_t>(index) >= actions.size()) {
+    return managed::string::create("");
+  }
+
+  return managed::string::create(actions[static_cast<std::size_t>(index)].name);
+}
+
+auto interop::input_map_action_add_event(std::uint64_t action, const input_event_data* event) -> managed::bool32 {
+  const auto converted = to_input_event(*event);
+
+  return converted && input_map().add_event(input::action_id::from_hash(action), *converted);
+}
+
+auto interop::input_map_action_erase_event(std::uint64_t action, const input_event_data* event) -> managed::bool32 {
+  const auto converted = to_input_event(*event);
+
+  return converted && input_map().erase_event(input::action_id::from_hash(action), *converted);
+}
+
+auto interop::input_map_action_erase_events(std::uint64_t action) -> managed::bool32 {
+  return input_map().erase_events(input::action_id::from_hash(action));
+}
+
+auto interop::input_map_action_get_event_count(std::uint64_t action) -> std::int32_t {
+  const auto entry = input_map().find(input::action_id::from_hash(action));
+
+  return entry ? static_cast<std::int32_t>(entry->events.size()) : 0;
+}
+
+auto interop::input_map_action_get_event(std::uint64_t action, std::int32_t index, input_event_data* event) -> managed::bool32 {
+  const auto entry = input_map().find(input::action_id::from_hash(action));
+
+  if (!entry || index < 0 || static_cast<std::size_t>(index) >= entry->events.size()) {
+    return false;
+  }
+
+  *event = to_input_event_data(entry->events[static_cast<std::size_t>(index)]);
+
+  return true;
+}
+
+auto interop::input_map_action_set_deadzone(std::uint64_t action, std::float_t deadzone) -> managed::bool32 {
+  return input_map().set_deadzone(input::action_id::from_hash(action), deadzone);
+}
+
+auto interop::input_map_action_get_deadzone(std::uint64_t action) -> std::float_t {
+  const auto entry = input_map().find(input::action_id::from_hash(action));
+
+  return entry ? entry->deadzone : input::default_deadzone;
+}
+
+auto interop::input_map_load_from_project_settings() -> void {
+  core::engine::get_module<input::input_module>().load_from_project_settings();
+}
+
+auto interop::input_map_save_overrides() -> managed::bool32 {
+  return core::engine::get_module<input::input_module>().save_overrides();
+}
+
+auto interop::input_map_load_overrides() -> managed::bool32 {
+  return core::engine::get_module<input::input_module>().load_overrides();
 }
 
 auto interop::camera_get_viewport(math::vector2* viewport) -> void {

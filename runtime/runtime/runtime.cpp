@@ -26,6 +26,8 @@
 
 #include <libsbx/platform/platform_module.hpp>
 
+#include <libsbx/input/input_module.hpp>
+
 #include <libsbx/filesystem/filesystem_module.hpp>
 
 #include <libsbx/graphics/graphics_module.hpp>
@@ -61,6 +63,7 @@ using module_list = sbx::core::module_list<
   sbx::core::projects_module,
   sbx::platform::platform_module,
   sbx::filesystem::filesystem_module,
+  sbx::input::input_module,
   sbx::graphics::graphics_module,
   sbx::render::presentation_module,
   sbx::assets::assets_module,

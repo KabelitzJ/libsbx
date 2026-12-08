@@ -59,6 +59,8 @@
 
 #include <libsbx/platform/platform_module.hpp>
 
+#include <libsbx/input/input_module.hpp>
+
 #include <libsbx/scenes/scene.hpp>
 #include <libsbx/scenes/scenes_module.hpp>
 
@@ -135,6 +137,16 @@ auto editor_ui_layer::_handle_shortcuts() -> void {
   const auto is_playing = sbx::core::engine::get_module<editor::editor_module>().play_state() != editor::play_state::edit;
 
   _state.actions.dispatch(contexts, is_playing && viewport_active);
+
+  // Like Unity's Game view, the game only sees input while it runs and the Viewport has focus.
+  sbx::core::engine::get_module<sbx::input::input_module>().set_game_input_enabled(is_playing && viewport_focused);
+
+  // Like Unity, Escape hands a hidden, captured or confined cursor back to the editor while the game runs.
+  auto& window = sbx::core::engine::get_module<sbx::platform::platform_module>().window();
+
+  if (is_playing && window.mouse_mode() != sbx::platform::mouse_mode::visible && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+    window.set_mouse_mode(sbx::platform::mouse_mode::visible);
+  }
 }
 
 auto editor_ui_layer::_register_actions(const editor_preferences& preferences) -> void {
@@ -198,7 +210,7 @@ auto editor_ui_layer::_register_actions(const editor_preferences& preferences) -
   actions.add(editor_action{.id = "edit.align_transform_with_view", .label = "Align Transform with View", .icon = ICON_MDI_CAMERA_SWITCH, .category = "Edit", .default_chords = {ImGuiMod_Ctrl | ImGuiMod_Alt | ImGuiKey_M}, .context = action_context::scene, .is_enabled = [is_editing, has_nodes] { return is_editing() && has_nodes(); }, .run = [this, active_scene] { align_selection_with_view(_state, active_scene(), true); }});
   actions.add(editor_action{.id = "edit.align_rotation_with_view", .label = "Align Rotation with View", .icon = ICON_MDI_ROTATE_ORBIT, .category = "Edit", .default_chords = {ImGuiMod_Ctrl | ImGuiMod_Alt | ImGuiKey_F}, .context = action_context::scene, .is_enabled = [is_editing, has_nodes] { return is_editing() && has_nodes(); }, .run = [this, active_scene] { align_selection_with_view(_state, active_scene(), false); }});
 
-  // Transform gizmo, like Godot's 3D editor (Q/W/E/R, T local space, Y snap); 1/2/3 kept from before.
+  // Transform gizmo: Q/W/E/R, T local space, Y snap; 1/2/3 kept from before.
   actions.add(editor_action{.id = "gizmo.select", .label = "Select Tool", .icon = ICON_MDI_CURSOR_DEFAULT, .category = "Viewport", .default_chords = {ImGuiKey_Q}, .context = action_context::viewport, .is_checked = [this] { return _state.current_gizmo_operation == gizmo_operation::select; }, .run = [this] { _state.current_gizmo_operation = gizmo_operation::select; }});
   actions.add(editor_action{.id = "gizmo.move", .label = "Move Tool", .icon = ICON_MDI_ARROW_ALL, .category = "Viewport", .default_chords = {ImGuiKey_W, ImGuiKey_1}, .context = action_context::viewport, .is_checked = [this] { return _state.current_gizmo_operation == gizmo_operation::translate; }, .run = [this] { _state.current_gizmo_operation = gizmo_operation::translate; }});
   actions.add(editor_action{.id = "gizmo.rotate", .label = "Rotate Tool", .icon = ICON_MDI_ROTATE_3D_VARIANT, .category = "Viewport", .default_chords = {ImGuiKey_E, ImGuiKey_2}, .context = action_context::viewport, .is_checked = [this] { return _state.current_gizmo_operation == gizmo_operation::rotate; }, .run = [this] { _state.current_gizmo_operation = gizmo_operation::rotate; }});
@@ -208,7 +220,7 @@ auto editor_ui_layer::_register_actions(const editor_preferences& preferences) -
   }});
   actions.add(editor_action{.id = "gizmo.snap", .label = "Use Snap", .icon = ICON_MDI_MAGNET, .category = "Viewport", .default_chords = {ImGuiKey_Y}, .context = action_context::viewport, .is_checked = [this] { return _state.is_snap_enabled; }, .run = [this] { _state.is_snap_enabled = !_state.is_snap_enabled; }});
 
-  // Numpad views like Godot's (Alt for the opposite side), and Focus Origin. Perspective only for now: orthographic needs renderer support.
+  // Numpad views (Alt for the opposite side), and Focus Origin. Perspective only for now: orthographic needs renderer support.
   const auto view_action = [&actions, is_editing](std::string id, std::string label, ImGuiKeyChord chord, sbx::math::vector3 look_from) {
     actions.add(editor_action{.id = std::move(id), .label = std::move(label), .icon = ICON_MDI_AXIS_ARROW_INFO, .category = "View", .default_chords = {chord}, .context = action_context::viewport, .is_enabled = is_editing, .run = [look_from] { request_view_snap(look_from); }});
   };
@@ -227,7 +239,7 @@ auto editor_ui_layer::_register_actions(const editor_preferences& preferences) -
   actions.add(editor_action{.id = "view.align_drops", .label = "Align Drops to Surface", .icon = ICON_MDI_ARROW_UP_BOLD_BOX_OUTLINE, .category = "Viewport", .is_checked = [this] { return _state.align_drops_to_surface; }, .run = [this] { _state.align_drops_to_surface = !_state.align_drops_to_surface; }});
   actions.add(editor_action{.id = "view.ruler", .label = "Ruler", .icon = ICON_MDI_RULER, .category = "Viewport", .context = action_context::viewport, .is_enabled = is_editing, .is_checked = [this] { return _state.is_ruler_active; }, .run = [this] { _state.is_ruler_active = !_state.is_ruler_active; }});
 
-  // Godot's camera Preview: the Viewport looks through the selected camera until toggled off.
+  // Camera Preview: the Viewport looks through the selected camera until toggled off.
   actions.add(editor_action{.id = "view.preview_camera", .label = "Preview Camera", .icon = ICON_MDI_CAMERA, .category = "View", .is_enabled = [this, is_editing, active_scene] {
     auto& editor_module = sbx::core::engine::get_module<editor::editor_module>();
     const auto selected = _state.selected_node(active_scene());
@@ -277,7 +289,7 @@ auto editor_ui_layer::_register_actions(const editor_preferences& preferences) -
     renderer.set_shadow_cascade_debug_enabled(!renderer.shadow_cascade_debug_enabled());
   }});
 
-  // Play mode, like Godot's F5/F7/F8; these still reach the editor while the game has the Viewport.
+  // Play mode on F5/F7/F8; these still reach the editor while the game has the Viewport.
   actions.add(editor_action{.id = "play.play", .label = "Play", .icon = ICON_MDI_PLAY, .category = "Play", .default_chords = {ImGuiKey_F5}, .works_while_playing = true, .is_enabled = [play_state] { return play_state() != editor::play_state::playing; }, .run = [this, play_state] {
     auto& editor_module = sbx::core::engine::get_module<editor::editor_module>();
 
@@ -662,7 +674,7 @@ auto editor_ui_layer::_draw_dockspace() -> void {
   if (ImGui::BeginMenuBar()) {
     auto& actions = _state.actions;
 
-    // Grouped like Godot's editor: Scene, Edit, Project, Debug, Editor, Window.
+    // Grouped as Scene, Edit, Project, Debug, Editor, Window.
     if (ImGui::BeginMenu("Scene")) {
       actions.menu_item("scene.new");
       actions.menu_item("scene.open");

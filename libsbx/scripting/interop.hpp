@@ -24,6 +24,9 @@
 #include <libsbx/math/color.hpp>
 
 #include <libsbx/platform/input.hpp>
+#include <libsbx/platform/mouse_mode.hpp>
+
+#include <libsbx/input/input_map.hpp>
 
 #include <libsbx/scenes/scenes_module.hpp>
 #include <libsbx/scenes/scene.hpp>
@@ -112,6 +115,15 @@ struct layout_element_data {
   std::float_t flexible_height;
   std::uint32_t ignore_layout;
 }; // struct layout_element_data
+
+// Mirrors Sbx.Core.NativeInputEvent. kind: 0 key, 1 mouse button, 2 mouse wheel, 3 gamepad button, 4 gamepad axis; code is the key, button, wheel direction or axis value.
+struct input_event_data {
+  std::uint32_t kind;
+  std::int32_t code;
+  std::int32_t modifiers;
+  std::int32_t device;
+  std::float_t direction;
+}; // struct input_event_data
 
 // Mirrors Sbx.Core.Components.AudioSourceSettings: the authored audio_source fields, flags as uint32 and the rolloff enum as its value.
 struct audio_source_data {
@@ -497,6 +509,77 @@ struct interop {
 
   static auto input_scroll_delta(math::vector2* scroll_delta) -> void;
 
+  static auto input_mouse_delta(math::vector2* mouse_delta) -> void;
+
+  static auto input_get_mouse_mode() -> platform::mouse_mode;
+
+  static auto input_set_mouse_mode(platform::mouse_mode mode) -> void;
+
+  static auto input_get_key_label(platform::key key) -> managed::string;
+
+  static auto input_is_gamepad_connected(std::int32_t device) -> managed::bool32;
+
+  static auto input_get_gamepad_name(std::int32_t device) -> managed::string;
+
+  static auto input_is_gamepad_button_pressed(std::int32_t device, platform::gamepad_button button) -> managed::bool32;
+
+  static auto input_is_gamepad_button_down(std::int32_t device, platform::gamepad_button button) -> managed::bool32;
+
+  static auto input_is_gamepad_button_released(std::int32_t device, platform::gamepad_button button) -> managed::bool32;
+
+  static auto input_get_gamepad_axis(std::int32_t device, platform::gamepad_axis axis) -> std::float_t;
+
+  static auto input_add_gamepad_mappings(managed::string mappings) -> managed::bool32;
+
+  static auto input_is_action_pressed(std::uint64_t action, managed::bool32 exact_match) -> managed::bool32;
+
+  static auto input_is_action_just_pressed(std::uint64_t action, managed::bool32 exact_match) -> managed::bool32;
+
+  static auto input_is_action_just_released(std::uint64_t action, managed::bool32 exact_match) -> managed::bool32;
+
+  static auto input_get_action_strength(std::uint64_t action, managed::bool32 exact_match) -> std::float_t;
+
+  static auto input_get_action_raw_strength(std::uint64_t action, managed::bool32 exact_match) -> std::float_t;
+
+  static auto input_get_axis(std::uint64_t negative, std::uint64_t positive) -> std::float_t;
+
+  static auto input_get_vector(std::uint64_t negative_x, std::uint64_t positive_x, std::uint64_t negative_y, std::uint64_t positive_y, std::float_t deadzone, math::vector2* result) -> void;
+
+  /** @brief This frame's first pressed event (see input::input_module::pressed_event), while the game has input. */
+  static auto input_try_get_pressed_event(input_event_data* event) -> managed::bool32;
+
+  static auto input_event_get_display_string(const input_event_data* event) -> managed::string;
+
+  static auto input_map_add_action(managed::string name, std::float_t deadzone) -> managed::bool32;
+
+  static auto input_map_erase_action(std::uint64_t action) -> managed::bool32;
+
+  static auto input_map_has_action(std::uint64_t action) -> managed::bool32;
+
+  static auto input_map_get_action_count() -> std::int32_t;
+
+  static auto input_map_get_action_name(std::int32_t index) -> managed::string;
+
+  static auto input_map_action_add_event(std::uint64_t action, const input_event_data* event) -> managed::bool32;
+
+  static auto input_map_action_erase_event(std::uint64_t action, const input_event_data* event) -> managed::bool32;
+
+  static auto input_map_action_erase_events(std::uint64_t action) -> managed::bool32;
+
+  static auto input_map_action_get_event_count(std::uint64_t action) -> std::int32_t;
+
+  static auto input_map_action_get_event(std::uint64_t action, std::int32_t index, input_event_data* event) -> managed::bool32;
+
+  static auto input_map_action_set_deadzone(std::uint64_t action, std::float_t deadzone) -> managed::bool32;
+
+  static auto input_map_action_get_deadzone(std::uint64_t action) -> std::float_t;
+
+  static auto input_map_load_from_project_settings() -> void;
+
+  static auto input_map_save_overrides() -> managed::bool32;
+
+  static auto input_map_load_overrides() -> managed::bool32;
+
   // Main*: always resolved against the scene's active camera, not the calling script's node.
   static auto camera_screen_point_to_ray(math::ray* ray, math::vector2* position) -> void;
 
@@ -876,6 +959,11 @@ struct interop {
 
   /** @brief Frees the list: discards it if never submitted, waits for it first if still running. No-op for an unknown id. */
   static auto compute_commands_release(std::uint64_t id) -> void;
+
+  /** @brief The node whose button, toggle or slider has keyboard and gamepad focus, or 0. */
+  static auto canvas_get_focused() -> std::uint64_t;
+
+  static auto canvas_set_focused(std::uint64_t uuid) -> void;
 
   static auto canvas_get_sort_order(std::uint64_t uuid, std::int32_t* out_value) -> void;
   static auto canvas_set_sort_order(std::uint64_t uuid, std::int32_t value) -> void;

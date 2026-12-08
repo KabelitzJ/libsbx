@@ -20,6 +20,8 @@
 
 #include <libsbx/core/module.hpp>
 
+#include <libsbx/platform/platform_module.hpp>
+
 #include <libsbx/scenes/components.hpp>
 #include <libsbx/scenes/scenes_module.hpp>
 
@@ -128,7 +130,7 @@ class scripting_module final : public utility::noncopyable {
   
 public:
 
-  using dependencies = core::dependency_list<filesystem::filesystem_module, scenes::scenes_module, physics::physics_module, canvas::canvas_module, render::presentation_module, animation::animation_module>;
+  using dependencies = core::dependency_list<platform::platform_module, filesystem::filesystem_module, scenes::scenes_module, physics::physics_module, canvas::canvas_module, render::presentation_module, animation::animation_module>;
 
   scripting_module();
 

@@ -2,16 +2,20 @@
 // Copyright (c) 2026 Jonas Kabelitz
 #include <editor/panels/project_settings_panel.hpp>
 
+#include <libsbx/utility/overload.hpp>
 #include <libsbx/utility/profiler.hpp>
+#include <libsbx/utility/title_case.hpp>
 
 #include <algorithm>
 #include <array>
 #include <cfloat>
+#include <cctype>
 #include <cstring>
 #include <filesystem>
 #include <optional>
 #include <string>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include <fmt/format.h>
@@ -22,6 +26,12 @@
 #include <libsbx/core/project.hpp>
 
 #include <libsbx/graphics/graphics_module.hpp>
+
+#include <libsbx/input/input_module.hpp>
+
+#include <libsbx/platform/input.hpp>
+
+#include <libsbx/reflection/enum.hpp>
 
 #include <libsbx/math/uuid.hpp>
 #include <libsbx/math/vector3.hpp>
@@ -85,6 +95,11 @@ auto project_settings_panel::draw(editor_state& state) -> void {
 
     if (ImGui::BeginTabItem("Rendering")) {
       _draw_rendering_tab();
+      ImGui::EndTabItem();
+    }
+
+    if (ImGui::BeginTabItem("Input Map")) {
+      _draw_input_map_tab(state);
       ImGui::EndTabItem();
     }
 
@@ -698,6 +713,412 @@ auto project_settings_panel::_draw_layers_tab() -> void {
   }
 
   ImGui::EndChild();
+}
+
+auto contains_ignoring_case(std::string_view text, std::string_view part) -> bool {
+  const auto lower = [](char character) { return static_cast<char>(std::tolower(static_cast<unsigned char>(character))); };
+
+  return std::ranges::search(text, part, {}, lower, lower).begin() != text.end() || part.empty();
+}
+
+auto is_builtin_action(std::string_view name) -> bool {
+  return name.starts_with("ui_");
+}
+
+// A combo over a named enum's values; aliases (mouse_button::one and left) are listed once, under the name to_string gives.
+template<sbx::reflection::named_enum Enum>
+auto enum_combo(const char* label, Enum& value) -> bool {
+  auto changed = false;
+
+  if (ImGui::BeginCombo(label, sbx::utility::title_case(sbx::reflection::to_string(value)).c_str())) {
+    auto listed = std::vector<Enum>{};
+
+    sbx::reflection::for_each<Enum>([&](std::string_view, Enum entry) {
+      if (std::ranges::contains(listed, entry)) {
+        return;
+      }
+
+      listed.push_back(entry);
+
+      if (ImGui::Selectable(sbx::utility::title_case(sbx::reflection::to_string(entry)).c_str(), entry == value)) {
+        value = entry;
+        changed = true;
+      }
+    });
+
+    ImGui::EndCombo();
+  }
+
+  return changed;
+}
+
+auto modifier_checkboxes(sbx::platform::input_mod& modifiers) -> void {
+  struct entry {
+    const char* label;
+    sbx::platform::input_mod modifier;
+  }; // struct entry
+
+  static constexpr auto entries = std::array<entry, 4u>{
+    entry{"Ctrl", sbx::platform::input_mod::control},
+    entry{"Shift", sbx::platform::input_mod::shift},
+    entry{"Alt", sbx::platform::input_mod::alt},
+    entry{"Super", sbx::platform::input_mod::super}
+  };
+
+  for (const auto& [label, modifier] : entries) {
+    auto bits = std::to_underlying(modifiers);
+    auto is_set = (bits & std::to_underlying(modifier)) != 0;
+
+    if (ImGui::Checkbox(label, &is_set)) {
+      bits = is_set ? bits | std::to_underlying(modifier) : bits & ~std::to_underlying(modifier);
+      modifiers = static_cast<sbx::platform::input_mod>(bits);
+    }
+
+    ImGui::SameLine();
+  }
+
+  ImGui::NewLine();
+}
+
+auto device_combo(std::int32_t& device) -> void {
+  const auto label = [](std::int32_t value) {
+    return value == sbx::input::any_device ? std::string{"All Devices"} : fmt::format("Device {}", value);
+  };
+
+  if (ImGui::BeginCombo("Device", label(device).c_str())) {
+    for (auto value = sbx::input::any_device; value < sbx::platform::input::gamepad_count; ++value) {
+      if (ImGui::Selectable(label(value).c_str(), value == device)) {
+        device = value;
+      }
+    }
+
+    ImGui::EndCombo();
+  }
+}
+
+auto project_settings_panel::_draw_input_map_tab(editor_state& state) -> void {
+  auto& project = sbx::core::engine::project();
+  auto map = project.input_map();
+
+  auto changed = false;
+  auto commit = false;
+  auto erase_action = std::optional<std::uint64_t>{};
+  auto erase_event = std::optional<std::pair<std::uint64_t, sbx::input::input_event>>{};
+
+  ImGui::TextDisabled("Scripts query actions by name (Input.IsActionPressed). Players can rebind them at runtime through InputMap.");
+
+  ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14.0f);
+  const auto add_by_enter = ImGui::InputTextWithHint("##new_action", "New action name", _new_action_name.data(), _new_action_name.size(), ImGuiInputTextFlags_EnterReturnsTrue);
+
+  ImGui::SameLine();
+
+  ImGui::BeginDisabled(_new_action_name[0] == '\0' || map.has_action(std::string_view{_new_action_name.data()}));
+
+  if (ImGui::Button(ICON_MDI_PLUS " Add") || (add_by_enter && _new_action_name[0] != '\0')) {
+    if (map.add_action(_new_action_name.data())) {
+      _new_action_name.fill('\0');
+      changed = commit = true;
+    }
+  }
+
+  ImGui::EndDisabled();
+
+  ImGui::SameLine();
+  ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12.0f);
+  ImGui::InputTextWithHint("##filter", ICON_MDI_MAGNIFY " Filter", _input_filter.data(), _input_filter.size());
+
+  ImGui::SameLine();
+  ImGui::Checkbox("Show Built-in Actions", &_show_builtin_actions);
+
+  if (ImGui::BeginTable("##input_map", 3, ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY)) {
+    ImGui::TableSetupColumn("Action", ImGuiTableColumnFlags_WidthStretch);
+    ImGui::TableSetupColumn("Deadzone", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 8.0f);
+    ImGui::TableSetupColumn("##buttons", ImGuiTableColumnFlags_WidthFixed);
+    ImGui::TableSetupScrollFreeze(0, 1);
+    ImGui::TableHeadersRow();
+
+    for (const auto& action : map.actions()) {
+      const auto is_builtin = is_builtin_action(action.name);
+
+      if ((is_builtin && !_show_builtin_actions) || !contains_ignoring_case(action.name, _input_filter.data())) {
+        continue;
+      }
+
+      ImGui::PushID(static_cast<int>(action.hash ^ (action.hash >> 32u)));
+      ImGui::TableNextRow();
+      ImGui::TableNextColumn();
+
+      const auto is_open = ImGui::TreeNodeEx("##action", ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_AllowOverlap | (action.events.empty() ? ImGuiTreeNodeFlags_Leaf : ImGuiTreeNodeFlags_None));
+
+      ImGui::SameLine();
+
+      if (_renaming_action == action.hash) {
+        ImGui::SetNextItemWidth(-FLT_MIN);
+
+        if (ImGui::IsWindowAppearing() || !ImGui::IsAnyItemActive()) {
+          ImGui::SetKeyboardFocusHere();
+        }
+
+        ImGui::InputText("##rename", _rename_text.data(), _rename_text.size(), ImGuiInputTextFlags_AutoSelectAll);
+
+        if (ImGui::IsItemDeactivated()) {
+          if (_rename_text[0] != '\0' && map.rename_action(sbx::input::action_id::from_hash(action.hash), _rename_text.data())) {
+            changed = commit = true;
+          }
+
+          _renaming_action.reset();
+        }
+      } else {
+        ImGui::TextUnformatted(action.name.c_str());
+
+        if (!is_builtin && ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
+          _renaming_action = action.hash;
+          _rename_text.fill('\0');
+          std::strncpy(_rename_text.data(), action.name.c_str(), _rename_text.size() - 1u);
+        }
+
+        if (!is_builtin && ImGui::IsItemHovered()) {
+          ImGui::SetTooltip("Double-click to rename");
+        }
+      }
+
+      ImGui::TableNextColumn();
+      ImGui::SetNextItemWidth(-FLT_MIN);
+
+      auto deadzone = action.deadzone;
+
+      if (ImGui::SliderFloat("##deadzone", &deadzone, 0.0f, 1.0f, "%.2f")) {
+        map.set_deadzone(sbx::input::action_id::from_hash(action.hash), deadzone);
+        changed = true;
+      }
+
+      commit |= ImGui::IsItemDeactivatedAfterEdit();
+
+      ImGui::TableNextColumn();
+
+      if (ImGui::SmallButton(ICON_MDI_PLUS)) {
+        _binding = binding_edit{action.hash, std::nullopt, std::nullopt};
+        _open_binding_popup = true;
+      }
+
+      if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("Add an input");
+      }
+
+      if (!is_builtin) {
+        ImGui::SameLine();
+
+        if (ImGui::SmallButton(ICON_MDI_DELETE)) {
+          erase_action = action.hash;
+        }
+
+        if (ImGui::IsItemHovered()) {
+          ImGui::SetTooltip("Delete the action");
+        }
+      }
+
+      if (is_open) {
+        for (auto index = std::size_t{0u}; index < action.events.size(); ++index) {
+          const auto& event = action.events[index];
+
+          ImGui::PushID(static_cast<int>(index));
+          ImGui::TableNextRow();
+          ImGui::TableNextColumn();
+          ImGui::Indent();
+          ImGui::TextUnformatted(sbx::input::to_display_string(event).c_str());
+          ImGui::Unindent();
+          ImGui::TableNextColumn();
+          ImGui::TableNextColumn();
+
+          if (ImGui::SmallButton(ICON_MDI_PENCIL)) {
+            _binding = binding_edit{action.hash, event, event};
+            _open_binding_popup = true;
+          }
+
+          if (ImGui::IsItemHovered()) {
+            ImGui::SetTooltip("Change this input");
+          }
+
+          ImGui::SameLine();
+
+          if (ImGui::SmallButton(ICON_MDI_DELETE)) {
+            erase_event = std::pair{action.hash, event};
+          }
+
+          if (ImGui::IsItemHovered()) {
+            ImGui::SetTooltip("Remove this input");
+          }
+
+          ImGui::PopID();
+        }
+
+        ImGui::TreePop();
+      }
+
+      ImGui::PopID();
+    }
+
+    ImGui::EndTable();
+  }
+
+  if (erase_action) {
+    map.erase_action(sbx::input::action_id::from_hash(*erase_action));
+    changed = commit = true;
+  }
+
+  if (erase_event) {
+    map.erase_event(sbx::input::action_id::from_hash(erase_event->first), erase_event->second);
+    changed = commit = true;
+  }
+
+  if (changed) {
+    project.set_input_map(std::move(map));
+  }
+
+  if (commit) {
+    project.save();
+  }
+
+  _draw_binding_popup(state);
+}
+
+auto project_settings_panel::_draw_binding_popup(editor_state& state) -> void {
+  static constexpr auto popup_name = "Bind Input";
+
+  if (_open_binding_popup) {
+    _open_binding_popup = false;
+    ImGui::OpenPopup(popup_name);
+  }
+
+  if (!ImGui::BeginPopupModal(popup_name, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoNav)) {
+    return;
+  }
+
+  state.actions.capture_this_frame();
+
+  ImGui::TextUnformatted("Press a key or a gamepad button, or move a stick.");
+  ImGui::TextDisabled("For mouse buttons and the wheel, click or scroll inside the box.");
+
+  const auto box_size = ImVec2{ImGui::GetFontSize() * 24.0f, ImGui::GetFontSize() * 3.0f};
+  const auto box_origin = ImGui::GetCursorScreenPos();
+
+  ImGui::InvisibleButton("##listen", box_size, ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight | ImGuiButtonFlags_MouseButtonMiddle);
+
+  const auto is_box_hovered = ImGui::IsItemHovered();
+
+  const auto label = _binding.event ? sbx::input::to_display_string(*_binding.event) : std::string{"Waiting for input..."};
+  auto* draw_list = ImGui::GetWindowDrawList();
+
+  draw_list->AddRect(box_origin, ImVec2{box_origin.x + box_size.x, box_origin.y + box_size.y}, ImGui::GetColorU32(is_box_hovered ? ImGuiCol_ButtonHovered : ImGuiCol_Border), ImGui::GetStyle().FrameRounding, 0, 2.0f);
+
+  const auto text_size = ImGui::CalcTextSize(label.c_str());
+
+  draw_list->AddText(ImVec2{box_origin.x + (box_size.x - text_size.x) * 0.5f, box_origin.y + (box_size.y - text_size.y) * 0.5f}, ImGui::GetColorU32(_binding.event ? ImGuiCol_Text : ImGuiCol_TextDisabled), label.c_str());
+
+  if (const auto& pressed = sbx::core::engine::get_module<sbx::input::input_module>().pressed_event()) {
+    const auto is_mouse = std::holds_alternative<sbx::input::mouse_button_event>(*pressed) || std::holds_alternative<sbx::input::mouse_wheel_event>(*pressed);
+
+    if (!is_mouse || is_box_hovered) {
+      _binding.event = *pressed;
+    }
+  }
+
+  ImGui::SeparatorText("Or pick it");
+
+  constexpr auto kinds = std::array<const char*, 5u>{"Key", "Mouse Button", "Mouse Wheel", "Gamepad Button", "Gamepad Axis"};
+
+  auto kind = _binding.event ? static_cast<int>(_binding.event->index()) : -1;
+
+  ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12.0f);
+
+  if (ImGui::BeginCombo("Type", kind >= 0 ? kinds[static_cast<std::size_t>(kind)] : "None")) {
+    for (auto index = std::size_t{0u}; index < kinds.size(); ++index) {
+      if (ImGui::Selectable(kinds[index], static_cast<int>(index) == kind)) {
+        switch (index) {
+          case 0u: _binding.event = sbx::input::key_event{sbx::platform::key::space}; break;
+          case 1u: _binding.event = sbx::input::mouse_button_event{}; break;
+          case 2u: _binding.event = sbx::input::mouse_wheel_event{}; break;
+          case 3u: _binding.event = sbx::input::gamepad_button_event{}; break;
+          default: _binding.event = sbx::input::gamepad_axis_event{}; break;
+        }
+      }
+    }
+
+    ImGui::EndCombo();
+  }
+
+  if (_binding.event) {
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12.0f);
+
+    std::visit(sbx::utility::overload(
+      [](sbx::input::key_event& key) {
+        enum_combo("Key", key.key);
+        modifier_checkboxes(key.modifiers);
+      },
+      [](sbx::input::mouse_button_event& button) {
+        enum_combo("Button", button.button);
+        modifier_checkboxes(button.modifiers);
+      },
+      [](sbx::input::mouse_wheel_event& wheel) {
+        enum_combo("Direction", wheel.direction);
+        modifier_checkboxes(wheel.modifiers);
+      },
+      [](sbx::input::gamepad_button_event& button) {
+        enum_combo("Button", button.button);
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12.0f);
+        device_combo(button.device);
+      },
+      [](sbx::input::gamepad_axis_event& axis) {
+        enum_combo("Axis", axis.axis);
+
+        auto is_negative = axis.direction < 0.0f;
+
+        if (ImGui::RadioButton("Negative", is_negative)) {
+          axis.direction = -1.0f;
+        }
+
+        ImGui::SameLine();
+
+        if (ImGui::RadioButton("Positive", !is_negative)) {
+          axis.direction = 1.0f;
+        }
+
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12.0f);
+        device_combo(axis.device);
+      }
+    ), *_binding.event);
+  }
+
+  ImGui::Separator();
+
+  ImGui::BeginDisabled(!_binding.event);
+
+  if (ImGui::Button("OK", ImVec2{ImGui::GetFontSize() * 6.0f, 0.0f})) {
+    auto& project = sbx::core::engine::project();
+    auto map = project.input_map();
+    const auto action = sbx::input::action_id::from_hash(_binding.action);
+
+    if (_binding.replaces) {
+      map.erase_event(action, *_binding.replaces);
+    }
+
+    map.add_event(action, *_binding.event);
+
+    project.set_input_map(std::move(map));
+    project.save();
+
+    ImGui::CloseCurrentPopup();
+  }
+
+  ImGui::EndDisabled();
+
+  ImGui::SameLine();
+
+  if (ImGui::Button("Cancel", ImVec2{ImGui::GetFontSize() * 6.0f, 0.0f})) {
+    ImGui::CloseCurrentPopup();
+  }
+
+  ImGui::EndPopup();
 }
 
 } // namespace editor

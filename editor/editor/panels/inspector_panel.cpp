@@ -42,6 +42,7 @@
 #include <editor/commands/script_commands.hpp>
 
 #include <editor/panels/inspector_component_registry.hpp>
+#include <editor/panels/inspector_component_sections.hpp>
 #include <editor/panels/inspector_script_section.hpp>
 
 #include <editor/widgets/prefab_override_menu.hpp>
@@ -647,6 +648,8 @@ auto inspector_panel::draw(editor_state& state) -> void {
   ImGui::End();
 
   ImGui::PopStyleVar(); // WindowPadding
+
+  draw_populate_surface_window(state);
 }
 
 } // namespace editor

@@ -74,7 +74,7 @@ class LibsbxConan(ConanFile):
         self.requires("dr_libs/cci.20230529")
         self.requires("fastgltf/0.9.0")
         self.requires("fmt/12.1.0", transitive_headers=True)
-        self.requires("glfw/3.3.8", transitive_headers=True)
+        self.requires("glfw/3.4", transitive_headers=True)
         self.requires("imgui-node-editor/0.9.2-docking")
         self.requires("imgui/1.92.9b-docking", transitive_headers=True)
         self.requires("imguizmo/1.10-docking", transitive_headers=True)

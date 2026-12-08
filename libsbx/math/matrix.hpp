@@ -338,7 +338,7 @@ template<std::size_t Columns, std::size_t Rows, scalar Lhs, scalar Rhs>
 [[nodiscard]] constexpr auto operator==(const basic_matrix<Columns, Rows, Lhs>& lhs, const basic_matrix<Columns, Rows, Rhs>& rhs) noexcept -> bool;
 
 /**
- * @brief Checks whether two matrices are equal, element by element, like Godot's Basis::is_equal_approx() in comparison::approximate mode.
+ * @brief Checks whether two matrices are equal, element by element, within a relative tolerance in comparison::approximate mode.
  *
  * @tparam Mode How to compare elements; approximate by default.
  * @tparam Lhs Left-hand matrix type.

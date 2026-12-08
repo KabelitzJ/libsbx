@@ -26,7 +26,7 @@ auto draw_view_gizmo(const ImVec2& viewport_origin, const ImVec2& viewport_size)
  */
 auto request_view_snap(const sbx::math::vector3& look_from_direction) -> void;
 
-/** @brief Points the editor camera at the world origin from its current direction and distance (Godot's Focus Origin). */
+/** @brief Points the editor camera at the world origin from its current direction and distance (Focus Origin). */
 auto focus_origin() -> void;
 
 } // namespace editor

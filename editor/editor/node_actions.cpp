@@ -279,7 +279,7 @@ auto focus_selection(editor_state& state, sbx::scenes::scene& scene) -> void {
 }
 
 auto focus_or_follow_selection(editor_state& state, sbx::scenes::scene& scene) -> void {
-  // Godot: Focus Selection pressed twice follows the selection until the camera is moved by hand.
+  // Focus Selection pressed twice follows the selection until the camera is moved by hand.
   constexpr auto double_press_seconds = 0.5;
 
   const auto now = ImGui::GetTime();

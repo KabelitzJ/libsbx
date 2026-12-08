@@ -5,10 +5,12 @@
 
 #include <cinttypes>
 
+#include <libsbx/reflection/enum.hpp>
+
 namespace sbx::platform {
 
 // Values match the glfw buttons; verified by static_asserts in window.cpp.
-enum class mouse_button : std::int32_t {
+enum class [[=reflection::named]] mouse_button : std::int32_t {
   one = 0,
   two = 1,
   three = 2,

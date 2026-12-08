@@ -69,7 +69,7 @@ using selection = std::variant<empty_selection, node_selection, asset_selection>
 
 /** @brief Which handles the viewport gizmo shows for the current selection. */
 enum class gizmo_operation {
-  select, // no gizmo: clicks only select, like Godot's Q
+  select, // no gizmo: clicks only select (Q)
   translate,
   rotate,
   scale,
@@ -108,7 +108,7 @@ struct editor_state {
   gizmo_operation current_gizmo_operation{gizmo_operation::translate};
   gizmo_mode current_gizmo_mode{gizmo_mode::world};
 
-  // Gizmo drags snap by the Preferences steps while on; holding Ctrl inverts it for a drag, like Godot.
+  // Gizmo drags snap by the Preferences steps while on; holding Ctrl inverts it for a drag.
   bool is_snap_enabled{false};
 
   // Dropped meshes and prefabs stand on the surface under the cursor, rotated to its normal.

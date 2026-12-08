@@ -21,8 +21,7 @@ namespace sbx::scenes {
  * transform relative to the renderer's node, as the top three rows of a 4x4 matrix (row i =
  * (m_i0, m_i1, m_i2, translation_i)), plus two values the material's shader reads per instance --
  * `color` (multiplied into the vertex colour by the engine's shaders; white = unchanged) and
- * `custom_data` (anything the shader wants; the engine ignores it). Godot's MultiMesh
- * instance_color / instance_custom_data.
+ * `custom_data` (anything the shader wants; the engine ignores it).
  */
 struct instance_data {
   math::vector4 rows[3];

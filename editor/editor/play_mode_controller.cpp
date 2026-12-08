@@ -5,6 +5,8 @@
 #include <libsbx/core/engine.hpp>
 #include <libsbx/core/project.hpp>
 
+#include <libsbx/platform/platform_module.hpp>
+
 #include <libsbx/scenes/scenes_module.hpp>
 #include <libsbx/scenes/scene_serializer.hpp>
 
@@ -32,7 +34,7 @@ auto play_mode_controller::enter_play_mode() -> void {
   auto& scripting_module = sbx::core::engine::get_module<sbx::scripting::scripting_module>();
 
   if (!scripting_module.last_compile_succeeded()) {
-    sbx::utility::logger<"scripting">::error("Cannot enter Play mode — scripts have compile errors. See the Console for details.");
+    sbx::utility::logger<"scripting">::error("Cannot enter Play mode: scripts have compile errors. See the Console for details.");
 
     return;
   }
@@ -65,6 +67,8 @@ auto play_mode_controller::exit_play_mode() -> void {
   scenes_module.restore_scene_set(_scene_set_snapshot);
 
   std::filesystem::remove(_snapshot_path());
+
+  sbx::core::engine::get_module<sbx::platform::platform_module>().window().set_mouse_mode(sbx::platform::mouse_mode::visible);
 
   // GPU-path particles aren't part of the reloaded scene snapshot (they're pure render-side
   // pool state, see particles::particle_emitter::slot) -- particles_module's own stopped-cleanup only

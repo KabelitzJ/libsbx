@@ -5,10 +5,12 @@
 
 #include <cinttypes>
 
+#include <libsbx/reflection/enum.hpp>
+
 namespace sbx::platform {
 
 // Values match the glfw key codes; verified by static_asserts in window.cpp.
-enum class key : std::int32_t {
+enum class [[=reflection::named]] key : std::int32_t {
   unknown = -1,
   space = 32,
   apostrophe = 39,

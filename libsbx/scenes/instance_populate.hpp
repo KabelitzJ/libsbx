@@ -14,7 +14,7 @@
 
 namespace sbx::scenes {
 
-/** @brief The axis of the source mesh that points away from the surface, like Godot's Mesh Up Axis. */
+/** @brief The axis of the source mesh that points away from the surface. */
 enum class populate_up_axis : std::uint8_t {
   x,
   y,
@@ -29,7 +29,7 @@ struct populate_triangle {
   math::vector3 normal{0.0f, 1.0f, 0.0f};
 }; // struct populate_triangle
 
-/** @brief Godot's Populate MultiMesh options, plus a seed so a result can be reproduced. */
+/** @brief Options for scattering instances over a surface, plus a seed so a result can be reproduced. */
 struct populate_options {
   std::uint32_t amount{128u};
   populate_up_axis mesh_up_axis{populate_up_axis::y};

@@ -23,6 +23,8 @@
 
 #include <libsbx/graphics/graphics_module.hpp>
 
+#include <libsbx/input/input_module.hpp>
+
 #include <libsbx/render/scene_renderer_module.hpp>
 #include <libsbx/render/ui/ui_module.hpp>
 #include <libsbx/render/ui/widgets/asset_tile.hpp>
@@ -147,6 +149,19 @@ auto draw_viewport_window(editor_state& state, const sbx::graphics::sampler& sam
       draw_character_controller_gizmo(state);
       draw_volume_gizmos(state);
       draw_animator_ik_gizmo(state);
+    } else {
+      // Whether the game gets input, which needs the Viewport to have focus while it runs.
+      const auto has_input = sbx::core::engine::get_module<sbx::input::input_module>().is_game_input_enabled();
+      const auto* icon = has_input ? ICON_MDI_GAMEPAD_VARIANT : ICON_MDI_GAMEPAD_VARIANT_OUTLINE;
+      const auto icon_size = ImGui::CalcTextSize(icon);
+      const auto margin = ImGui::GetFontSize() * 0.5f;
+      const auto icon_origin = ImVec2{image_origin.x + available.x - icon_size.x - margin, image_origin.y + margin};
+
+      ImGui::GetWindowDrawList()->AddText(icon_origin, ImGui::GetColorU32(has_input ? ImGuiCol_Text : ImGuiCol_TextDisabled), icon);
+
+      if (ImGui::IsMouseHoveringRect(icon_origin, ImVec2{icon_origin.x + icon_size.x, icon_origin.y + icon_size.y})) {
+        ImGui::SetTooltip(has_input ? "The game has input" : "The game has no input: click the Viewport to give it focus");
+      }
     }
 
     // A click on the scene itself (not a toolbar, gizmo or icon): vertex snap with V held, the ruler while active, otherwise selection.

@@ -133,7 +133,7 @@ auto action_registry::dispatch(std::span<const action_context> active_contexts, 
   // A mark nobody consumed within a frame (its panel is closed) must not fire later.
   std::erase_if(_triggers, [](const trigger& entry) { return entry.frame < ImGui::GetFrameCount() - 1; });
 
-  if (_is_capturing || ImGui::GetIO().WantTextInput) {
+  if (_capture_frame >= ImGui::GetFrameCount() - 1 || ImGui::GetIO().WantTextInput) {
     return;
   }
 

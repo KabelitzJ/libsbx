@@ -105,6 +105,10 @@ auto project::load(const std::filesystem::path& file) -> project {
     }
   }
 
+  if (const auto input_node = node["input"]) {
+    result.set_input_map(input::input_map::read(input_node));
+  }
+
   if (const auto rendering_node = node["rendering"]) {
     result._msaa_samples = rendering_node["msaa_samples"].as<std::uint32_t>(result._msaa_samples);
     result._lod_bias = rendering_node["lod_bias"].as<std::float_t>(result._lod_bias);
@@ -306,6 +310,9 @@ auto project::save(const std::filesystem::path& file) const -> void {
   emitter << YAML::Key << "lod_bias" << YAML::Value << _lod_bias;
   emitter << YAML::Key << "occlusion_culling" << YAML::Value << _occlusion_culling;
   emitter << YAML::EndMap;
+
+  emitter << YAML::Key << "input" << YAML::Value;
+  _input_map.write(emitter);
 
   emitter << YAML::EndMap;
   emitter << YAML::EndMap;

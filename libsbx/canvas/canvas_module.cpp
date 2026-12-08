@@ -3,11 +3,14 @@
 #include <libsbx/canvas/canvas_module.hpp>
 
 #include <algorithm>
+#include <limits>
 #include <cmath>
 #include <utility>
 #include <vector>
 
 #include <libsbx/utility/profiler.hpp>
+
+#include <libsbx/input/input_module.hpp>
 
 #include <libsbx/platform/input.hpp>
 #include <libsbx/platform/mouse_button.hpp>
@@ -26,6 +29,22 @@
 #include <libsbx/canvas/component_registration.hpp>
 
 namespace sbx::canvas {
+
+auto has_game_input() -> bool {
+  return core::engine::get_module<input::input_module>().is_game_input_enabled();
+}
+
+auto is_left_pressed() -> bool {
+  return has_game_input() && platform::input::is_mouse_button_pressed(platform::mouse_button::left);
+}
+
+auto is_left_released() -> bool {
+  return has_game_input() && platform::input::is_mouse_button_released(platform::mouse_button::left);
+}
+
+auto game_scroll_delta() -> math::vector2 {
+  return has_game_input() ? platform::input::scroll_delta() : math::vector2{};
+}
 
 canvas_module::canvas_module() {
   sbx::canvas::register_components(core::engine::get_module<scenes::scenes_module>().components());
@@ -62,6 +81,9 @@ auto canvas_module::update() -> void {
   for (auto&& [entity, button] : scene.query<ui_button>().each()) {
     button.was_clicked = false;
   }
+
+  _selectables.clear();
+  _is_focus_claimed = false;
 
   auto canvases = std::vector<std::pair<scenes::node, canvas>>{};
 
@@ -238,6 +260,162 @@ auto canvas_module::update() -> void {
       _visit(scene, scene.node_of(child_entity), root_rect, root_state, screen_size, virtual_mouse_position, white_texture_index, scale_factor, nullptr, &world_mvp, mask_clip_supported);
     }
   }
+
+  _navigate(scene);
+}
+
+auto canvas_module::_navigate(scenes::scene& scene) -> void {
+  if (!std::ranges::contains(_selectables, _focused, &selectable::id)) {
+    _focused = math::uuid::nil();
+  }
+
+  if (is_left_pressed() && !_is_focus_claimed) {
+    _focused = math::uuid::nil();
+  }
+
+  if (_selectables.empty()) {
+    return;
+  }
+
+  const auto& actions = core::engine::get_module<input::input_module>().actions();
+  const auto current = std::ranges::find(_selectables, _focused, &selectable::id);
+  const auto has_focus = current != _selectables.end();
+
+  const auto is_next = actions.is_action_just_pressed("ui_focus_next", true);
+
+  if (is_next || actions.is_action_just_pressed("ui_focus_prev", true)) {
+    const auto count = static_cast<std::ptrdiff_t>(_selectables.size());
+
+    if (!has_focus) {
+      _focused = is_next ? _selectables.front().id : _selectables.back().id;
+    } else {
+      const auto index = std::distance(_selectables.begin(), current);
+
+      _focused = _selectables[static_cast<std::size_t>((index + (is_next ? 1 : count - 1)) % count)].id;
+    }
+
+    return;
+  }
+
+  auto move = math::vector2{};
+
+  if (actions.is_action_just_pressed("ui_left")) {
+    move = math::vector2{-1.0f, 0.0f};
+  } else if (actions.is_action_just_pressed("ui_right")) {
+    move = math::vector2{1.0f, 0.0f};
+  } else if (actions.is_action_just_pressed("ui_up")) {
+    move = math::vector2{0.0f, -1.0f};
+  } else if (actions.is_action_just_pressed("ui_down")) {
+    move = math::vector2{0.0f, 1.0f};
+  }
+
+  if (move.x() != 0.0f || move.y() != 0.0f) {
+    if (!has_focus) {
+      _focused = _selectables.front().id;
+
+      return;
+    }
+
+    auto node = scene.find(_focused);
+
+    if (auto slider = node.try_get_component<ui_slider>()) {
+      const auto is_horizontal = slider->direction == slider_direction::horizontal;
+
+      if (is_horizontal ? move.x() != 0.0f : move.y() != 0.0f) {
+        const auto step = slider->whole_numbers ? 1.0f : (slider->max_value - slider->min_value) * 0.1f;
+        const auto sign = is_horizontal ? move.x() : -move.y();
+        const auto value = std::clamp(slider->value + sign * step, slider->min_value, slider->max_value);
+
+        if (value != slider->value) {
+          slider->value = value;
+          _on_value_changed.emit(node);
+        }
+
+        return;
+      }
+    }
+
+    auto best = _selectables.end();
+    auto best_score = std::numeric_limits<std::float_t>::max();
+
+    for (auto candidate = _selectables.begin(); candidate != _selectables.end(); ++candidate) {
+      if (candidate == current) {
+        continue;
+      }
+
+      const auto delta = candidate->center - current->center;
+      const auto along = delta.x() * move.x() + delta.y() * move.y();
+
+      if (along <= 0.0f) {
+        continue;
+      }
+
+      const auto across = std::abs(delta.x() * move.y() - delta.y() * move.x());
+      const auto score = along + across * 2.0f;
+
+      if (score < best_score) {
+        best_score = score;
+        best = candidate;
+      }
+    }
+
+    if (best != _selectables.end()) {
+      _focused = best->id;
+    }
+
+    return;
+  }
+
+  if (has_focus && actions.is_action_just_pressed("ui_accept")) {
+    auto node = scene.find(_focused);
+
+    if (auto button = node.try_get_component<ui_button>()) {
+      button->was_clicked = true;
+      _on_button_clicked.emit(node);
+    } else if (auto toggle = node.try_get_component<ui_toggle>()) {
+      _toggle(scene, node, *toggle);
+    }
+  }
+}
+
+auto canvas_module::_toggle(scenes::scene& scene, const scenes::node& node, ui_toggle& toggle) -> void {
+  toggle.is_on = !toggle.is_on;
+
+  if (toggle.is_on && toggle.group != math::uuid::nil()) {
+    for (auto&& [other_entity, other_toggle] : scene.query<ui_toggle>().each()) {
+      if (&other_toggle != &toggle && other_toggle.group == toggle.group) {
+        other_toggle.is_on = false;
+      }
+    }
+  }
+
+  _on_value_changed.emit(node);
+}
+
+auto canvas_module::_add_selectable(const scenes::node& node, const resolved_rect& screen_rect, bool is_over, const math::matrix4x4* world_mvp) -> bool {
+  if (world_mvp == nullptr) {
+    _selectables.push_back(selectable{node.id(), screen_rect.position + screen_rect.size * 0.5f});
+  }
+
+  if (is_over && is_left_pressed()) {
+    _focused = node.id();
+    _is_focus_claimed = true;
+  }
+
+  return node.id() == _focused;
+}
+
+auto canvas_module::_emit_focus_frame(const resolved_rect& screen_rect, std::uint32_t white_texture_index, std::float_t alpha, const math::vector2& screen_size, const math::vector4& clip_rect, const math::matrix4x4* world_mvp) -> void {
+  const auto full_uv_rect = math::vector4{0.0f, 0.0f, 1.0f, 1.0f};
+  const auto color = math::color{1.0f, 1.0f, 1.0f, 0.8f * alpha};
+  const auto thickness = 2.0f;
+  const auto& position = screen_rect.position;
+  const auto& size = screen_rect.size;
+
+  _emit_quad(position, math::vector2{size.x(), thickness}, full_uv_rect, white_texture_index, color, screen_size, clip_rect, world_mvp);
+  _emit_quad(math::vector2{position.x(), position.y() + size.y() - thickness}, math::vector2{size.x(), thickness}, full_uv_rect, white_texture_index, color, screen_size, clip_rect, world_mvp);
+  _emit_quad(position, math::vector2{thickness, size.y()}, full_uv_rect, white_texture_index, color, screen_size, clip_rect, world_mvp);
+  _emit_quad(math::vector2{position.x() + size.x() - thickness, position.y()}, math::vector2{thickness, size.y()}, full_uv_rect, white_texture_index, color, screen_size, clip_rect, world_mvp);
 }
 
 auto canvas_module::_emit_quad(const math::vector2& position, const math::vector2& size, const math::vector4& uv_rect, std::uint32_t texture_index, const math::color& color, const math::vector2& screen_size, const math::vector4& clip_rect, const math::matrix4x4* world_mvp) -> void {
@@ -326,17 +504,20 @@ auto canvas_module::_visit(scenes::scene& scene, scenes::node node, const resolv
 
   if (auto button_component = node.try_get_component<ui_button>()) {
     auto& button = *button_component;
+    auto is_focused = false;
 
     if (button.interactable && state.interactable && state.blocks_raycasts) {
+      is_focused = _add_selectable(node, screen_rect, is_over, world_mvp);
+
       if (is_over) {
         _wants_pointer_capture = true;
 
-        if (platform::input::is_mouse_button_pressed(platform::mouse_button::left)) {
+        if (is_left_pressed()) {
           button.is_pressed = true;
         }
       }
 
-      if (button.is_pressed && platform::input::is_mouse_button_released(platform::mouse_button::left)) {
+      if (button.is_pressed && is_left_released()) {
         button.was_clicked = is_over;
         button.is_pressed = false;
 
@@ -349,10 +530,14 @@ auto canvas_module::_visit(scenes::scene& scene, scenes::node node, const resolv
     }
 
     if (draws_own_graphic) {
-      auto fill_color = button.is_pressed ? button.pressed_color : (button.is_hovered ? button.hovered_color : button.normal_color);
+      auto fill_color = button.is_pressed ? button.pressed_color : (button.is_hovered || is_focused ? button.hovered_color : button.normal_color);
       fill_color.a() *= state.alpha;
 
       _emit_quad(screen_rect.position, screen_rect.size, full_uv_rect, white_texture_index, fill_color, screen_size, state.clip_rect, world_mvp);
+    }
+
+    if (is_focused) {
+      _emit_focus_frame(screen_rect, white_texture_index, state.alpha, screen_size, state.clip_rect, world_mvp);
     }
   } else if (auto image_component = node.try_get_component<ui_image>()) {
     const auto& image = *image_component;
@@ -396,31 +581,24 @@ auto canvas_module::_visit(scenes::scene& scene, scenes::node node, const resolv
     }
   } else if (auto toggle_component = node.try_get_component<ui_toggle>()) {
     auto& toggle = *toggle_component;
+    auto is_focused = false;
 
     if (toggle.interactable && state.interactable && state.blocks_raycasts) {
+      is_focused = _add_selectable(node, screen_rect, is_over, world_mvp);
+
       if (is_over) {
         _wants_pointer_capture = true;
 
-        if (platform::input::is_mouse_button_pressed(platform::mouse_button::left)) {
+        if (is_left_pressed()) {
           toggle.is_pressed = true;
         }
       }
 
-      if (toggle.is_pressed && platform::input::is_mouse_button_released(platform::mouse_button::left)) {
+      if (toggle.is_pressed && is_left_released()) {
         toggle.is_pressed = false;
 
         if (is_over) {
-          toggle.is_on = !toggle.is_on;
-
-          if (toggle.is_on && toggle.group != math::uuid::nil()) {
-            for (auto&& [other_entity, other_toggle] : scene.query<ui_toggle>().each()) {
-              if (&other_toggle != &toggle && other_toggle.group == toggle.group) {
-                other_toggle.is_on = false;
-              }
-            }
-          }
-
-          _on_value_changed.emit(node);
+          _toggle(scene, node, toggle);
         }
       }
     }
@@ -431,19 +609,26 @@ auto canvas_module::_visit(scenes::scene& scene, scenes::node node, const resolv
 
       _emit_quad(screen_rect.position, screen_rect.size, full_uv_rect, white_texture_index, fill_color, screen_size, state.clip_rect, world_mvp);
     }
+
+    if (is_focused) {
+      _emit_focus_frame(screen_rect, white_texture_index, state.alpha, screen_size, state.clip_rect, world_mvp);
+    }
   } else if (auto slider_component = node.try_get_component<ui_slider>()) {
     auto& slider = *slider_component;
+    auto is_focused = false;
 
     if (slider.interactable && state.interactable && state.blocks_raycasts) {
+      is_focused = _add_selectable(node, screen_rect, is_over, world_mvp);
+
       if (is_over) {
         _wants_pointer_capture = true;
 
-        if (platform::input::is_mouse_button_pressed(platform::mouse_button::left)) {
+        if (is_left_pressed()) {
           slider.is_dragging = true;
         }
       }
 
-      if (platform::input::is_mouse_button_released(platform::mouse_button::left)) {
+      if (is_left_released()) {
         slider.is_dragging = false;
       }
 
@@ -494,6 +679,10 @@ auto canvas_module::_visit(scenes::scene& scene, scenes::node node, const resolv
 
       _emit_quad(fill_position, fill_size, full_uv_rect, white_texture_index, fill_tint, screen_size, state.clip_rect, world_mvp);
     }
+
+    if (is_focused) {
+      _emit_focus_frame(screen_rect, white_texture_index, state.alpha, screen_size, state.clip_rect, world_mvp);
+    }
   } else if (auto scrollbar_component = node.try_get_component<ui_scrollbar>()) {
     auto& scrollbar = *scrollbar_component;
 
@@ -501,12 +690,12 @@ auto canvas_module::_visit(scenes::scene& scene, scenes::node node, const resolv
       if (is_over) {
         _wants_pointer_capture = true;
 
-        if (platform::input::is_mouse_button_pressed(platform::mouse_button::left)) {
+        if (is_left_pressed()) {
           scrollbar.is_dragging = true;
         }
       }
 
-      if (platform::input::is_mouse_button_released(platform::mouse_button::left)) {
+      if (is_left_released()) {
         scrollbar.is_dragging = false;
       }
 
@@ -586,7 +775,7 @@ auto canvas_module::_visit(scenes::scene& scene, scenes::node node, const resolv
         const auto max_scroll_y = std::max(0.0f, natural.size.y() - rect.size.y());
 
         if (is_over) {
-          const auto wheel = platform::input::scroll_delta();
+          const auto wheel = game_scroll_delta();
 
           if (scroll.vertical && max_scroll_y > 0.0f) {
             scroll.normalized_position.y() = std::clamp(scroll.normalized_position.y() - wheel.y() * 0.05f, 0.0f, 1.0f);
@@ -596,14 +785,14 @@ auto canvas_module::_visit(scenes::scene& scene, scenes::node node, const resolv
             scroll.normalized_position.x() = std::clamp(scroll.normalized_position.x() + wheel.x() * 0.05f, 0.0f, 1.0f);
           }
 
-          if (platform::input::is_mouse_button_pressed(platform::mouse_button::left)) {
+          if (is_left_pressed()) {
             scroll.is_dragging = true;
             scroll.drag_start_mouse = mouse_position;
             scroll.drag_start_normalized = scroll.normalized_position;
           }
         }
 
-        if (platform::input::is_mouse_button_released(platform::mouse_button::left)) {
+        if (is_left_released()) {
           scroll.is_dragging = false;
         }
 

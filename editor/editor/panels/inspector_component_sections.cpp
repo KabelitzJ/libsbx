@@ -387,16 +387,45 @@ auto populate_triangles_of(sbx::scenes::node renderer_node, sbx::scenes::node ta
   return triangles;
 }
 
-// The Populate Surface window's settings, kept between openings like Godot's dialog.
+// The Populate Surface window's settings, kept between openings.
 struct populate_window_state {
   sbx::math::uuid renderer_node{sbx::math::uuid::nil()};
   sbx::math::uuid target_node{sbx::math::uuid::nil()};
   sbx::scenes::populate_options options{};
   std::string error{};
+  bool is_open{false};
+  bool needs_focus{false};
 }; // struct populate_window_state
 
-auto draw_populate_window(editor_state& state, sbx::scenes::scene& target, populate_window_state& window) -> void {
-  if (!ImGui::BeginPopupModal("Populate Surface", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+auto populate_window() -> populate_window_state& {
+  static auto window = populate_window_state{};
+
+  return window;
+}
+
+auto draw_populate_surface_window(editor_state& state) -> void {
+  auto& window = populate_window();
+
+  if (!window.is_open) {
+    return;
+  }
+
+  auto& target = sbx::core::engine::get_module<sbx::scenes::scenes_module>().active_scene();
+
+  // Closes itself when the node it fills is gone, e.g. deleted or its scene unloaded.
+  if (auto renderer_node = target.find(window.renderer_node); !renderer_node.is_valid() || !renderer_node.has_component<sbx::scenes::instanced_mesh_renderer>()) {
+    window.is_open = false;
+    return;
+  }
+
+  if (window.needs_focus) {
+    ImGui::SetNextWindowFocus();
+    window.needs_focus = false;
+  }
+
+  // Not a modal: the target surface is dragged in from the Hierarchy, which a modal would block.
+  if (!ImGui::Begin("Populate Surface", &window.is_open, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking)) {
+    ImGui::End();
     return;
   }
 
@@ -454,9 +483,7 @@ auto draw_populate_window(editor_state& state, sbx::scenes::scene& target, popul
   if (ImGui::Button("Populate")) {
     auto renderer_node = target.find(window.renderer_node);
 
-    if (!renderer_node.is_valid() || !renderer_node.has_component<sbx::scenes::instanced_mesh_renderer>()) {
-      ImGui::CloseCurrentPopup();
-    } else if (!target_node.is_valid()) {
+    if (!target_node.is_valid()) {
       window.error = "Pick a target surface first.";
     } else {
       const auto triangles = populate_triangles_of(renderer_node, target_node);
@@ -472,7 +499,7 @@ auto draw_populate_window(editor_state& state, sbx::scenes::scene& target, popul
         state.push_command(target, std::make_unique<modify_component_command<sbx::scenes::instanced_mesh_renderer>>(renderer_node.id(), before, renderer, "Populate Surface"));
 
         window.error.clear();
-        ImGui::CloseCurrentPopup();
+        window.is_open = false;
       }
     }
   }
@@ -481,10 +508,10 @@ auto draw_populate_window(editor_state& state, sbx::scenes::scene& target, popul
 
   if (ImGui::Button("Cancel")) {
     window.error.clear();
-    ImGui::CloseCurrentPopup();
+    window.is_open = false;
   }
 
-  ImGui::EndPopup();
+  ImGui::End();
 }
 
 auto draw_instanced_mesh_renderer_section(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node) -> void {
@@ -533,14 +560,14 @@ auto draw_instanced_mesh_renderer_section(editor_state& state, sbx::scenes::scen
 
   ImGui::TextDisabled("%zu instances", count);
 
-  static auto populate_window = populate_window_state{};
-
   ImGui::SameLine();
 
   if (ImGui::SmallButton("Populate...")) {
-    populate_window.renderer_node = node.id();
-    populate_window.error.clear();
-    ImGui::OpenPopup("Populate Surface");
+    auto& window = populate_window();
+    window.renderer_node = node.id();
+    window.error.clear();
+    window.is_open = true;
+    window.needs_focus = true;
   }
 
   if (count > 0u) {
@@ -552,8 +579,6 @@ auto draw_instanced_mesh_renderer_section(editor_state& state, sbx::scenes::scen
       state.push_command(target, std::make_unique<modify_component_command<sbx::scenes::instanced_mesh_renderer>>(node.id(), cleared_before, renderer, "Clear Instances"));
     }
   }
-
-  draw_populate_window(state, target, populate_window);
 }
 
 auto draw_animator_section(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node) -> void {
@@ -1477,7 +1502,7 @@ auto draw_nav_agent_section(editor_state& state, sbx::scenes::scene& target, sbx
   bracket_edit(state, target, node, agent, pending, "Edit Nav Agent");
   ImGui::DragFloat("Base Offset", &agent.base_offset, 0.01f, -5.0f, 5.0f);
   if (ImGui::IsItemHovered()) {
-    ImGui::SetTooltip("How far above the navmesh surface this node's pivot sits — half the height for a capsule centered on its own origin, 0 for a foot-pivoted model.");
+    ImGui::SetTooltip("How far above the navmesh surface this node's pivot sits: half the height for a capsule centered on its own origin, 0 for a foot-pivoted model.");
   }
   bracket_edit(state, target, node, agent, pending, "Edit Nav Agent");
   ImGui::DragFloat("Max Speed", &agent.max_speed, 0.05f, 0.0f, 50.0f);

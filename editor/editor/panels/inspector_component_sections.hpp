@@ -46,6 +46,15 @@ auto draw_ui_toggle_section(editor_state& state, sbx::scenes::scene& target, sbx
 auto draw_ui_slider_section(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node) -> void;
 auto draw_ui_scroll_rect_section(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node) -> void;
 
+/**
+ * @brief Draws the Populate Surface window that an Instanced Mesh Renderer's "Populate..." button opens, if it is open.
+ *
+ * Drawn every frame by the inspector rather than inside the component's section, so it stays open while another node is selected, such as when one is dragged in from the Hierarchy.
+ *
+ * @param state The editor state.
+ */
+auto draw_populate_surface_window(editor_state& state) -> void;
+
 } // namespace editor
 
 #endif // EDITOR_PANELS_INSPECTOR_COMPONENT_SECTIONS_HPP_

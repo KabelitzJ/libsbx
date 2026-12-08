@@ -10,7 +10,7 @@
 
 #include <libsbx/platform/key.hpp>
 #include <libsbx/platform/mouse_button.hpp>
-#include <libsbx/platform/input_action.hpp>
+#include <libsbx/platform/key_action.hpp>
 #include <libsbx/platform/input_mod.hpp>
 
 namespace sbx::platform {
@@ -64,6 +64,12 @@ struct mouse_scrolled_event {
   std::float_t x;
   std::float_t y;
 }; // struct mouse_scrolled_event
+
+/** @brief A gamepad was connected or disconnected. */
+struct gamepad_connection_event {
+  std::int32_t device;
+  bool is_connected;
+}; // struct gamepad_connection_event
 
 /** @brief Files or folders dragged from the OS and dropped onto the window. */
 struct files_dropped_event {

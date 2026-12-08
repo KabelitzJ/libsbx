@@ -250,7 +250,7 @@ TEST(vector_test, equality_is_exact_and_agrees_with_the_hash) {
   }
 }
 
-TEST(vector_test, is_equal_uses_a_relative_tolerance_like_godot) {
+TEST(vector_test, is_equal_uses_a_relative_tolerance) {
   EXPECT_TRUE(is_equal(vector3{1000.0f, 0.0f, 0.0f}, vector3{1000.001f, 0.0f, 0.0f}));
   EXPECT_FALSE(is_equal(vector3{1000.0f, 0.0f, 0.0f}, vector3{1000.1f, 0.0f, 0.0f}));
   EXPECT_TRUE(is_equal(vector2{0.0f, 0.0f}, vector2{0.000001f, -0.000001f}));
@@ -259,7 +259,7 @@ TEST(vector_test, is_equal_uses_a_relative_tolerance_like_godot) {
   EXPECT_FALSE(is_zero(vector4{0.001f, 0.0f, 0.0f, 0.0f}));
 }
 
-TEST(vector_test, scalar_is_equal_matches_godot) {
+TEST(vector_test, scalar_is_equal_uses_a_relative_tolerance) {
   EXPECT_TRUE(is_equal(1.0f, 1.0f + 1e-6f));
   EXPECT_FALSE(is_equal(1.0f, 1.0f + 1e-4f));
   EXPECT_TRUE(is_equal(1e6f, 1e6f + 1.0f));

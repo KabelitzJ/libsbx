@@ -39,6 +39,13 @@ public:
   auto window() -> platform::window&;
 
   /**
+   * @brief Fires when a gamepad connects or disconnects, right after the frame's event poll.
+   *
+   * @return The signal.
+   */
+  auto on_gamepad_connection_changed() -> signals::signal<const gamepad_connection_event&>&;
+
+  /**
    * @brief Vulkan instance extensions the platform needs for surface creation.
    */
   auto required_instance_extensions() const -> std::vector<const char*>;
@@ -47,6 +54,7 @@ private:
 
   context _context;
   platform::window _window;
+  signals::signal<const gamepad_connection_event&> _on_gamepad_connection_changed;
 
 }; // class platform_module
 

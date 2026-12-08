@@ -86,7 +86,7 @@ auto focus_selection(editor_state& state, sbx::scenes::scene& scene) -> void;
 [[nodiscard]] auto subtree_bounds(sbx::scenes::scene& scene, std::span<const sbx::math::uuid> roots) -> sbx::math::volume;
 
 /**
- * @brief Focus Selection: frames the selection, and a second press within half a second keeps the camera following it, like Godot.
+ * @brief Focus Selection: frames the selection, and a second press within half a second keeps the camera following it.
  *
  * @param state The editor state.
  * @param scene The scene.

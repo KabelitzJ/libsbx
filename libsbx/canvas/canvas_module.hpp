@@ -86,9 +86,30 @@ public:
     return _on_value_changed;
   }
 
+  [[nodiscard]] auto focused() const noexcept -> math::uuid {
+    return _focused;
+  }
+
+  auto focus(const math::uuid& id) noexcept -> void {
+    _focused = id;
+  }
+
 private:
 
   auto _visit(scenes::scene& scene, scenes::node node, const resolved_rect& parent_rect, const canvas_inherited_state& inherited, const math::vector2& screen_size, const math::vector2& mouse_position, std::uint32_t white_texture_index, std::float_t scale_factor, const resolved_rect* rect_override, const math::matrix4x4* world_mvp, bool mask_clip_supported) -> void;
+
+  struct selectable {
+    math::uuid id{};
+    math::vector2 center{};
+  }; // struct selectable
+
+  auto _navigate(scenes::scene& scene) -> void;
+
+  auto _toggle(scenes::scene& scene, const scenes::node& node, ui_toggle& toggle) -> void;
+
+  auto _add_selectable(const scenes::node& node, const resolved_rect& screen_rect, bool is_over, const math::matrix4x4* world_mvp) -> bool;
+
+  auto _emit_focus_frame(const resolved_rect& screen_rect, std::uint32_t white_texture_index, std::float_t alpha, const math::vector2& screen_size, const math::vector4& clip_rect, const math::matrix4x4* world_mvp) -> void;
 
   auto _emit_quad(const math::vector2& position, const math::vector2& size, const math::vector4& uv_rect, std::uint32_t texture_index, const math::color& color, const math::vector2& screen_size, const math::vector4& clip_rect, const math::matrix4x4* world_mvp) -> void;
 
@@ -102,6 +123,10 @@ private:
   containers::dense_map<math::uuid, text_shape_cache_entry> _text_shape_cache{};
 
   const scenes::scene* _last_scene{nullptr};
+
+  math::uuid _focused{};
+  std::vector<selectable> _selectables{};
+  bool _is_focus_claimed{false};
 
   layout_resolver _layout_resolver{};
 

@@ -70,7 +70,7 @@ enum class comparison : std::uint8_t {
 /**
  * @brief Checks whether two values are equal.
  *
- * With comparison::approximate, floating-point values may differ by less than max(comparison_epsilon_v * |lhs|, comparison_epsilon_v), like Godot's Math::is_equal_approx(); with comparison::exact, and always for integral types, they must compare equal.
+ * With comparison::approximate, floating-point values may differ by less than max(comparison_epsilon_v * |lhs|, comparison_epsilon_v); with comparison::exact, and always for integral types, they must compare equal.
  *
  * @tparam Mode How to compare; approximate by default.
  * @tparam Type Scalar type.
@@ -86,7 +86,7 @@ template<comparison Mode = comparison::approximate, scalar Type>
 /**
  * @brief Checks whether a value is zero.
  *
- * With comparison::approximate, a floating-point value only has to be below comparison_epsilon_v in magnitude, like Godot's Math::is_zero_approx(); with comparison::exact, and always for integral types, it must compare equal to zero.
+ * With comparison::approximate, a floating-point value only has to be below comparison_epsilon_v in magnitude; with comparison::exact, and always for integral types, it must compare equal to zero.
  *
  * @tparam Mode How to compare; approximate by default.
  * @tparam Type Scalar type.

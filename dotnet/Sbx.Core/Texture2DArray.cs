@@ -5,7 +5,7 @@ namespace Sbx.Core
 
   /**
    * A 2D texture array: one GPU image with a layer per texture, every layer the same size, format
-   * and mip count (Godot's Texture2DArray). Shaders sample it from texture_arrays[] with
+   * and mip count. Shaders sample it from texture_arrays[] with
    * float3(uv, layer) -- each layer keeps its own mips and repeat wrap, unlike an atlas.
    *
    * Built from loaded textures (Create), copied on the GPU at the next upload: keep the layers

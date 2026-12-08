@@ -5,6 +5,7 @@
 
 #include <cmath>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <variant>
 
@@ -17,6 +18,7 @@
 #include <libsbx/signals/signal.hpp>
 
 #include <libsbx/platform/events.hpp>
+#include <libsbx/platform/mouse_mode.hpp>
 
 namespace sbx::platform {
 
@@ -72,6 +74,22 @@ public:
 
   auto is_visible() const noexcept -> bool;
 
+  /**
+   * @brief Shows, hides, locks or confines the cursor.
+   *
+   * mouse_mode::captured hides the cursor and locks it to the window, using raw (unaccelerated) motion where the platform supports it; read movement from input::mouse_delta.
+   *
+   * @param mode The new mode.
+   */
+  auto set_mouse_mode(platform::mouse_mode mode) -> void;
+
+  /**
+   * @brief The cursor's current mode.
+   *
+   * @return The mode set last, mouse_mode::visible by default.
+   */
+  auto mouse_mode() const noexcept -> platform::mouse_mode;
+
   auto on_window_closed() -> signals::signal<const window_closed_event&>&;
 
   auto on_window_moved() -> signals::signal<const window_moved_event&>&;
@@ -104,7 +122,10 @@ private:
 
   handle_type _handle{};
 
-  math::vector2 _last_mouse_position;
+  std::optional<math::vector2> _last_mouse_position;
+
+  platform::mouse_mode _mouse_mode{platform::mouse_mode::visible};
+  GLFWcursor* _hidden_cursor{};
 
   signals::signal<const window_closed_event&> _on_window_closed;
   signals::signal<const window_moved_event&> _on_window_moved;

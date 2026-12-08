@@ -320,7 +320,7 @@ auto draw_gizmo_toolbar(editor_state& state, const ImVec2& viewport_origin) -> b
   action_button("gizmo.local_space");
   action_button("gizmo.snap");
 
-  // The snap steps, next to the toggle, like Godot's Configure Snap.
+  // The snap steps, next to the toggle.
   if (ImGui::Button(ICON_MDI_CHEVRON_DOWN "##snap_steps_button")) {
     ImGui::OpenPopup("##snap_steps");
   }

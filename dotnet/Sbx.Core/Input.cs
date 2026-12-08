@@ -150,8 +150,52 @@ namespace Sbx.Core
     Menu = 348
   }
 
+  /** How the window shows and constrains the cursor. */
+  public enum MouseMode : byte
+  {
+    Visible = 0,
+    Hidden = 1,
+    Captured = 2,
+    Confined = 3,
+    ConfinedHidden = 4
+  }
+
+  /** A gamepad button in the standard (SDL) layout. */
+  public enum GamepadButton
+  {
+    A = 0,
+    B = 1,
+    X = 2,
+    Y = 3,
+    LeftShoulder = 4,
+    RightShoulder = 5,
+    Back = 6,
+    Start = 7,
+    Guide = 8,
+    LeftStick = 9,
+    RightStick = 10,
+    DpadUp = 11,
+    DpadRight = 12,
+    DpadDown = 13,
+    DpadLeft = 14
+  }
+
+  /** A gamepad axis in the standard (SDL) layout. */
+  public enum GamepadAxis
+  {
+    LeftX = 0,
+    LeftY = 1,
+    RightX = 2,
+    RightY = 3,
+    TriggerLeft = 4,
+    TriggerRight = 5
+  }
+
   public static class Input
   {
+    /** The number of gamepad slots; device ids run from 0 to GamepadCount - 1. */
+    public const int GamepadCount = 16;
+
 		public static bool IsKeyPressed(KeyCode keycode)
 		{
 			unsafe { return InternalCalls.Input_IsKeyPressed(keycode); }
@@ -194,6 +238,149 @@ namespace Sbx.Core
       Vector2 scrollDelta;
       unsafe { InternalCalls.Input_ScrollDelta(&scrollDelta); }
       return scrollDelta;
+    }
+
+    /** The cursor's movement this frame in window pixels; keeps reporting movement in MouseMode.Captured. */
+    public static Vector2 MouseDelta()
+    {
+      Vector2 mouseDelta;
+      unsafe { InternalCalls.Input_MouseDelta(&mouseDelta); }
+      return mouseDelta;
+    }
+
+    /** Shows, hides, locks or confines the cursor. In the editor, Escape releases it while the game runs. */
+    public static MouseMode MouseMode
+    {
+      get
+      {
+        unsafe { return InternalCalls.Input_GetMouseMode(); }
+      }
+      set
+      {
+        unsafe { InternalCalls.Input_SetMouseMode(value); }
+      }
+    }
+
+    /** The key's label in the current keyboard layout, for on-screen prompts. KeyCode names physical (US layout) positions. */
+    public static string GetKeyLabel(KeyCode keycode)
+    {
+      unsafe { return (string?)InternalCalls.Input_GetKeyLabel(keycode) ?? string.Empty; }
+    }
+
+    public static bool IsGamepadConnected(int device)
+    {
+      unsafe { return InternalCalls.Input_IsGamepadConnected(device); }
+    }
+
+    /** The device ids of every connected gamepad. */
+    public static int[] GetConnectedGamepads()
+    {
+      var devices = new System.Collections.Generic.List<int>();
+
+      for (var device = 0; device < GamepadCount; ++device)
+      {
+        if (IsGamepadConnected(device))
+        {
+          devices.Add(device);
+        }
+      }
+
+      return devices.ToArray();
+    }
+
+    /** The gamepad's name, or an empty string if none is connected in that slot. */
+    public static string GetGamepadName(int device)
+    {
+      unsafe { return (string?)InternalCalls.Input_GetGamepadName(device) ?? string.Empty; }
+    }
+
+    public static bool IsGamepadButtonPressed(int device, GamepadButton button)
+    {
+      unsafe { return InternalCalls.Input_IsGamepadButtonPressed(device, button); }
+    }
+
+    public static bool IsGamepadButtonDown(int device, GamepadButton button)
+    {
+      unsafe { return InternalCalls.Input_IsGamepadButtonDown(device, button); }
+    }
+
+    public static bool IsGamepadButtonReleased(int device, GamepadButton button)
+    {
+      unsafe { return InternalCalls.Input_IsGamepadButtonReleased(device, button); }
+    }
+
+    /** The axis value with no deadzone: sticks -1 to 1 (positive right and down), triggers 0 to 1. */
+    public static float GetGamepadAxis(int device, GamepadAxis axis)
+    {
+      unsafe { return InternalCalls.Input_GetGamepadAxis(device, axis); }
+    }
+
+    /** Whether the action is held. With exactMatch, a bound key or mouse button only counts with exactly its modifiers held. */
+    public static bool IsActionPressed(InputAction action, bool exactMatch = false)
+    {
+      unsafe { return InternalCalls.Input_IsActionPressed(action.Hash, exactMatch); }
+    }
+
+    /** Whether the action went down this frame; asked from OnFixedUpdate, on the first fixed step after the press. */
+    public static bool IsActionJustPressed(InputAction action, bool exactMatch = false)
+    {
+      unsafe { return InternalCalls.Input_IsActionJustPressed(action.Hash, exactMatch); }
+    }
+
+    /** Whether the action went up this frame; asked from OnFixedUpdate, on the first fixed step after the release. */
+    public static bool IsActionJustReleased(InputAction action, bool exactMatch = false)
+    {
+      unsafe { return InternalCalls.Input_IsActionJustReleased(action.Hash, exactMatch); }
+    }
+
+    /** The action's strength past its deadzone, rescaled to 0 to 1; 0 or 1 for keys and buttons. */
+    public static float GetActionStrength(InputAction action, bool exactMatch = false)
+    {
+      unsafe { return InternalCalls.Input_GetActionStrength(action.Hash, exactMatch); }
+    }
+
+    /** The action's strength with no deadzone. */
+    public static float GetActionRawStrength(InputAction action, bool exactMatch = false)
+    {
+      unsafe { return InternalCalls.Input_GetActionRawStrength(action.Hash, exactMatch); }
+    }
+
+    /** GetActionStrength(positive) - GetActionStrength(negative). */
+    public static float GetAxis(InputAction negative, InputAction positive)
+    {
+      unsafe { return InternalCalls.Input_GetAxis(negative.Hash, positive.Hash); }
+    }
+
+    /** Four actions as a direction with a circular deadzone and a length of at most 1; a negative deadzone averages the actions' deadzones. */
+    public static Vector2 GetVector(InputAction negativeX, InputAction positiveX, InputAction negativeY, InputAction positiveY, float deadzone = -1.0f)
+    {
+      Vector2 result;
+      unsafe { InternalCalls.Input_GetVector(negativeX.Hash, positiveX.Hash, negativeY.Hash, positiveY.Hash, deadzone, &result); }
+      return result;
+    }
+
+    /** This frame's first key, mouse button, wheel turn, gamepad button or stick past half its range, for "press a key to rebind" screens. */
+    public static bool TryGetPressedEvent(out InputEvent? inputEvent)
+    {
+      NativeInputEvent native;
+
+      unsafe
+      {
+        if (!InternalCalls.Input_TryGetPressedEvent(&native))
+        {
+          inputEvent = null;
+          return false;
+        }
+      }
+
+      inputEvent = InputEvent.FromNative(native);
+      return inputEvent != null;
+    }
+
+    /** Adds or replaces mappings in SDL_GameControllerDB format, one per line; true if every line parsed. */
+    public static bool AddGamepadMappings(string mappings)
+    {
+      unsafe { return InternalCalls.Input_AddGamepadMappings(mappings); }
     }
   }
 }

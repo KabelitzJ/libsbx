@@ -179,9 +179,9 @@ public:
     return _recent;
   }
 
-  /** @brief Suspends dispatch while the Shortcuts page records a chord, so pressing it doesn't also run it. */
-  auto set_capturing(bool capturing) noexcept -> void {
-    _is_capturing = capturing;
+  /** @brief Suspends dispatch for this frame and the next while a panel records keys (a shortcut chord, an input binding), so pressing them doesn't also run an action; call it every frame while recording. */
+  auto capture_this_frame() -> void {
+    _capture_frame = ImGui::GetFrameCount();
   }
 
 private:
@@ -195,7 +195,7 @@ private:
   std::unordered_map<std::string, std::vector<ImGuiKeyChord>> _overrides{};
   std::vector<trigger> _triggers{};
   std::vector<std::string> _recent{};
-  bool _is_capturing{false};
+  int _capture_frame{-2};
 
 }; // class action_registry
 

@@ -35,7 +35,7 @@ struct drop_placement {
 [[nodiscard]] auto viewport_drop_placement(editor_state& state, const sbx::math::vector2& position, const sbx::math::vector2u& viewport_size) -> drop_placement;
 
 /**
- * @brief Godot's Snap Object to Floor: drops each selected node straight down until its bounds rest on the surface below; one undo step.
+ * @brief Snap Object to Floor: drops each selected node straight down until its bounds rest on the surface below; one undo step.
  *
  * @param state The editor state.
  * @param scene The scene.

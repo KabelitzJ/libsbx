@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Jonas Kabelitz
 #include <libsbx/platform/window.hpp>
 
+#include <array>
 #include <stdexcept>
 
 #include <fmt/format.h>
@@ -15,8 +16,7 @@
 
 namespace sbx::platform {
 
-window::window(const create_info& create_info)
-: _last_mouse_position{-1.0f, -1.0f} {
+window::window(const create_info& create_info) {
   glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
 
   std::visit([this](const auto& info) {
@@ -86,6 +86,10 @@ window::window(const create_info& create_info)
 }
 
 window::~window() {
+  if (_hidden_cursor) {
+    glfwDestroyCursor(_hidden_cursor);
+  }
+
   glfwDestroyWindow(_handle);
 }
 
@@ -187,6 +191,53 @@ auto window::on_mouse_scrolled() -> signals::signal<const mouse_scrolled_event&>
   return _on_mouse_scrolled;
 }
 
+auto window::set_mouse_mode(platform::mouse_mode mode) -> void {
+  if (mode == _mouse_mode) {
+    return;
+  }
+
+  _mouse_mode = mode;
+
+  if (mode == platform::mouse_mode::confined_hidden && !_hidden_cursor) {
+    auto pixels = std::array<unsigned char, 4u>{};
+    auto image = GLFWimage{1, 1, pixels.data()};
+
+    _hidden_cursor = glfwCreateCursor(&image, 0, 0);
+  }
+
+  if (glfwRawMouseMotionSupported() == GLFW_TRUE) {
+    glfwSetInputMode(_handle, GLFW_RAW_MOUSE_MOTION, mode == platform::mouse_mode::captured ? GLFW_TRUE : GLFW_FALSE);
+  }
+
+  switch (mode) {
+    case platform::mouse_mode::visible: {
+      glfwSetInputMode(_handle, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
+      break;
+    }
+    case platform::mouse_mode::hidden: {
+      glfwSetInputMode(_handle, GLFW_CURSOR, GLFW_CURSOR_HIDDEN);
+      break;
+    }
+    case platform::mouse_mode::captured: {
+      glfwSetInputMode(_handle, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
+      break;
+    }
+    case platform::mouse_mode::confined:
+    case platform::mouse_mode::confined_hidden: {
+      glfwSetInputMode(_handle, GLFW_CURSOR, GLFW_CURSOR_CAPTURED);
+      break;
+    }
+  }
+
+  glfwSetCursor(_handle, mode == platform::mouse_mode::confined_hidden ? _hidden_cursor : nullptr);
+
+  _last_mouse_position.reset();
+}
+
+auto window::mouse_mode() const noexcept -> platform::mouse_mode {
+  return _mouse_mode;
+}
+
 auto window::on_files_dropped() -> signals::signal<const files_dropped_event&>& {
   return _on_files_dropped;
 }
@@ -225,38 +276,42 @@ auto window::_set_callbacks() -> void {
     auto& self = *static_cast<platform::window*>(glfwGetWindowUserPointer(window));
 
     if (action == GLFW_PRESS) {
-      input::_update_key_state(static_cast<platform::key>(key), input_action::press);
+      input::_update_key_state(static_cast<platform::key>(key), key_action::press);
       self._on_key_pressed(key_pressed_event{static_cast<platform::key>(key), static_cast<platform::input_mod>(mods)});
     } else if (action == GLFW_RELEASE) {
-      input::_update_key_state(static_cast<platform::key>(key), input_action::release);
+      input::_update_key_state(static_cast<platform::key>(key), key_action::release);
       self._on_key_released(key_released_event{static_cast<platform::key>(key), static_cast<platform::input_mod>(mods)});
     }
+  });
+
+  // Focus changes and mode switches can warp the cursor; forgetting the last position keeps that jump out of the delta.
+  glfwSetWindowFocusCallback(_handle, [](GLFWwindow* window, [[maybe_unused]] std::int32_t is_focused){
+    auto& self = *static_cast<platform::window*>(glfwGetWindowUserPointer(window));
+
+    self._last_mouse_position.reset();
   });
 
   glfwSetCursorPosCallback(_handle, [](GLFWwindow* window, double x, double y){
     auto& self = *static_cast<platform::window*>(glfwGetWindowUserPointer(window));
 
     const auto mouse_position = math::vector2{static_cast<std::float_t>(x), static_cast<std::float_t>(y)};
+    const auto delta = self._last_mouse_position ? mouse_position - *self._last_mouse_position : math::vector2{};
 
-    if (self._last_mouse_position.x() < 0.0f || self._last_mouse_position.y() < 0.0f) {
-      self._on_mouse_moved(mouse_moved_event{mouse_position.x(), mouse_position.y()});
-    } else {
-      self._on_mouse_moved(mouse_moved_event{mouse_position.x() - self._last_mouse_position.x(), mouse_position.y() - self._last_mouse_position.y()});
-    }
+    self._on_mouse_moved(mouse_moved_event{delta.x(), delta.y()});
 
     self._last_mouse_position = mouse_position;
 
-    input::_update_mouse_position(mouse_position);
+    input::_update_mouse_position(mouse_position, delta);
   });
 
   glfwSetMouseButtonCallback(_handle, [](GLFWwindow* window, std::int32_t button, std::int32_t action, std::int32_t mods){
     auto& self = *static_cast<platform::window*>(glfwGetWindowUserPointer(window));
 
     if (action == GLFW_PRESS) {
-      input::_update_mouse_button_state(static_cast<platform::mouse_button>(button), input_action::press);
+      input::_update_mouse_button_state(static_cast<platform::mouse_button>(button), key_action::press);
       self._on_mouse_button_pressed(mouse_button_pressed_event{static_cast<platform::mouse_button>(button), static_cast<platform::input_mod>(mods)});
     } else if (action == GLFW_RELEASE) {
-      input::_update_mouse_button_state(static_cast<platform::mouse_button>(button), input_action::release);
+      input::_update_mouse_button_state(static_cast<platform::mouse_button>(button), key_action::release);
       self._on_mouse_button_released(mouse_button_released_event{static_cast<platform::mouse_button>(button), static_cast<platform::input_mod>(mods)});
     }
   });

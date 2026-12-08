@@ -19,6 +19,17 @@ namespace Sbx.Core.UI
   public class Canvas : Component
   {
 
+    /**
+     * The node whose UIButton, UIToggle or UISlider has keyboard and gamepad focus, or null.
+     * The ui_* actions move it (arrows, D-pad, left stick, Tab) and ui_accept presses it; a click
+     * focuses what it hits. Set it when a menu opens so a gamepad can drive it straight away.
+     */
+    public static Node? FocusedNode
+    {
+      get { unsafe { var uuid = InternalCalls.Canvas_GetFocused(); return uuid == 0 ? null : Node.Get(uuid); } }
+      set { unsafe { InternalCalls.Canvas_SetFocused(value?.UUID ?? 0); } }
+    }
+
     /** Higher draws on top and wins hit-testing ties -- see canvas_module::update(). */
     public int SortOrder
     {

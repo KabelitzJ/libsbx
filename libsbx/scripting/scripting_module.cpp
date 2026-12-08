@@ -193,6 +193,41 @@ scripting_module::scripting_module() {
   register_internal_call<"Input_IsMouseButtonReleased", &interop::input_is_mouse_button_released>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Input_MousePosition", &interop::input_mouse_position>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Input_ScrollDelta", &interop::input_scroll_delta>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"Input_MouseDelta", &interop::input_mouse_delta>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"Input_GetMouseMode", &interop::input_get_mouse_mode>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"Input_SetMouseMode", &interop::input_set_mouse_mode>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"Input_GetKeyLabel", &interop::input_get_key_label>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"Input_IsGamepadConnected", &interop::input_is_gamepad_connected>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"Input_GetGamepadName", &interop::input_get_gamepad_name>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"Input_IsGamepadButtonPressed", &interop::input_is_gamepad_button_pressed>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"Input_IsGamepadButtonDown", &interop::input_is_gamepad_button_down>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"Input_IsGamepadButtonReleased", &interop::input_is_gamepad_button_released>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"Input_GetGamepadAxis", &interop::input_get_gamepad_axis>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"Input_AddGamepadMappings", &interop::input_add_gamepad_mappings>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"Input_IsActionPressed", &interop::input_is_action_pressed>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"Input_IsActionJustPressed", &interop::input_is_action_just_pressed>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"Input_IsActionJustReleased", &interop::input_is_action_just_released>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"Input_GetActionStrength", &interop::input_get_action_strength>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"Input_GetActionRawStrength", &interop::input_get_action_raw_strength>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"Input_GetAxis", &interop::input_get_axis>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"Input_GetVector", &interop::input_get_vector>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"Input_TryGetPressedEvent", &interop::input_try_get_pressed_event>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"InputEvent_GetDisplayString", &interop::input_event_get_display_string>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"InputMap_AddAction", &interop::input_map_add_action>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"InputMap_EraseAction", &interop::input_map_erase_action>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"InputMap_HasAction", &interop::input_map_has_action>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"InputMap_GetActionCount", &interop::input_map_get_action_count>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"InputMap_GetActionName", &interop::input_map_get_action_name>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"InputMap_ActionAddEvent", &interop::input_map_action_add_event>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"InputMap_ActionEraseEvent", &interop::input_map_action_erase_event>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"InputMap_ActionEraseEvents", &interop::input_map_action_erase_events>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"InputMap_ActionGetEventCount", &interop::input_map_action_get_event_count>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"InputMap_ActionGetEvent", &interop::input_map_action_get_event>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"InputMap_ActionSetDeadzone", &interop::input_map_action_set_deadzone>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"InputMap_ActionGetDeadzone", &interop::input_map_action_get_deadzone>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"InputMap_LoadFromProjectSettings", &interop::input_map_load_from_project_settings>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"InputMap_SaveOverrides", &interop::input_map_save_overrides>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"InputMap_LoadOverrides", &interop::input_map_load_overrides>(_core_assembly, "Sbx.Core.InternalCalls");
 
   register_internal_call<"Camera_ScreenPointToRay", &interop::camera_screen_point_to_ray>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Camera_WorldToScreenPoint", &interop::camera_world_to_screen_point>(_core_assembly, "Sbx.Core.InternalCalls");
@@ -337,6 +372,8 @@ scripting_module::scripting_module() {
   register_internal_call<"ComputeCommands_IsComplete", &interop::compute_commands_is_complete>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"ComputeCommands_Release", &interop::compute_commands_release>(_core_assembly, "Sbx.Core.InternalCalls");
 
+  register_internal_call<"Canvas_GetFocused", &interop::canvas_get_focused>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"Canvas_SetFocused", &interop::canvas_set_focused>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Canvas_GetSortOrder", &interop::canvas_get_sort_order>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Canvas_SetSortOrder", &interop::canvas_set_sort_order>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Canvas_GetMode", &interop::canvas_get_mode>(_core_assembly, "Sbx.Core.InternalCalls");
@@ -454,6 +491,8 @@ scripting_module::scripting_module() {
   physics_module.on_contact_began().connect([this](const physics::collision_event& event) { _dispatch_collision_event(event, true); });
   physics_module.on_contact_ended().connect([this](const physics::collision_event& event) { _dispatch_collision_event(event, false); });
   physics_module.on_controller_hit().connect([this](const physics::controller_hit& hit) { _dispatch_controller_hit(hit); });
+
+  core::engine::get_module<platform::platform_module>().on_gamepad_connection_changed().connect([this](const platform::gamepad_connection_event& event) { _broadcast("DispatchGamepadConnectionChanged", event.device, event.is_connected); });
 
   // Like Unity, FixedUpdate runs before each simulation step.
   physics_module.on_before_step().connect([this]() {

@@ -134,6 +134,10 @@ target_sources(
     "${PROJECT_SOURCE_DIR}/libsbx/physics/shape_cast.cpp"
     "${PROJECT_SOURCE_DIR}/libsbx/physics/solver.cpp"
 
+    "${PROJECT_SOURCE_DIR}/libsbx/input/action_tracker.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/input/input_map.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/input/input_module.cpp"
+
     "${PROJECT_SOURCE_DIR}/libsbx/platform/directory_watcher.cpp"
     "${PROJECT_SOURCE_DIR}/libsbx/platform/input.cpp"
     "${PROJECT_SOURCE_DIR}/libsbx/platform/platform_module.cpp"
@@ -476,13 +480,19 @@ target_sources(
         "${PROJECT_SOURCE_DIR}/libsbx/physics/solver.hpp"
         "${PROJECT_SOURCE_DIR}/libsbx/physics/terrain/heightmap.hpp"
 
+        "${PROJECT_SOURCE_DIR}/libsbx/input/action_tracker.hpp"
+        "${PROJECT_SOURCE_DIR}/libsbx/input/input_map.hpp"
+        "${PROJECT_SOURCE_DIR}/libsbx/input/input_module.hpp"
+
         "${PROJECT_SOURCE_DIR}/libsbx/platform/directory_watcher.hpp"
         "${PROJECT_SOURCE_DIR}/libsbx/platform/events.hpp"
+        "${PROJECT_SOURCE_DIR}/libsbx/platform/gamepad.hpp"
         "${PROJECT_SOURCE_DIR}/libsbx/platform/input.hpp"
-        "${PROJECT_SOURCE_DIR}/libsbx/platform/input_action.hpp"
+        "${PROJECT_SOURCE_DIR}/libsbx/platform/key_action.hpp"
         "${PROJECT_SOURCE_DIR}/libsbx/platform/input_mod.hpp"
         "${PROJECT_SOURCE_DIR}/libsbx/platform/key.hpp"
         "${PROJECT_SOURCE_DIR}/libsbx/platform/mouse_button.hpp"
+        "${PROJECT_SOURCE_DIR}/libsbx/platform/mouse_mode.hpp"
         "${PROJECT_SOURCE_DIR}/libsbx/platform/platform_module.hpp"
         "${PROJECT_SOURCE_DIR}/libsbx/platform/process.hpp"
         "${PROJECT_SOURCE_DIR}/libsbx/platform/window.hpp"
@@ -607,6 +617,7 @@ target_sources(
         "${PROJECT_SOURCE_DIR}/libsbx/units/velocity.hpp"
         "${PROJECT_SOURCE_DIR}/libsbx/units/volume.hpp"
 
+        "${PROJECT_SOURCE_DIR}/libsbx/utility/title_case.hpp"
         "${PROJECT_SOURCE_DIR}/libsbx/utility/algorithm.hpp"
         "${PROJECT_SOURCE_DIR}/libsbx/utility/assert.hpp"
         "${PROJECT_SOURCE_DIR}/libsbx/utility/base64.hpp"

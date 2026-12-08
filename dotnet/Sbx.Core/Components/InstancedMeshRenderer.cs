@@ -6,7 +6,7 @@ namespace Sbx.Core.Components
 {
 
   /**
-   * One mesh drawn many times in a single instanced draw (Godot's MultiMesh) -- trees, houses,
+   * One mesh drawn many times in a single instanced draw -- trees, houses,
    * props: no node per object, nothing re-uploaded per frame, and every instance frustum-culled on
    * the GPU. Backed by the engine's instanced_mesh_renderer. The mesh (SetGeometry) and the
    * instances (SetInstances) are swapped in at the end of the frame, like MeshRenderer's geometry.

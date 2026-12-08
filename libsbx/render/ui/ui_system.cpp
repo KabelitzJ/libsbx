@@ -231,6 +231,15 @@ auto ui_system::build_frame() -> ui_draw_data {
 
   {
     SBX_PROFILE_SCOPE("ui_system::new_frame");
+    // The backend resets the GLFW cursor mode every frame; while the game has hidden, captured or confined the cursor, ImGui must leave it alone.
+    auto& io = ImGui::GetIO();
+
+    if (core::engine::get_module<platform::platform_module>().window().mouse_mode() == platform::mouse_mode::visible) {
+      io.ConfigFlags &= ~ImGuiConfigFlags_NoMouseCursorChange;
+    } else {
+      io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
+    }
+
     ImGui_ImplVulkan_NewFrame();
     ImGui_ImplGlfw_NewFrame();
     ImGui::NewFrame();

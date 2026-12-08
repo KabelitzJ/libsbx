@@ -9,7 +9,7 @@
 
 namespace editor {
 
-/** @brief Edit > History: the undo history as a list; clicking an entry undoes or redoes up to it, like Godot's History dock. */
+/** @brief Edit > History: the undo history as a list; clicking an entry undoes or redoes up to it. */
 class history_panel final : public editor_panel {
 
 public:

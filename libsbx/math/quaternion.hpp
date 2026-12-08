@@ -345,7 +345,7 @@ template<floating_point Lhs, floating_point Rhs>
 [[nodiscard]] constexpr auto operator==(const basic_quaternion<Lhs>& lhs, const basic_quaternion<Rhs>& rhs) noexcept -> bool;
 
 /**
- * @brief Checks whether two quaternions are equal, component by component, like Godot's Quaternion::is_equal_approx() in comparison::approximate mode. q and -q describe the same rotation but compare unequal.
+ * @brief Checks whether two quaternions are equal, component by component, within a relative tolerance in comparison::approximate mode. q and -q describe the same rotation but compare unequal.
  *
  * @tparam Mode How to compare components; approximate by default.
  * @tparam Lhs Left-hand component type.

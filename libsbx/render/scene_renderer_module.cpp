@@ -244,7 +244,7 @@ auto set_lod_levels(draw_command& command) -> void {
   const auto& lods = command.mesh->submeshes()[command.submesh_index].lods;
   const auto count = std::min(lods.size(), static_cast<std::size_t>(max_lod_levels - 1u));
 
-  // As in Godot: a bias above 1 makes every level look less accurate than it is, so detail is kept longer.
+  // A bias above 1 makes every level look less accurate than it is, so detail is kept longer.
   const auto bias = std::max(command.lod_bias * command.mesh->lod_bias(), 0.01f);
 
   for (auto level = std::size_t{0u}; level < count; ++level) {

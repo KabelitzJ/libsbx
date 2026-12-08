@@ -25,6 +25,14 @@ auto resolve_node(std::uint64_t uuid) -> scenes::node {
   return scene.find(math::uuid::from_value(uuid));
 }
 
+auto interop::canvas_get_focused() -> std::uint64_t {
+  return core::engine::get_module<canvas::canvas_module>().focused().value();
+}
+
+auto interop::canvas_set_focused(std::uint64_t uuid) -> void {
+  core::engine::get_module<canvas::canvas_module>().focus(math::uuid::from_value(uuid));
+}
+
 auto interop::canvas_get_sort_order(std::uint64_t uuid, std::int32_t* out_value) -> void {
   auto node = resolve_node(uuid);
   auto component = node.try_get_component<canvas::canvas>();

@@ -259,7 +259,7 @@ struct mesh_renderer {
 }; // struct mesh_renderer
 
 /**
- * @brief One mesh drawn many times in one instanced draw (Godot's MultiMesh): every submesh of mesh, once per entry of data, each placed relative to this node.
+ * @brief One mesh drawn many times in one instanced draw: every submesh of mesh, once per entry of data, each placed relative to this node.
  *
  * Each submesh draws with material if set, else with its own material, like mesh_renderer.
  * Unlike a mesh_renderer per object, there's no node per instance and nothing re-uploaded per frame: the instances sit in their own GPU buffer, and frustum_cull_pass culls them one by one on the GPU (expanding only the visible ones to full transforms).

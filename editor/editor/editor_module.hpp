@@ -108,7 +108,7 @@ public:
   [[nodiscard]] auto viewport_camera(sbx::scenes::scene& scene) const -> std::optional<editor::viewport_camera_pose>;
 
   /**
-   * @brief Looks through a camera node while editing, like Godot's camera Preview; nil goes back to the editor camera.
+   * @brief Looks through a camera node while editing; nil goes back to the editor camera.
    *
    * @param id The camera node's id, or nil.
    */

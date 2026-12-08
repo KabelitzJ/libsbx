@@ -107,7 +107,9 @@ auto preferences_panel::_draw_shortcuts(editor_state& state) -> void {
     }
   }
 
-  actions.set_capturing(!_recording_id.empty());
+  if (!_recording_id.empty()) {
+    actions.capture_this_frame();
+  }
 
   if (!ImGui::BeginTable("##shortcuts", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_ScrollY, ImVec2{0.0f, 0.0f})) {
     return;
@@ -236,7 +238,6 @@ auto preferences_panel::draw(editor_state& state) -> void {
 
   // Closed or collapsed mid-recording: shortcuts must work again.
   const auto stop_recording = [&] {
-    state.actions.set_capturing(false);
     _recording_id.clear();
   };
 

@@ -16,6 +16,8 @@
 #include <libsbx/math/uuid.hpp>
 #include <libsbx/math/vector3.hpp>
 
+#include <libsbx/input/input_map.hpp>
+
 namespace sbx::core {
 
 /** @brief How many named layers a project has (0-31) — the same 32-bit budget a @ref sbx::scenes::layer_mask spends one bit per layer on. */
@@ -44,7 +46,7 @@ struct mixer_group {
  * config. Paths are derived from the root but individually overridable, and persisted to a
  * fixed-name `project.sbxproj` file at the project root — never named after the project itself,
  * so a project can be found (and renamed) without already knowing its name, the same reasoning
- * behind Godot's `project.godot`/Unreal's per-folder `.uproject`.
+ * behind Unreal's per-folder `.uproject`.
  *
  * This is a plain value. The engine's notion of the *currently open* project (and the
  * launcher's recents list) lives in @ref projects_module.
@@ -67,7 +69,7 @@ public:
 
   inline static constexpr auto default_company = std::string_view{"DefaultCompany"};
 
-  inline static constexpr auto current_format_version = std::uint32_t{9u}; // v2: added layers/layer_collision_matrix, v3: added physics/time, v4: added audio, v5: scene list replaces startup_scene, v6: added rendering, v7: added rendering.lod_bias, v8: added rendering.occlusion_culling, v9: added company/product
+  inline static constexpr auto current_format_version = std::uint32_t{10u}; // v2: added layers/layer_collision_matrix, v3: added physics/time, v4: added audio, v5: scene list replaces startup_scene, v6: added rendering, v7: added rendering.lod_bias, v8: added rendering.occlusion_culling, v9: added company/product, v10: added input
 
   project() {
     _layers[0] = "Default";
@@ -294,7 +296,7 @@ public:
     _msaa_samples = samples;
   }
 
-  /** @brief Scales how much simplification error a mesh LOD may show on screen, as Godot's LOD Bias: above 1 keeps detail longer, below 1 switches to coarser levels sooner. */
+  /** @brief Scales how much simplification error a mesh LOD may show on screen,: above 1 keeps detail longer, below 1 switches to coarser levels sooner. */
   [[nodiscard]] auto lod_bias() const noexcept -> std::float_t {
     return _lod_bias;
   }
@@ -304,6 +306,34 @@ public:
   }
 
   /** @brief Whether the camera view skips meshes hidden behind what it drew last frame (two-phase Hi-Z occlusion culling). */
+  /**
+   * @brief The project's input map; projects from before format version 10 get input::input_map::defaults.
+   *
+   * @return The map.
+   */
+  [[nodiscard]] auto input_map() const noexcept -> const input::input_map& {
+    return _input_map;
+  }
+
+  /**
+   * @brief Replaces the input map and bumps input_map_revision, so input_module picks it up.
+   *
+   * @param map The new map.
+   */
+  auto set_input_map(input::input_map map) -> void {
+    _input_map = std::move(map);
+    _input_map_revision = _next_mixer_groups_revision();
+  }
+
+  /**
+   * @brief Changes whenever set_input_map runs; unique across projects.
+   *
+   * @return The revision.
+   */
+  [[nodiscard]] auto input_map_revision() const noexcept -> std::uint64_t {
+    return _input_map_revision;
+  }
+
   [[nodiscard]] auto occlusion_culling() const noexcept -> bool {
     return _occlusion_culling;
   }
@@ -350,6 +380,9 @@ private:
   std::uint32_t _msaa_samples{default_msaa_samples};
   std::float_t _lod_bias{default_lod_bias};
   bool _occlusion_culling{default_occlusion_culling};
+
+  input::input_map _input_map{input::input_map::defaults()};
+  std::uint64_t _input_map_revision{_next_mixer_groups_revision()};
 
 }; // class project
 

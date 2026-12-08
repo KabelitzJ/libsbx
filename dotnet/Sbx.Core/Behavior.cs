@@ -149,6 +149,12 @@ namespace Sbx.Core
 
     }
 
+    /** Called on every running script when a gamepad connects or disconnects. */
+    public virtual void OnGamepadConnectionChanged(int device, bool connected)
+    {
+
+    }
+
     public virtual void OnClick()
     {
       
@@ -235,6 +241,11 @@ namespace Sbx.Core
     private void DispatchActiveSceneChanged(uint previous, uint current)
     {
       OnActiveSceneChanged(new Scene(previous), new Scene(current));
+    }
+
+    private void DispatchGamepadConnectionChanged(int device, bool connected)
+    {
+      OnGamepadConnectionChanged(device, connected);
     }
 
     private void DispatchControllerColliderHit(ulong otherUuid, float pointX, float pointY, float pointZ, float normalX, float normalY, float normalZ, float directionX, float directionY, float directionZ, float moveLength)

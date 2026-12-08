@@ -471,7 +471,7 @@ public:
   [[nodiscard]] constexpr auto length() const noexcept -> length_type;
 
   /**
-   * @brief Normalizes the vector in-place, like Godot's Vector3::normalize(): only an exactly zero length (including one that underflows to zero) yields the zero vector, every other vector becomes unit length.
+   * @brief Normalizes the vector in-place: only an exactly zero length (including one that underflows to zero) yields the zero vector, every other vector becomes unit length.
    *
    * @tparam Self The derived vector type.
    *
@@ -545,7 +545,7 @@ template<typename Factor, typename Vector>
 concept vector_factor = !scalar<Factor> && !vector<Factor> && std::convertible_to<Factor, typename Vector::value_type>;
 
 /**
- * @brief Exact equality comparison for vectors, like Godot's Vector3::operator==; use is_equal() to compare with a tolerance.
+ * @brief Exact equality comparison for vectors; use is_equal() to compare with a tolerance.
  *
  * @tparam Size Component count.
  * @tparam Lhs  Left-hand scalar type.
@@ -560,7 +560,7 @@ template<std::size_t Size, scalar Lhs, scalar Rhs>
 [[nodiscard]] constexpr auto operator==(const basic_vector<Size, Lhs>& lhs, const basic_vector<Size, Rhs>& rhs) noexcept -> bool;
 
 /**
- * @brief Checks whether two vectors are equal, component by component, like Godot's Vector3::is_equal_approx() in comparison::approximate mode.
+ * @brief Checks whether two vectors are equal, component by component, within a relative tolerance in comparison::approximate mode.
  *
  * @tparam Mode How to compare components; approximate by default.
  * @tparam Lhs Left-hand vector type.
@@ -584,7 +584,7 @@ requires (same_size_vectors<Lhs, Rhs>)
 }
 
 /**
- * @brief Checks whether every component of a vector is zero, like Godot's Vector3::is_zero_approx() in comparison::approximate mode.
+ * @brief Checks whether every component of a vector is zero, within comparison_epsilon_v in comparison::approximate mode.
  *
  * @tparam Mode How to compare components; approximate by default.
  * @tparam Vector Vector type.

@@ -46,7 +46,7 @@ auto history_panel::draw(editor_state& state) -> void {
 
     const auto is_applied = index < applied;
 
-    // Redoable entries are greyed, like Godot's History dock.
+    // Redoable entries are greyed.
     if (!is_applied) {
       ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyle().Colors[ImGuiCol_TextDisabled]);
     }

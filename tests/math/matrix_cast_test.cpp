@@ -86,7 +86,7 @@ TEST(matrix_cast_test, decompose_of_a_mirrored_matrix_recomposes_to_the_same_mat
   }
 }
 
-TEST(matrix_cast_test, decompose_of_a_mirrored_matrix_negates_every_scale_axis_like_godot) {
+TEST(matrix_cast_test, decompose_of_a_mirrored_matrix_negates_every_scale_axis) {
   const auto parts = decompose(compose(vector3::zero, quaternion::identity, vector3{-2.0f, 1.0f, 1.0f}));
 
   expect_vector3_near(parts.scale, vector3{-2.0f, -1.0f, -1.0f});

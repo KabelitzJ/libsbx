@@ -14,6 +14,18 @@
 
 #include <libsbx/platform/input.hpp>
 
+#if defined(SBX_PLATFORM_WIN32)
+#define NOMINMAX
+#define WIN32_LEAN_AND_MEAN
+#define GLFW_EXPOSE_NATIVE_WIN32
+#elif defined(SBX_PLATFORM_LINUX)
+#define GLFW_EXPOSE_NATIVE_X11
+#else
+#error "No native window handles for this platform"
+#endif
+
+#include <GLFW/glfw3native.h>
+
 namespace sbx::platform {
 
 window::window(const create_info& create_info) {
@@ -189,6 +201,14 @@ auto window::on_mouse_button_released() -> signals::signal<const mouse_button_re
 
 auto window::on_mouse_scrolled() -> signals::signal<const mouse_scrolled_event&>& {
   return _on_mouse_scrolled;
+}
+
+auto window::native_window() const -> platform::native_window {
+#if defined(SBX_PLATFORM_WIN32)
+  return win32_window{reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr)), reinterpret_cast<std::uintptr_t>(glfwGetWin32Window(_handle))};
+#else
+  return x11_window{reinterpret_cast<std::uintptr_t>(glfwGetX11Display()), static_cast<std::uint64_t>(glfwGetX11Window(_handle))};
+#endif
 }
 
 auto window::set_mouse_mode(platform::mouse_mode mode) -> void {

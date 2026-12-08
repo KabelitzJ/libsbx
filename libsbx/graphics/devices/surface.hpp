@@ -3,6 +3,8 @@
 #ifndef LIBSBX_GRAPHICS_DEVICES_SURFACE_HPP_
 #define LIBSBX_GRAPHICS_DEVICES_SURFACE_HPP_
 
+#include <vector>
+
 #include <vulkan/vulkan.h>
 
 #include <libsbx/utility/noncopyable.hpp>
@@ -21,6 +23,13 @@ public:
   surface(const instance& instance, const physical_device& physical_device);
 
   ~surface();
+
+  /**
+   * @brief The instance extensions a surface for the platform window needs: VK_KHR_surface and the one for its windowing system.
+   *
+   * @return The extension names.
+   */
+  [[nodiscard]] static auto required_instance_extensions() -> std::vector<const char*>;
 
   auto handle() const noexcept -> handle_type;
 

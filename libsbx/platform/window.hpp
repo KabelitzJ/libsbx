@@ -19,6 +19,7 @@
 
 #include <libsbx/platform/events.hpp>
 #include <libsbx/platform/mouse_mode.hpp>
+#include <libsbx/platform/native_window.hpp>
 
 namespace sbx::platform {
 
@@ -73,6 +74,13 @@ public:
   auto is_focused() const noexcept -> bool;
 
   auto is_visible() const noexcept -> bool;
+
+  /**
+   * @brief The window's OS handles, for creating a rendering surface.
+   *
+   * @return The handles of the windowing system the window runs on.
+   */
+  auto native_window() const -> platform::native_window;
 
   /**
    * @brief Shows, hides, locks or confines the cursor.

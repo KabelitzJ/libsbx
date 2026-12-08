@@ -3,8 +3,6 @@
 #ifndef LIBSBX_PLATFORM_PLATFORM_MODULE_HPP_
 #define LIBSBX_PLATFORM_PLATFORM_MODULE_HPP_
 
-#include <vector>
-
 #include <libsbx/utility/noncopyable.hpp>
 
 #include <libsbx/core/module.hpp>
@@ -44,11 +42,6 @@ public:
    * @return The signal.
    */
   auto on_gamepad_connection_changed() -> signals::signal<const gamepad_connection_event&>&;
-
-  /**
-   * @brief Vulkan instance extensions the platform needs for surface creation.
-   */
-  auto required_instance_extensions() const -> std::vector<const char*>;
 
 private:
 

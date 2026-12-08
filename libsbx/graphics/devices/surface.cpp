@@ -2,8 +2,6 @@
 // Copyright (c) 2026 Jonas Kabelitz
 #include <libsbx/graphics/devices/surface.hpp>
 
-#include <GLFW/glfw3.h>
-
 #include <libsbx/utility/logger.hpp>
 #include <libsbx/utility/iterator.hpp>
 #include <libsbx/utility/overload.hpp>
@@ -12,18 +10,63 @@
 
 #include <libsbx/platform/platform_module.hpp>
 #include <libsbx/platform/window.hpp>
+#include <libsbx/platform/native_window.hpp>
 
 #include <libsbx/graphics/graphics_module.hpp>
 #include <libsbx/graphics/validate.hpp>
 
+#if defined(SBX_PLATFORM_WIN32)
+#define NOMINMAX
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <vulkan/vulkan_win32.h>
+#elif defined(SBX_PLATFORM_LINUX)
+#include <X11/Xlib.h>
+#include <vulkan/vulkan_xlib.h>
+#endif
+
 namespace sbx::graphics {
+
+auto create_surface(VkInstance instance, const platform::native_window& window) -> VkSurfaceKHR {
+  auto handle = VkSurfaceKHR{};
+
+#if defined(SBX_PLATFORM_WIN32)
+  const auto& win32 = std::get<platform::win32_window>(window);
+
+  auto create_info = VkWin32SurfaceCreateInfoKHR{};
+  create_info.sType = VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR;
+  create_info.hinstance = reinterpret_cast<HINSTANCE>(win32.instance);
+  create_info.hwnd = reinterpret_cast<HWND>(win32.window);
+
+  validate(vkCreateWin32SurfaceKHR(instance, &create_info, nullptr, &handle), "vkCreateWin32SurfaceKHR");
+#else
+  const auto& x11 = std::get<platform::x11_window>(window);
+
+  auto create_info = VkXlibSurfaceCreateInfoKHR{};
+  create_info.sType = VK_STRUCTURE_TYPE_XLIB_SURFACE_CREATE_INFO_KHR;
+  create_info.dpy = reinterpret_cast<Display*>(x11.display);
+  create_info.window = static_cast<Window>(x11.window);
+
+  validate(vkCreateXlibSurfaceKHR(instance, &create_info, nullptr, &handle), "vkCreateXlibSurfaceKHR");
+#endif
+
+  return handle;
+}
+
+auto surface::required_instance_extensions() -> std::vector<const char*> {
+#if defined(SBX_PLATFORM_WIN32)
+  return {VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_WIN32_SURFACE_EXTENSION_NAME};
+#else
+  return {VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_XLIB_SURFACE_EXTENSION_NAME};
+#endif
+}
 
 surface::surface(const instance& instance, const physical_device& physical_device) {
   auto& platform_module = core::engine::get_module<platform::platform_module>();
 
   auto& window = platform_module.window();
 
-  validate(glfwCreateWindowSurface(instance, window, nullptr, &_handle), "glfwCreateWindowSurface");
+  _handle = create_surface(instance, window.native_window());
 
   validate(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(physical_device, _handle, &_capabilities), "vkGetPhysicalDeviceSurfaceCapabilitiesKHR");
 

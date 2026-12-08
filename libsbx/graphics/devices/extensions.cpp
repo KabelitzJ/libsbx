@@ -8,7 +8,7 @@
 
 #include <libsbx/core/engine.hpp>
 
-#include <libsbx/platform/platform_module.hpp>
+#include <libsbx/graphics/devices/surface.hpp>
 
 #include <libsbx/utility/iterator.hpp>
 #include <libsbx/utility/exception.hpp>
@@ -35,9 +35,7 @@ auto extensions::device() -> std::vector<const char*> {
 }
 
 auto extensions::instance() -> std::vector<const char*> {
-  auto& platform_module = core::engine::get_module<platform::platform_module>();
-
-  auto required_extensions = platform_module.required_instance_extensions();
+  auto required_extensions = surface::required_instance_extensions();
 
   // required_extensions.push_back(VK_KHR_GET_PHYSICAL_DEVICE_PROPERTIES_2_EXTENSION_NAME);
 

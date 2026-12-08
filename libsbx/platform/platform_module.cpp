@@ -16,10 +16,6 @@ platform_module::context::context() {
   if (!glfwInit()) {
     throw std::runtime_error{"Could not initialize glfw"};
   }
-
-  if (!glfwVulkanSupported()) {
-    throw std::runtime_error{"Glfw does not support vulkan"};
-  }
 }
 
 platform_module::context::~context() {
@@ -59,13 +55,6 @@ auto platform_module::window() -> platform::window& {
 
 auto platform_module::on_gamepad_connection_changed() -> signals::signal<const gamepad_connection_event&>& {
   return _on_gamepad_connection_changed;
-}
-
-auto platform_module::required_instance_extensions() const -> std::vector<const char*> {
-  auto extension_count = std::uint32_t{0};
-  auto** extensions = glfwGetRequiredInstanceExtensions(&extension_count);
-
-  return std::vector<const char*>{extensions, extensions + extension_count};
 }
 
 } // namespace sbx::platform

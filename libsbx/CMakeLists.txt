@@ -493,6 +493,7 @@ target_sources(
         "${PROJECT_SOURCE_DIR}/libsbx/platform/key.hpp"
         "${PROJECT_SOURCE_DIR}/libsbx/platform/mouse_button.hpp"
         "${PROJECT_SOURCE_DIR}/libsbx/platform/mouse_mode.hpp"
+        "${PROJECT_SOURCE_DIR}/libsbx/platform/native_window.hpp"
         "${PROJECT_SOURCE_DIR}/libsbx/platform/platform_module.hpp"
         "${PROJECT_SOURCE_DIR}/libsbx/platform/process.hpp"
         "${PROJECT_SOURCE_DIR}/libsbx/platform/window.hpp"

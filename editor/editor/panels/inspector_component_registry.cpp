@@ -158,6 +158,10 @@ auto component_entries() -> const std::vector<component_entry>& {
 
     make_entry<sbx::canvas::ui_button>(ICON_MDI_GESTURE_TAP_BUTTON, "UI Button", "2D", 0),
 
+    make_entry<sbx::canvas::ui_input_field>(ICON_MDI_FORM_TEXTBOX, "UI Input Field", "2D", 0),
+
+    make_entry<sbx::canvas::ui_dropdown>(ICON_MDI_FORM_DROPDOWN, "UI Dropdown", "2D", 0),
+
     make_entry<sbx::canvas::ui_toggle>(ICON_MDI_TOGGLE_SWITCH, "UI Toggle", "2D", 0,
       [](const component_entry&, editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n) { draw_ui_toggle_section(s, t, n); }),
 

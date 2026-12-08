@@ -24,6 +24,8 @@ auto register_components(scenes::component_registry& registry) -> void {
   registry.add<vertical_layout_group>("vertical_layout_group");
   registry.add<grid_layout_group>("grid_layout_group");
   registry.add<ui_mask>("ui_mask");
+  registry.add<ui_input_field>("ui_input_field");
+  registry.add<ui_dropdown>("ui_dropdown");
 }
 
 } // namespace sbx::canvas

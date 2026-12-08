@@ -120,6 +120,24 @@ public:
 
   auto on_files_dropped() -> signals::signal<const files_dropped_event&>&;
 
+  auto on_key_typed() -> signals::signal<const key_typed_event&>&;
+
+  auto on_char_typed() -> signals::signal<const char_typed_event&>&;
+
+  /**
+   * @brief The system clipboard's text.
+   *
+   * @return The text as UTF-8, empty when the clipboard holds no text.
+   */
+  [[nodiscard]] auto clipboard() const -> std::string;
+
+  /**
+   * @brief Replaces the system clipboard's content with text.
+   *
+   * @param text The text as UTF-8.
+   */
+  auto set_clipboard(const std::string& text) -> void;
+
 private:
 
   auto _set_callbacks() -> void;
@@ -146,6 +164,8 @@ private:
   signals::signal<const mouse_button_released_event&> _on_mouse_button_released;
   signals::signal<const mouse_scrolled_event&> _on_mouse_scrolled;
   signals::signal<const files_dropped_event&> _on_files_dropped;
+  signals::signal<const key_typed_event&> _on_key_typed;
+  signals::signal<const char_typed_event&> _on_char_typed;
 
 }; // class window
 

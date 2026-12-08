@@ -1087,6 +1087,38 @@ struct interop {
 
   static auto ui_text_set_alignment(std::uint64_t uuid, std::uint32_t horizontal, std::uint32_t vertical) -> void;
 
+  static auto ui_input_field_get_text(std::uint64_t uuid) -> managed::string;
+
+  static auto ui_input_field_set_text(std::uint64_t uuid, managed::string value) -> void;
+
+  static auto ui_input_field_get_placeholder(std::uint64_t uuid) -> managed::string;
+
+  static auto ui_input_field_set_placeholder(std::uint64_t uuid, managed::string value) -> void;
+
+  /** @brief Reads the content type, the character limit (0 = none) and flags: 1 multi line, 2 read only, 4 interactable. */
+  static auto ui_input_field_get_options(std::uint64_t uuid, std::uint32_t* out_content_type, std::uint32_t* out_character_limit, std::uint32_t* out_flags) -> void;
+
+  static auto ui_input_field_set_options(std::uint64_t uuid, std::uint32_t content_type, std::uint32_t character_limit, std::uint32_t flags) -> void;
+
+  static auto ui_input_field_is_editing(std::uint64_t uuid) -> managed::bool32;
+
+  /** @brief Focuses the field and starts editing it with all its text selected, or ends the edit when @p is_editing is false and it is the field being edited. */
+  static auto ui_input_field_set_editing(std::uint64_t uuid, managed::bool32 is_editing) -> void;
+
+  /** @brief The options joined with newlines. */
+  static auto ui_dropdown_get_options(std::uint64_t uuid) -> managed::string;
+
+  /** @brief Replaces the options with the newline-separated lines of @p value. */
+  static auto ui_dropdown_set_options(std::uint64_t uuid, managed::string value) -> void;
+
+  static auto ui_dropdown_get_value(std::uint64_t uuid) -> std::int32_t;
+
+  static auto ui_dropdown_set_value(std::uint64_t uuid, std::int32_t value) -> void;
+
+  static auto ui_text_get_formatting(std::uint64_t uuid, std::uint32_t* out_rich_text, std::uint32_t* out_wrap, std::uint32_t* out_overflow) -> void;
+
+  static auto ui_text_set_formatting(std::uint64_t uuid, std::uint32_t rich_text, std::uint32_t wrap, std::uint32_t overflow) -> void;
+
   /** @brief Loads the font at a project-relative @p path. */
   static auto ui_text_load_font(std::uint64_t uuid, managed::string path) -> void;
 

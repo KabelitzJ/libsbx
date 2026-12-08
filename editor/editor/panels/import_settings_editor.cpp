@@ -6,6 +6,7 @@
 #include <array>
 #include <cctype>
 #include <cstdint>
+#include <optional>
 #include <string>
 
 #include <imgui.h>
@@ -14,6 +15,10 @@
 #include <libsbx/core/project.hpp>
 
 #include <libsbx/assets/assets_module.hpp>
+
+#include <libsbx/render/ui/widgets/asset_picker.hpp>
+
+#include <editor/panels/inspector_asset_pickers.hpp>
 
 namespace editor {
 
@@ -306,6 +311,52 @@ auto import_settings_editor::_draw_font(sbx::assets::font_import_settings& setti
   }
 
   ImGui::TextDisabled("U+%04X to U+%04X", settings.first_codepoint, settings.first_codepoint + settings.codepoint_count - 1u);
+
+  ImGui::SeparatorText("Fallback Fonts");
+
+  if (ImGui::IsItemHovered()) {
+    ImGui::SetTooltip("Asked in order for characters this font lacks, such as another script's.");
+  }
+
+  auto& assets_module = sbx::core::engine::get_module<sbx::assets::assets_module>();
+
+  auto removed = std::optional<std::size_t>{};
+
+  for (auto index = std::size_t{0u}; index < settings.fallbacks.size(); ++index) {
+    ImGui::PushID(static_cast<int>(index));
+
+    const auto options = sbx::render::asset_picker_options{
+      .kind = sbx::assets::asset_type::font,
+      .width = ImGui::GetContentRegionAvail().x - ImGui::GetFrameHeight() - ImGui::GetStyle().ItemSpacing.x,
+    };
+
+    const auto result = sbx::render::draw_asset_picker("##fallback", to_picker_item(settings.fallbacks[index]), {}, options);
+
+    if (result.changed) {
+      if (auto picked = assets_module.load_font(result.picked.path); picked.is_valid()) {
+        settings.fallbacks[index] = picked->id();
+        changed = true;
+      }
+    }
+
+    ImGui::SameLine();
+
+    if (ImGui::Button("-", ImVec2{ImGui::GetFrameHeight(), 0.0f})) {
+      removed = index;
+    }
+
+    ImGui::PopID();
+  }
+
+  if (removed) {
+    settings.fallbacks.erase(settings.fallbacks.begin() + static_cast<std::ptrdiff_t>(*removed));
+    changed = true;
+  }
+
+  if (ImGui::Button("Add Fallback")) {
+    settings.fallbacks.push_back(sbx::math::uuid::nil());
+    changed = true;
+  }
 
   return changed;
 }

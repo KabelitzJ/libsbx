@@ -14,6 +14,8 @@
 
 #include <libsbx/reflection/enum.hpp>
 
+#include <libsbx/math/uuid.hpp>
+
 #include <libsbx/assets/animation_event.hpp>
 #include <libsbx/assets/asset_type.hpp>
 
@@ -79,6 +81,9 @@ struct font_import_settings {
 
   /** @brief 224 covers printable ASCII + Latin-1 from the default first codepoint. */
   std::uint32_t codepoint_count{224u};
+
+  /** @brief Fonts asked in order for codepoints this font lacks, such as another script's. */
+  std::vector<math::uuid> fallbacks{};
 
   auto operator==(const font_import_settings&) const -> bool = default;
 }; // struct font_import_settings

@@ -3,6 +3,7 @@
 #ifndef LIBSBX_PLATFORM_EVENTS_HPP_
 #define LIBSBX_PLATFORM_EVENTS_HPP_
 
+#include <cstdint>
 #include <cinttypes>
 #include <cmath>
 #include <filesystem>
@@ -44,6 +45,17 @@ struct key_released_event {
   platform::key key;
   input_mod mods;
 }; // struct key_released_event
+
+/** @brief A key press or an OS key repeat, for text editing; key_pressed_event fires only on the first press. */
+struct key_typed_event {
+  platform::key key;
+  input_mod mods;
+}; // struct key_typed_event
+
+/** @brief A character the OS produced from typing, after keyboard layout, dead keys and input method composition. */
+struct char_typed_event {
+  std::uint32_t codepoint;
+}; // struct char_typed_event
 
 struct mouse_moved_event {
   std::float_t x;

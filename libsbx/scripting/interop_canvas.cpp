@@ -2,6 +2,9 @@
 // Copyright (c) 2026 Jonas Kabelitz
 #include <libsbx/scripting/interop.hpp>
 
+#include <ranges>
+#include <string>
+
 #include <cstring>
 #include <filesystem>
 
@@ -823,6 +826,182 @@ auto interop::ui_text_set_alignment(std::uint64_t uuid, std::uint32_t horizontal
 
   component->horizontal_align = static_cast<canvas::text_align>(horizontal);
   component->vertical_align = static_cast<canvas::text_align>(vertical);
+}
+
+auto interop::ui_input_field_get_text(std::uint64_t uuid) -> managed::string {
+  auto node = resolve_node(uuid);
+  auto component = node.try_get_component<canvas::ui_input_field>();
+
+  if (!node.is_valid() || !component) {
+    return managed::string::create("");
+  }
+
+  return managed::string::create(component->text);
+}
+
+auto interop::ui_input_field_set_text(std::uint64_t uuid, managed::string value) -> void {
+  auto node = resolve_node(uuid);
+  auto component = node.try_get_component<canvas::ui_input_field>();
+
+  if (!node.is_valid() || !component) {
+    return;
+  }
+
+  component->text = std::string{value};
+}
+
+auto interop::ui_input_field_get_placeholder(std::uint64_t uuid) -> managed::string {
+  auto node = resolve_node(uuid);
+  auto component = node.try_get_component<canvas::ui_input_field>();
+
+  if (!node.is_valid() || !component) {
+    return managed::string::create("");
+  }
+
+  return managed::string::create(component->placeholder);
+}
+
+auto interop::ui_input_field_set_placeholder(std::uint64_t uuid, managed::string value) -> void {
+  auto node = resolve_node(uuid);
+  auto component = node.try_get_component<canvas::ui_input_field>();
+
+  if (!node.is_valid() || !component) {
+    return;
+  }
+
+  component->placeholder = std::string{value};
+}
+
+auto interop::ui_input_field_get_options(std::uint64_t uuid, std::uint32_t* out_content_type, std::uint32_t* out_character_limit, std::uint32_t* out_flags) -> void {
+  auto node = resolve_node(uuid);
+  auto component = node.try_get_component<canvas::ui_input_field>();
+
+  if (!out_content_type || !out_character_limit || !out_flags || !node.is_valid() || !component) {
+    return;
+  }
+
+  *out_content_type = static_cast<std::uint32_t>(component->content_type);
+  *out_character_limit = component->character_limit;
+  *out_flags = (component->multi_line ? 1u : 0u) | (component->read_only ? 2u : 0u) | (component->interactable ? 4u : 0u);
+}
+
+auto interop::ui_input_field_set_options(std::uint64_t uuid, std::uint32_t content_type, std::uint32_t character_limit, std::uint32_t flags) -> void {
+  auto node = resolve_node(uuid);
+  auto component = node.try_get_component<canvas::ui_input_field>();
+
+  if (!node.is_valid() || !component) {
+    return;
+  }
+
+  component->content_type = static_cast<canvas::input_content_type>(content_type);
+  component->character_limit = character_limit;
+  component->multi_line = (flags & 1u) != 0u;
+  component->read_only = (flags & 2u) != 0u;
+  component->interactable = (flags & 4u) != 0u;
+}
+
+auto interop::ui_input_field_is_editing(std::uint64_t uuid) -> managed::bool32 {
+  const auto& canvas_module = core::engine::get_module<canvas::canvas_module>();
+
+  return canvas_module.editing() == math::uuid::from_value(uuid);
+}
+
+auto interop::ui_input_field_set_editing(std::uint64_t uuid, managed::bool32 is_editing) -> void {
+  auto& canvas_module = core::engine::get_module<canvas::canvas_module>();
+
+  const auto id = math::uuid::from_value(uuid);
+
+  if (is_editing) {
+    canvas_module.begin_edit(id);
+  } else if (canvas_module.editing() == id) {
+    canvas_module.end_edit();
+  }
+}
+
+auto interop::ui_dropdown_get_options(std::uint64_t uuid) -> managed::string {
+  auto node = resolve_node(uuid);
+  auto component = node.try_get_component<canvas::ui_dropdown>();
+
+  if (!node.is_valid() || !component) {
+    return managed::string::create("");
+  }
+
+  auto joined = std::string{};
+
+  for (const auto& option : component->options) {
+    if (!joined.empty()) {
+      joined += '\n';
+    }
+
+    joined += option;
+  }
+
+  return managed::string::create(joined);
+}
+
+auto interop::ui_dropdown_set_options(std::uint64_t uuid, managed::string value) -> void {
+  auto node = resolve_node(uuid);
+  auto component = node.try_get_component<canvas::ui_dropdown>();
+
+  if (!node.is_valid() || !component) {
+    return;
+  }
+
+  const auto text = std::string{value};
+
+  component->options.clear();
+
+  if (text.empty()) {
+    return;
+  }
+
+  for (const auto line : std::views::split(text, '\n')) {
+    component->options.emplace_back(line.begin(), line.end());
+  }
+}
+
+auto interop::ui_dropdown_get_value(std::uint64_t uuid) -> std::int32_t {
+  auto node = resolve_node(uuid);
+  auto component = node.try_get_component<canvas::ui_dropdown>();
+
+  return node.is_valid() && component ? component->value : 0;
+}
+
+auto interop::ui_dropdown_set_value(std::uint64_t uuid, std::int32_t value) -> void {
+  auto node = resolve_node(uuid);
+  auto component = node.try_get_component<canvas::ui_dropdown>();
+
+  if (!node.is_valid() || !component) {
+    return;
+  }
+
+  component->value = value;
+}
+
+auto interop::ui_text_get_formatting(std::uint64_t uuid, std::uint32_t* out_rich_text, std::uint32_t* out_wrap, std::uint32_t* out_overflow) -> void {
+  auto node = resolve_node(uuid);
+  auto component = node.try_get_component<canvas::ui_text>();
+
+  if (!out_rich_text || !out_wrap || !out_overflow || !node.is_valid() || !component) {
+    return;
+  }
+
+  *out_rich_text = component->rich_text ? 1u : 0u;
+  *out_wrap = component->wrap ? 1u : 0u;
+  *out_overflow = static_cast<std::uint32_t>(component->overflow);
+}
+
+auto interop::ui_text_set_formatting(std::uint64_t uuid, std::uint32_t rich_text, std::uint32_t wrap, std::uint32_t overflow) -> void {
+  auto node = resolve_node(uuid);
+  auto component = node.try_get_component<canvas::ui_text>();
+
+  if (!node.is_valid() || !component) {
+    return;
+  }
+
+  component->rich_text = rich_text != 0u;
+  component->wrap = wrap != 0u;
+  component->overflow = static_cast<canvas::text_overflow>(overflow);
 }
 
 auto interop::ui_mask_get_show_mask_graphic(std::uint64_t uuid) -> managed::bool32 {

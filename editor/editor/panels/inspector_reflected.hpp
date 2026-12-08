@@ -16,6 +16,7 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <vector>
 
 #include <fmt/format.h>
 
@@ -272,6 +273,45 @@ auto draw_reflected_value(reflected_edit<Component>& edit, const char* label, Ty
   } else if constexpr (std::same_as<Type, std::string>) {
     draw_text_field(label, value);
     bracket_edit(edit.state, edit.target, edit.node, edit.component, edit.pending, edit.label.c_str());
+  } else if constexpr (std::same_as<Type, std::vector<std::string>>) {
+    if (ImGui::TreeNodeEx(label, ImGuiTreeNodeFlags_DefaultOpen)) {
+      auto removed = std::optional<std::size_t>{};
+
+      for (auto index = std::size_t{0u}; index < value.size(); ++index) {
+        ImGui::PushID(static_cast<int>(index));
+
+        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - ImGui::GetFrameHeight() - ImGui::GetStyle().ItemSpacing.x);
+        draw_text_field("##item", value[index]);
+        bracket_edit(edit.state, edit.target, edit.node, edit.component, edit.pending, edit.label.c_str());
+
+        ImGui::SameLine();
+
+        if (ImGui::Button(ICON_MDI_MINUS, ImVec2{ImGui::GetFrameHeight(), 0.0f})) {
+          removed = index;
+        }
+
+        ImGui::PopID();
+      }
+
+      const auto before = edit.component;
+      auto is_changed = false;
+
+      if (removed) {
+        value.erase(value.begin() + static_cast<std::ptrdiff_t>(*removed));
+        is_changed = true;
+      }
+
+      if (ImGui::Button(ICON_MDI_PLUS " Add")) {
+        value.emplace_back();
+        is_changed = true;
+      }
+
+      if (is_changed) {
+        edit.state.push_command(edit.target, std::make_unique<modify_component_command<Component>>(edit.node.id(), before, edit.component, edit.label));
+      }
+
+      ImGui::TreePop();
+    }
   } else if constexpr (std::same_as<Type, sbx::assets::texture2d_handle>) {
     draw_reflected_picker(edit, label, [&](const char* popup_id) { return draw_texture_picker(edit.state, popup_id, value, texture_format); });
   } else if constexpr (std::same_as<Type, sbx::assets::mesh_handle>) {

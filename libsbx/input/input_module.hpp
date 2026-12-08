@@ -100,6 +100,22 @@ public:
    */
   [[nodiscard]] auto is_game_input_enabled() const noexcept -> bool;
 
+  /**
+   * @brief Hands the keyboard to a text field: while set, keys trigger no actions and the managed raw Input reads no keys.
+   *
+   * Gamepad and mouse input still reach actions, so a gamepad can end the edit.
+   *
+   * @param is_captured Whether a text field is being edited.
+   */
+  auto set_keyboard_captured(bool is_captured) noexcept -> void;
+
+  /**
+   * @brief Whether a text field has the keyboard.
+   *
+   * @return True while set_keyboard_captured holds it.
+   */
+  [[nodiscard]] auto is_keyboard_captured() const noexcept -> bool;
+
 private:
 
   [[nodiscard]] static auto _overrides_path() -> std::filesystem::path;
@@ -112,6 +128,7 @@ private:
   action_tracker _tracker;
   std::uint64_t _project_revision{};
   bool _is_game_input_enabled{true};
+  bool _is_keyboard_captured{false};
 
   std::optional<input_event> _pressed_event;
   std::optional<platform::key> _lone_modifier;

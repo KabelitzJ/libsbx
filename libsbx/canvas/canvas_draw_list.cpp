@@ -13,12 +13,12 @@ auto to_ndc(const math::vector2& pixel, const math::vector2& screen_size) -> mat
   };
 }
 
-auto push_quad(std::vector<canvas_vertex>& vertices, const math::vector2& top_left, const math::vector2& size, const math::vector4& uv_rect, std::uint32_t texture_index, const math::color& color, const math::vector2& screen_size, const math::vector4& clip_rect) -> void {
-  const auto top_right = math::vector2{top_left.x() + size.x(), top_left.y()};
+auto push_quad(std::vector<canvas_vertex>& vertices, const math::vector2& top_left, const math::vector2& size, const math::vector4& uv_rect, std::uint32_t texture_index, const math::color& color, const math::vector2& screen_size, const math::vector4& clip_rect, std::float_t slant = 0.0f) -> void {
+  const auto top_right = math::vector2{top_left.x() + size.x() + slant, top_left.y()};
   const auto bottom_left = math::vector2{top_left.x(), top_left.y() + size.y()};
   const auto bottom_right = math::vector2{top_left.x() + size.x(), top_left.y() + size.y()};
 
-  const auto ndc_top_left = to_ndc(top_left, screen_size);
+  const auto ndc_top_left = to_ndc(math::vector2{top_left.x() + slant, top_left.y()}, screen_size);
   const auto ndc_top_right = to_ndc(top_right, screen_size);
   const auto ndc_bottom_left = to_ndc(bottom_left, screen_size);
   const auto ndc_bottom_right = to_ndc(bottom_right, screen_size);
@@ -38,23 +38,23 @@ auto push_quad(std::vector<canvas_vertex>& vertices, const math::vector2& top_le
 }
 
 auto canvas_draw_list::add_quad(const math::vector2& top_left, const math::vector2& size, const math::vector4& uv_rect, std::uint32_t texture_index, const math::color& color, const math::vector2& screen_size, const math::vector4& clip_rect) -> void {
-  push_quad(_vertices, top_left, size, uv_rect, texture_index, color, screen_size, clip_rect);
+  push_quad(_is_overlay ? _overlay_vertices : _vertices, top_left, size, uv_rect, texture_index, color, screen_size, clip_rect);
 }
 
-auto canvas_draw_list::add_glyph_quad(const math::vector2& top_left, const math::vector2& size, const math::vector4& uv_rect, std::uint32_t texture_index, const math::color& color, const math::vector2& screen_size, const math::vector4& clip_rect) -> void {
-  push_quad(_glyph_vertices, top_left, size, uv_rect, texture_index, color, screen_size, clip_rect);
+auto canvas_draw_list::add_glyph_quad(const math::vector2& top_left, const math::vector2& size, const math::vector4& uv_rect, std::uint32_t texture_index, const math::color& color, const math::vector2& screen_size, const math::vector4& clip_rect, std::float_t slant) -> void {
+  push_quad(_is_overlay ? _overlay_glyph_vertices : _glyph_vertices, top_left, size, uv_rect, texture_index, color, screen_size, clip_rect, slant);
 }
 
 auto to_world_position(const math::vector2& local_position, const math::matrix4x4& to_world) -> math::vector4 {
   return to_world * math::vector4{local_position.x(), local_position.y(), 0.0f, 1.0f};
 }
 
-auto push_quad_world(std::vector<canvas_vertex>& vertices, const math::vector2& top_left, const math::vector2& size, const math::vector4& uv_rect, std::uint32_t texture_index, const math::color& color, const math::matrix4x4& to_world, std::uint32_t filter, const math::vector4& clip_rect) -> void {
-  const auto top_right = math::vector2{top_left.x() + size.x(), top_left.y()};
+auto push_quad_world(std::vector<canvas_vertex>& vertices, const math::vector2& top_left, const math::vector2& size, const math::vector4& uv_rect, std::uint32_t texture_index, const math::color& color, const math::matrix4x4& to_world, std::uint32_t filter, const math::vector4& clip_rect, std::float_t slant = 0.0f) -> void {
+  const auto top_right = math::vector2{top_left.x() + size.x() + slant, top_left.y()};
   const auto bottom_left = math::vector2{top_left.x(), top_left.y() + size.y()};
   const auto bottom_right = math::vector2{top_left.x() + size.x(), top_left.y() + size.y()};
 
-  const auto world_top_left = to_world_position(top_left, to_world);
+  const auto world_top_left = to_world_position(math::vector2{top_left.x() + slant, top_left.y()}, to_world);
   const auto world_top_right = to_world_position(top_right, to_world);
   const auto world_bottom_left = to_world_position(bottom_left, to_world);
   const auto world_bottom_right = to_world_position(bottom_right, to_world);
@@ -77,8 +77,8 @@ auto canvas_draw_list::add_quad_world(const math::vector2& top_left, const math:
   push_quad_world(_world_vertices, top_left, size, uv_rect, texture_index, color, to_world, filter, clip_rect);
 }
 
-auto canvas_draw_list::add_glyph_quad_world(const math::vector2& top_left, const math::vector2& size, const math::vector4& uv_rect, std::uint32_t texture_index, const math::color& color, const math::matrix4x4& to_world, std::uint32_t filter, const math::vector4& clip_rect) -> void {
-  push_quad_world(_world_glyph_vertices, top_left, size, uv_rect, texture_index, color, to_world, filter, clip_rect);
+auto canvas_draw_list::add_glyph_quad_world(const math::vector2& top_left, const math::vector2& size, const math::vector4& uv_rect, std::uint32_t texture_index, const math::color& color, const math::matrix4x4& to_world, std::uint32_t filter, const math::vector4& clip_rect, std::float_t slant) -> void {
+  push_quad_world(_world_glyph_vertices, top_left, size, uv_rect, texture_index, color, to_world, filter, clip_rect, slant);
 }
 
 auto to_billboard(std::vector<canvas_vertex>& vertices, std::size_t first, const math::vector3& pivot, const math::matrix4x4& camera_world) -> void {

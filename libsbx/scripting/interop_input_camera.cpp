@@ -34,16 +34,22 @@ auto has_game_input() -> bool {
   return input_module.is_game_input_enabled();
 }
 
+auto has_keyboard_input() -> bool {
+  const auto& input_module = core::engine::get_module<input::input_module>();
+
+  return input_module.is_game_input_enabled() && !input_module.is_keyboard_captured();
+}
+
 auto interop::input_is_key_pressed(platform::key key) -> managed::bool32 { 
-  return has_game_input() && platform::input::is_key_pressed(key); 
+  return has_keyboard_input() && platform::input::is_key_pressed(key); 
 }
 
 auto interop::input_is_key_down(platform::key key) -> managed::bool32 { 
-  return has_game_input() && platform::input::is_key_down(key); 
+  return has_keyboard_input() && platform::input::is_key_down(key); 
 }
 
 auto interop::input_is_key_released(platform::key key) -> managed::bool32 { 
-  return has_game_input() && platform::input::is_key_released(key); 
+  return has_keyboard_input() && platform::input::is_key_released(key); 
 }
 
 auto interop::input_is_mouse_button_pressed(platform::mouse_button mouse_button) -> managed::bool32 { 

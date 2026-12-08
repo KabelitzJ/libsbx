@@ -28,6 +28,7 @@
 #include <libsbx/assets/assets_module.hpp>
 
 #include <libsbx/canvas/component_registration.hpp>
+#include <libsbx/canvas/text_editing.hpp>
 
 namespace sbx::canvas {
 
@@ -49,8 +50,324 @@ auto game_scroll_delta() -> math::vector2 {
   return has_game_input() ? platform::input::scroll_delta() : math::vector2{};
 }
 
+auto has_modifier(platform::input_mod mods, platform::input_mod modifier) -> bool {
+  return (static_cast<std::int32_t>(mods) & static_cast<std::int32_t>(modifier)) != 0;
+}
+
+auto display_offset(const ui_input_field& field, std::size_t offset) -> std::size_t {
+  return field.content_type == input_content_type::password ? codepoint_index(field.text, offset) : offset;
+}
+
+auto source_offset(const ui_input_field& field, std::size_t offset) -> std::size_t {
+  return std::min(field.content_type == input_content_type::password ? offset_of_codepoint(field.text, offset) : offset, field.text.size());
+}
+
 canvas_module::canvas_module() {
   sbx::canvas::register_components(core::engine::get_module<scenes::scenes_module>().components());
+
+  auto& platform_module = core::engine::get_module<platform::platform_module>();
+  auto& window = platform_module.window();
+
+  _key_typed_connection = window.on_key_typed().connect_scoped([this](const platform::key_typed_event& event) { _typed.emplace_back(event); });
+  _char_typed_connection = window.on_char_typed().connect_scoped([this](const platform::char_typed_event& event) { _typed.emplace_back(event); });
+}
+
+auto canvas_module::begin_edit(const math::uuid& id) -> void {
+  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+  auto& scene = scenes_module.active_scene();
+  auto node = scene.find(id);
+
+  if (!node.is_valid()) {
+    return;
+  }
+
+  auto field = node.try_get_component<ui_input_field>();
+
+  if (!field) {
+    return;
+  }
+
+  if (_editing != id) {
+    end_edit();
+  }
+
+  _editing = id;
+  _focused = id;
+  _anchor = 0u;
+  _caret = field->text.size();
+  _edit_scroll = math::vector2{};
+  _blink_start = static_cast<std::float_t>(core::engine::time().value());
+  _is_drag_selecting = false;
+}
+
+auto canvas_module::end_edit() -> void {
+  if (_editing == math::uuid::nil()) {
+    return;
+  }
+
+  const auto id = _editing;
+
+  _editing = math::uuid::nil();
+  _is_drag_selecting = false;
+
+  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+  auto& scene = scenes_module.active_scene();
+
+  if (auto node = scene.find(id); node.is_valid()) {
+    _on_end_edit.emit(node);
+  }
+}
+
+auto canvas_module::_shape(const math::uuid& id, const ui_text& text, const resolved_rect& rect) -> const shaped_text& {
+  const auto key = text_shape_cache_key{text.text, text.font.get(), text.font ? text.font->generation() : 0u, text.font_size, text.horizontal_align, text.vertical_align, text.line_spacing, text.rich_text, text.wrap, text.overflow, rect};
+  auto& entry = _text_shape_cache[id];
+
+  if (!(entry.key == key)) {
+    entry.shaped = shape_text(text, rect);
+    entry.key = key;
+  }
+
+  return entry.shaped;
+}
+
+auto canvas_module::_emit_text(const shaped_text& shaped, const math::color& base_color, std::float_t alpha, const math::vector2& offset, std::float_t scale_factor, const math::vector2& screen_size, const math::vector4& clip_rect, const math::matrix4x4* to_world) -> void {
+  auto& assets_module = core::engine::get_module<assets::assets_module>();
+
+  for (const auto& glyph : shaped.glyphs) {
+    const auto position = (glyph.rect.position - offset) * scale_factor;
+    const auto size = glyph.rect.size * scale_factor;
+
+    if (glyph.image) {
+      if (assets_module.is_resident(glyph.image)) {
+        _emit_quad(position, size, glyph.uv_rect, glyph.texture->index(), math::color{1.0f, 1.0f, 1.0f, base_color.a() * alpha}, screen_size, clip_rect, to_world);
+      }
+
+      continue;
+    }
+
+    auto color = glyph.color.value_or(base_color);
+    color.a() *= (glyph.color ? base_color.a() : 1.0f) * alpha;
+
+    const auto texture_index = glyph.texture->index() | (glyph.is_bold ? bold_glyph_bit : 0u);
+
+    _emit_glyph_quad(position, size, glyph.uv_rect, texture_index, color, screen_size, clip_rect, to_world, glyph.slant * scale_factor);
+  }
+}
+
+auto canvas_module::_replace_selection(ui_input_field& field, const std::string& inserted) -> void {
+  const auto first = std::min(_anchor, _caret);
+  const auto last = std::max(_anchor, _caret);
+
+  field.text.erase(first, last - first);
+
+  const auto accepted = filter_insertion(field, field.text, first, inserted);
+
+  field.text.insert(first, accepted);
+
+  _caret = first + accepted.size();
+  _anchor = _caret;
+}
+
+auto canvas_module::_edit_typed(const scenes::node& node, ui_input_field& field, const shaped_text& shaped) -> void {
+  if (_typed.empty()) {
+    return;
+  }
+
+  auto& platform_module = core::engine::get_module<platform::platform_module>();
+  auto& window = platform_module.window();
+
+  const auto before = field.text;
+  const auto is_password = field.content_type == input_content_type::password;
+
+  auto is_submitted = false;
+  auto is_finished = false;
+
+  const auto line_edge = [&](bool is_end) -> std::size_t {
+    const auto current = caret_at(shaped, display_offset(field, _caret));
+
+    if (!field.multi_line || !current) {
+      return is_end ? field.text.size() : 0u;
+    }
+
+    auto result = is_end ? std::size_t{0u} : std::numeric_limits<std::size_t>::max();
+
+    for (const auto& caret : shaped.carets) {
+      if (caret.position.y() == current->position.y()) {
+        result = is_end ? std::max(result, caret.offset) : std::min(result, caret.offset);
+      }
+    }
+
+    return source_offset(field, result);
+  };
+
+  const auto vertical = [&](std::float_t direction) -> std::size_t {
+    const auto current = caret_at(shaped, display_offset(field, _caret));
+
+    if (!field.multi_line || !current) {
+      return direction < 0.0f ? 0u : field.text.size();
+    }
+
+    const auto target = math::vector2{current->position.x(), current->position.y() + current->height * (direction < 0.0f ? -0.5f : 1.5f)};
+
+    return source_offset(field, offset_at(shaped, target));
+  };
+
+  for (const auto& input : _typed) {
+    if (is_finished) {
+      break;
+    }
+
+    if (const auto* typed = std::get_if<platform::char_typed_event>(&input)) {
+      if (!field.read_only) {
+        _replace_selection(field, encode_utf8(typed->codepoint));
+      }
+
+      continue;
+    }
+
+    const auto& [key, mods] = std::get<platform::key_typed_event>(input);
+
+    const auto is_shift = has_modifier(mods, platform::input_mod::shift);
+    const auto is_control = has_modifier(mods, platform::input_mod::control);
+    const auto has_selection = _anchor != _caret;
+
+    const auto move_to = [&](std::size_t offset) {
+      _caret = std::min(offset, field.text.size());
+
+      if (!is_shift) {
+        _anchor = _caret;
+      }
+    };
+
+    switch (key) {
+      case platform::key::left: {
+        if (has_selection && !is_shift) {
+          move_to(std::min(_anchor, _caret));
+        } else {
+          move_to(is_control ? previous_word_offset(field.text, _caret) : previous_offset(field.text, _caret));
+        }
+
+        break;
+      }
+      case platform::key::right: {
+        if (has_selection && !is_shift) {
+          move_to(std::max(_anchor, _caret));
+        } else {
+          move_to(is_control ? next_word_offset(field.text, _caret) : next_offset(field.text, _caret));
+        }
+
+        break;
+      }
+      case platform::key::up: {
+        move_to(vertical(-1.0f));
+        break;
+      }
+      case platform::key::down: {
+        move_to(vertical(1.0f));
+        break;
+      }
+      case platform::key::home: {
+        move_to(is_control ? 0u : line_edge(false));
+        break;
+      }
+      case platform::key::end: {
+        move_to(is_control ? field.text.size() : line_edge(true));
+        break;
+      }
+      case platform::key::backspace: {
+        if (field.read_only) {
+          break;
+        }
+
+        if (!has_selection) {
+          _anchor = is_control ? previous_word_offset(field.text, _caret) : previous_offset(field.text, _caret);
+        }
+
+        _replace_selection(field, std::string{});
+        break;
+      }
+      case platform::key::del: {
+        if (field.read_only) {
+          break;
+        }
+
+        if (!has_selection) {
+          _anchor = is_control ? next_word_offset(field.text, _caret) : next_offset(field.text, _caret);
+        }
+
+        _replace_selection(field, std::string{});
+        break;
+      }
+      case platform::key::enter:
+      case platform::key::kp_enter: {
+        if (field.multi_line && !is_control) {
+          if (!field.read_only) {
+            _replace_selection(field, std::string{"\n"});
+          }
+        } else {
+          is_submitted = true;
+          is_finished = true;
+        }
+
+        break;
+      }
+      case platform::key::escape: {
+        is_finished = true;
+        break;
+      }
+      case platform::key::tab: {
+        _pending_focus_step = is_shift ? -1 : 1;
+        is_finished = true;
+        break;
+      }
+      case platform::key::a: {
+        if (is_control) {
+          _anchor = 0u;
+          _caret = field.text.size();
+        }
+
+        break;
+      }
+      case platform::key::c:
+      case platform::key::x: {
+        if (is_control && has_selection && !is_password) {
+          const auto first = std::min(_anchor, _caret);
+
+          window.set_clipboard(field.text.substr(first, std::max(_anchor, _caret) - first));
+
+          if (key == platform::key::x && !field.read_only) {
+            _replace_selection(field, std::string{});
+          }
+        }
+
+        break;
+      }
+      case platform::key::v: {
+        if (is_control && !field.read_only) {
+          _replace_selection(field, window.clipboard());
+        }
+
+        break;
+      }
+      default: {
+        break;
+      }
+    }
+  }
+
+  _blink_start = static_cast<std::float_t>(core::engine::time().value());
+
+  if (field.text != before) {
+    _on_value_changed.emit(node);
+  }
+
+  if (is_submitted) {
+    _on_submit.emit(node);
+  }
+
+  if (is_finished) {
+    end_edit();
+  }
 }
 
 auto canvas_module::update() -> void {
@@ -87,6 +404,11 @@ auto canvas_module::update() -> void {
 
   _selectables.clear();
   _is_focus_claimed = false;
+  _pending_list.reset();
+
+  const auto& list_rect = _open_list_screen_rect;
+
+  _is_pointer_over_list = _open_dropdown != math::uuid::nil() && mouse_position.x() >= list_rect.position.x() && mouse_position.x() <= list_rect.position.x() + list_rect.size.x() && mouse_position.y() >= list_rect.position.y() && mouse_position.y() <= list_rect.position.y() + list_rect.size.y();
 
   auto canvases = std::vector<std::pair<scenes::node, canvas>>{};
 
@@ -301,7 +623,19 @@ auto canvas_module::update() -> void {
     }
   }
 
+  _update_dropdown_list(scene, mouse_position, white_texture_index, screen_size);
+
   _navigate(scene);
+
+  if (_editing != math::uuid::nil() && (_focused != _editing || !scene.find(_editing).is_valid() || !has_game_input())) {
+    end_edit();
+  }
+
+  auto& input_module = core::engine::get_module<input::input_module>();
+
+  input_module.set_keyboard_captured(_editing != math::uuid::nil());
+
+  _typed.clear();
 }
 
 auto canvas_module::_navigate(scenes::scene& scene) -> void {
@@ -320,22 +654,62 @@ auto canvas_module::_navigate(scenes::scene& scene) -> void {
   const auto& input_module = core::engine::get_module<input::input_module>();
 
   const auto& actions = input_module.actions();
+
+  if (_pending_focus_step != 0) {
+    _step_focus(_pending_focus_step > 0);
+    _pending_focus_step = 0;
+
+    if (auto focused = scene.find(_focused); focused.is_valid() && focused.has_component<ui_input_field>()) {
+      begin_edit(_focused);
+    }
+
+    return;
+  }
+
+  if (_editing != math::uuid::nil()) {
+    if (actions.is_action_just_pressed("ui_cancel")) {
+      end_edit();
+    }
+
+    return;
+  }
+
+  if (_open_dropdown != math::uuid::nil()) {
+    auto node = scene.find(_open_dropdown);
+    auto dropdown = node.is_valid() ? node.try_get_component<ui_dropdown>() : memory::observer_ptr<ui_dropdown>{};
+
+    if (!dropdown || dropdown->options.empty()) {
+      _open_dropdown = math::uuid::nil();
+      return;
+    }
+
+    const auto count = static_cast<std::int32_t>(dropdown->options.size());
+    const auto visible = std::clamp(static_cast<std::int32_t>(dropdown->max_visible_items), 1, count);
+
+    if (actions.is_action_just_pressed("ui_up")) {
+      _dropdown_highlight = std::max(_dropdown_highlight - 1, 0);
+    } else if (actions.is_action_just_pressed("ui_down")) {
+      _dropdown_highlight = std::min(_dropdown_highlight + 1, count - 1);
+    } else if (actions.is_action_just_pressed("ui_accept")) {
+      _select_dropdown_option(node, *dropdown, _dropdown_highlight);
+      return;
+    } else if (actions.is_action_just_pressed("ui_cancel")) {
+      _open_dropdown = math::uuid::nil();
+      return;
+    }
+
+    _dropdown_first = std::clamp(_dropdown_first, _dropdown_highlight - visible + 1, _dropdown_highlight);
+
+    return;
+  }
+
   const auto current = std::ranges::find(_selectables, _focused, &selectable::id);
   const auto has_focus = current != _selectables.end();
 
   const auto is_next = actions.is_action_just_pressed("ui_focus_next", true);
 
   if (is_next || actions.is_action_just_pressed("ui_focus_prev", true)) {
-    const auto count = static_cast<std::ptrdiff_t>(_selectables.size());
-
-    if (!has_focus) {
-      _focused = is_next ? _selectables.front().id : _selectables.back().id;
-    } else {
-      const auto index = std::distance(_selectables.begin(), current);
-
-      _focused = _selectables[static_cast<std::size_t>((index + (is_next ? 1 : count - 1)) % count)].id;
-    }
-
+    _step_focus(is_next);
     return;
   }
 
@@ -416,8 +790,149 @@ auto canvas_module::_navigate(scenes::scene& scene) -> void {
       _on_button_clicked.emit(node);
     } else if (auto toggle = node.try_get_component<ui_toggle>()) {
       _toggle(scene, node, *toggle);
+    } else if (node.has_component<ui_input_field>()) {
+      begin_edit(node.id());
+    } else if (auto dropdown = node.try_get_component<ui_dropdown>()) {
+      _open_dropdown_list(node.id(), *dropdown);
     }
   }
+}
+
+auto canvas_module::_open_dropdown_list(const math::uuid& id, const ui_dropdown& dropdown) -> void {
+  if (dropdown.options.empty()) {
+    return;
+  }
+
+  const auto count = static_cast<std::int32_t>(dropdown.options.size());
+
+  _open_dropdown = id;
+  _dropdown_highlight = std::clamp(dropdown.value, 0, count - 1);
+  _dropdown_first = _dropdown_highlight;
+  _open_list_screen_rect = resolved_rect{};
+}
+
+auto canvas_module::_select_dropdown_option(const scenes::node& node, ui_dropdown& dropdown, std::int32_t index) -> void {
+  _open_dropdown = math::uuid::nil();
+
+  if (index != dropdown.value) {
+    dropdown.value = index;
+    _on_value_changed.emit(node);
+  }
+}
+
+auto canvas_module::_update_dropdown_list(scenes::scene& scene, const math::vector2& mouse_position, std::uint32_t white_texture_index, const math::vector2& screen_size) -> void {
+  if (_open_dropdown == math::uuid::nil()) {
+    return;
+  }
+
+  if (!_pending_list || _pending_list->id != _open_dropdown) {
+    _open_dropdown = math::uuid::nil();
+    return;
+  }
+
+  auto node = scene.find(_open_dropdown);
+  auto dropdown_component = node.try_get_component<ui_dropdown>();
+
+  if (!dropdown_component || dropdown_component->options.empty()) {
+    _open_dropdown = math::uuid::nil();
+    return;
+  }
+
+  auto& dropdown = *dropdown_component;
+
+  const auto& list = *_pending_list;
+  const auto scale_factor = list.scale_factor;
+  const auto& field = list.field_rect;
+  const auto count = static_cast<std::int32_t>(dropdown.options.size());
+  const auto visible = std::clamp(static_cast<std::int32_t>(dropdown.max_visible_items), 1, count);
+  const auto item_height = std::max(dropdown.item_height, 1.0f);
+  const auto list_height = static_cast<std::float_t>(visible) * item_height;
+
+  auto position = math::vector2{field.position.x(), field.position.y() + field.size.y()};
+
+  if (position.y() + list_height > list.virtual_size.y() && field.position.y() - list_height >= 0.0f) {
+    position.y() = field.position.y() - list_height;
+  }
+
+  const auto rect = resolved_rect{position, math::vector2{field.size.x(), list_height}};
+
+  _open_list_screen_rect = resolved_rect{rect.position * scale_factor, rect.size * scale_factor};
+
+  _dropdown_first = std::clamp(_dropdown_first, 0, count - visible);
+
+  const auto mouse = mouse_position / scale_factor;
+  const auto is_over_list = mouse.x() >= rect.position.x() && mouse.x() <= rect.position.x() + rect.size.x() && mouse.y() >= rect.position.y() && mouse.y() < rect.position.y() + rect.size.y();
+  const auto is_over_field = mouse.x() >= field.position.x() && mouse.x() <= field.position.x() + field.size.x() && mouse.y() >= field.position.y() && mouse.y() <= field.position.y() + field.size.y();
+
+  if (is_over_list) {
+    _wants_pointer_capture = true;
+
+    const auto wheel = game_scroll_delta();
+
+    if (wheel.y() != 0.0f) {
+      _dropdown_first = std::clamp(_dropdown_first + (wheel.y() > 0.0f ? -1 : 1), 0, count - visible);
+    }
+
+    _dropdown_highlight = std::clamp(_dropdown_first + static_cast<std::int32_t>((mouse.y() - rect.position.y()) / item_height), 0, count - 1);
+
+    if (is_left_pressed()) {
+      _is_focus_claimed = true;
+      _focused = node.id();
+      _select_dropdown_option(node, dropdown, _dropdown_highlight);
+      return;
+    }
+  } else if (is_left_pressed() && !is_over_field) {
+    _open_dropdown = math::uuid::nil();
+    return;
+  }
+
+  const auto full_uv_rect = math::vector4{0.0f, 0.0f, 1.0f, 1.0f};
+  const auto clip_rect = math::vector4{_open_list_screen_rect.position.x(), _open_list_screen_rect.position.y(), _open_list_screen_rect.position.x() + _open_list_screen_rect.size.x(), _open_list_screen_rect.position.y() + _open_list_screen_rect.size.y()};
+
+  _draw_list.set_overlay(true);
+
+  _emit_quad(_open_list_screen_rect.position, _open_list_screen_rect.size, full_uv_rect, white_texture_index, dropdown.list_color, screen_size, clip_rect, nullptr);
+
+  for (auto index = _dropdown_first; index < _dropdown_first + visible; ++index) {
+    const auto item_rect = resolved_rect{math::vector2{rect.position.x(), rect.position.y() + static_cast<std::float_t>(index - _dropdown_first) * item_height}, math::vector2{rect.size.x(), item_height}};
+
+    if (index == _dropdown_highlight || index == dropdown.value) {
+      auto highlight = dropdown.highlight_color;
+      highlight.a() *= index == _dropdown_highlight ? 1.0f : 0.4f;
+
+      _emit_quad(item_rect.position * scale_factor, item_rect.size * scale_factor, full_uv_rect, white_texture_index, highlight, screen_size, clip_rect, nullptr);
+    }
+
+    auto label = ui_text{};
+    label.text = dropdown.options[static_cast<std::size_t>(index)];
+    label.font = dropdown.font;
+    label.font_size = dropdown.font_size;
+    label.vertical_align = text_align::center;
+
+    const auto label_rect = resolved_rect{item_rect.position + math::vector2{dropdown.padding.x(), 0.0f}, math::vector2{std::max(item_rect.size.x() - dropdown.padding.x() * 2.0f, 0.0f), item_rect.size.y()}};
+
+    _emit_text(shape_text(label, label_rect), dropdown.text_color, 1.0f, math::vector2{}, scale_factor, screen_size, clip_rect, nullptr);
+  }
+
+  _draw_list.set_overlay(false);
+}
+
+auto canvas_module::_step_focus(bool is_next) -> void {
+  if (_selectables.empty()) {
+    return;
+  }
+
+  const auto current = std::ranges::find(_selectables, _focused, &selectable::id);
+
+  if (current == _selectables.end()) {
+    _focused = is_next ? _selectables.front().id : _selectables.back().id;
+    return;
+  }
+
+  const auto count = static_cast<std::ptrdiff_t>(_selectables.size());
+  const auto index = std::distance(_selectables.begin(), current);
+
+  _focused = _selectables[static_cast<std::size_t>((index + (is_next ? 1 : count - 1)) % count)].id;
 }
 
 auto canvas_module::_toggle(scenes::scene& scene, const scenes::node& node, ui_toggle& toggle) -> void {
@@ -468,11 +983,11 @@ auto canvas_module::_emit_quad(const math::vector2& position, const math::vector
   }
 }
 
-auto canvas_module::_emit_glyph_quad(const math::vector2& position, const math::vector2& size, const math::vector4& uv_rect, std::uint32_t texture_index, const math::color& color, const math::vector2& screen_size, const math::vector4& clip_rect, const math::matrix4x4* to_world) -> void {
+auto canvas_module::_emit_glyph_quad(const math::vector2& position, const math::vector2& size, const math::vector4& uv_rect, std::uint32_t texture_index, const math::color& color, const math::vector2& screen_size, const math::vector4& clip_rect, const math::matrix4x4* to_world, std::float_t slant) -> void {
   if (to_world != nullptr) {
-    _draw_list.add_glyph_quad_world(position, size, uv_rect, texture_index, color, *to_world, _world_filter, clip_rect);
+    _draw_list.add_glyph_quad_world(position, size, uv_rect, texture_index, color, *to_world, _world_filter, clip_rect, slant);
   } else {
-    _draw_list.add_glyph_quad(position, size, uv_rect, texture_index, color, screen_size, clip_rect);
+    _draw_list.add_glyph_quad(position, size, uv_rect, texture_index, color, screen_size, clip_rect, slant);
   }
 }
 
@@ -536,7 +1051,7 @@ auto canvas_module::_visit(scenes::scene& scene, scenes::node node, const resolv
     };
   }
 
-  const auto is_over =
+  const auto is_over = !_is_pointer_over_list &&
     mouse_position.x() >= rect.position.x() && mouse_position.x() <= rect.position.x() + rect.size.x() &&
     mouse_position.y() >= rect.position.y() && mouse_position.y() <= rect.position.y() + rect.size.y();
 
@@ -598,6 +1113,230 @@ auto canvas_module::_visit(scenes::scene& scene, scenes::node node, const resolv
         _emit_quad(screen_rect.position, screen_rect.size, full_uv_rect, white_texture_index, tint, screen_size, state.clip_rect, to_world);
       }
     }
+  } else if (auto dropdown_component = node.try_get_component<ui_dropdown>()) {
+    auto& dropdown = *dropdown_component;
+    auto is_focused = false;
+
+    if (dropdown.interactable && state.interactable && state.blocks_raycasts) {
+      is_focused = _add_selectable(node, screen_rect, is_over, to_world);
+
+      if (is_over) {
+        _wants_pointer_capture = true;
+
+        if (is_left_pressed() && to_world == nullptr) {
+          if (_open_dropdown == node.id()) {
+            _open_dropdown = math::uuid::nil();
+          } else {
+            _open_dropdown_list(node.id(), dropdown);
+          }
+        }
+      }
+    }
+
+    if (_open_dropdown == node.id() && to_world == nullptr) {
+      _pending_list = dropdown_list{node.id(), rect, scale_factor, screen_size / scale_factor};
+    }
+
+    if (draws_own_graphic) {
+      auto background = dropdown.background_color;
+      background.a() *= state.alpha;
+
+      _emit_quad(screen_rect.position, screen_rect.size, full_uv_rect, white_texture_index, background, screen_size, state.clip_rect, to_world);
+    }
+
+    const auto unit = dropdown.font_size * 0.12f;
+    const auto arrow_width = unit * 5.0f;
+
+    if (dropdown.value >= 0 && static_cast<std::size_t>(dropdown.value) < dropdown.options.size()) {
+      auto caption = ui_text{};
+      caption.text = dropdown.options[static_cast<std::size_t>(dropdown.value)];
+      caption.font = dropdown.font;
+      caption.font_size = dropdown.font_size;
+      caption.vertical_align = text_align::center;
+
+      const auto caption_rect = resolved_rect{rect.position + math::vector2{dropdown.padding.x(), 0.0f}, math::vector2{std::max(rect.size.x() - dropdown.padding.x() * 3.0f - arrow_width, 0.0f), rect.size.y()}};
+
+      _emit_text(_shape(node.id(), caption, caption_rect), dropdown.text_color, state.alpha, math::vector2{}, scale_factor, screen_size, state.clip_rect, to_world);
+    }
+
+    auto arrow_color = dropdown.text_color;
+    arrow_color.a() *= state.alpha;
+
+    const auto arrow_left = rect.position.x() + rect.size.x() - dropdown.padding.x() - arrow_width;
+    const auto arrow_top = rect.position.y() + (rect.size.y() - unit * 3.0f) * 0.5f;
+
+    for (auto row = 0; row < 3; ++row) {
+      const auto inset = unit * static_cast<std::float_t>(row);
+
+      _emit_quad(math::vector2{arrow_left + inset, arrow_top + unit * static_cast<std::float_t>(row)} * scale_factor, math::vector2{arrow_width - inset * 2.0f, unit} * scale_factor, full_uv_rect, white_texture_index, arrow_color, screen_size, state.clip_rect, to_world);
+    }
+
+    if (is_focused && _open_dropdown != node.id()) {
+      _emit_focus_frame(screen_rect, white_texture_index, state.alpha, screen_size, state.clip_rect, to_world);
+    }
+  } else if (auto field_component = node.try_get_component<ui_input_field>()) {
+    auto& field = *field_component;
+    auto is_focused = false;
+
+    const auto inner = resolved_rect{rect.position + field.padding, math::vector2{std::max(rect.size.x() - field.padding.x() * 2.0f, 0.0f), std::max(rect.size.y() - field.padding.y() * 2.0f, 0.0f)}};
+
+    if (_editing == node.id()) {
+      _caret = std::min(_caret, field.text.size());
+      _anchor = std::min(_anchor, field.text.size());
+
+      if (has_game_input()) {
+        _edit_typed(node, field, _text_shape_cache[node.id()].shaped);
+      }
+    }
+
+    auto display = ui_text{};
+    display.font = field.font;
+    display.font_size = field.font_size;
+    display.vertical_align = field.multi_line ? text_align::start : text_align::center;
+    display.wrap = field.multi_line;
+    display.raycast_target = false;
+
+    if (field.text.empty()) {
+      display.text = field.placeholder;
+      display.color = field.placeholder_color;
+    } else if (field.content_type == input_content_type::password) {
+      display.text = std::string(codepoint_index(field.text, field.text.size()), '*');
+      display.color = field.text_color;
+    } else {
+      display.text = field.text;
+      display.color = field.text_color;
+    }
+
+    const auto& shaped = _shape(node.id(), display, inner);
+
+    if (field.interactable && state.interactable && state.blocks_raycasts) {
+      is_focused = _add_selectable(node, screen_rect, is_over, to_world);
+
+      const auto pointer_offset = [&]() {
+        return source_offset(field, offset_at(shaped, mouse_position + _edit_scroll));
+      };
+
+      if (is_over) {
+        _wants_pointer_capture = true;
+      }
+
+      if (is_over && is_left_pressed()) {
+        const auto now = static_cast<std::float_t>(core::engine::time().value());
+        const auto is_double_click = _editing == node.id() && _last_click_field == node.id() && now - _last_click_time < 0.3f;
+
+        if (_editing != node.id()) {
+          begin_edit(node.id());
+        }
+
+        const auto offset = pointer_offset();
+
+        if (is_double_click) {
+          _anchor = previous_word_offset(field.text, next_offset(field.text, offset));
+          _caret = next_word_offset(field.text, _anchor);
+        } else {
+          _caret = offset;
+
+          if (!platform::input::is_key_down(platform::key::left_shift) && !platform::input::is_key_down(platform::key::right_shift)) {
+            _anchor = offset;
+          }
+
+          _is_drag_selecting = true;
+        }
+
+        _blink_start = now;
+        _last_click_time = now;
+        _last_click_field = node.id();
+      }
+
+      if (_is_drag_selecting && _editing == node.id()) {
+        if (has_game_input() && platform::input::is_mouse_button_down(platform::mouse_button::left)) {
+          _caret = pointer_offset();
+        } else {
+          _is_drag_selecting = false;
+        }
+      }
+    }
+
+    const auto is_editing = _editing == node.id();
+
+    if (is_editing) {
+      if (const auto caret = caret_at(shaped, display_offset(field, _caret))) {
+        const auto x = caret->position.x() - inner.position.x();
+        const auto y = caret->position.y() - inner.position.y();
+
+        _edit_scroll.x() = std::max(0.0f, std::min(std::max(_edit_scroll.x(), x - inner.size.x()), x));
+        _edit_scroll.y() = field.multi_line ? std::max(0.0f, std::min(std::max(_edit_scroll.y(), y + caret->height - inner.size.y()), y)) : 0.0f;
+      }
+    }
+
+    const auto scroll = is_editing ? _edit_scroll : math::vector2{};
+    const auto inner_position = inner.position * scale_factor;
+    const auto inner_end = (inner.position + inner.size) * scale_factor;
+    const auto text_clip = math::vector4{std::max(state.clip_rect.x(), inner_position.x()), std::max(state.clip_rect.y(), inner_position.y()), std::min(state.clip_rect.z(), inner_end.x()), std::min(state.clip_rect.w(), inner_end.y())};
+
+    if (draws_own_graphic) {
+      auto background = field.background_color;
+      background.a() *= state.alpha;
+
+      _emit_quad(screen_rect.position, screen_rect.size, full_uv_rect, white_texture_index, background, screen_size, state.clip_rect, to_world);
+    }
+
+    if (is_editing && _anchor != _caret && !field.text.empty()) {
+      struct selection_span {
+        std::float_t y;
+        std::float_t height;
+        std::float_t left;
+        std::float_t right;
+      }; // struct selection_span
+
+      const auto first = display_offset(field, std::min(_anchor, _caret));
+      const auto last = display_offset(field, std::max(_anchor, _caret));
+
+      auto spans = std::vector<selection_span>{};
+
+      for (const auto& caret : shaped.carets) {
+        if (caret.offset < first || caret.offset > last) {
+          continue;
+        }
+
+        const auto span = std::ranges::find(spans, caret.position.y(), &selection_span::y);
+
+        if (span == spans.end()) {
+          spans.push_back(selection_span{caret.position.y(), caret.height, caret.position.x(), caret.position.x()});
+        } else {
+          span->left = std::min(span->left, caret.position.x());
+          span->right = std::max(span->right, caret.position.x());
+        }
+      }
+
+      auto selection_color = field.selection_color;
+      selection_color.a() *= state.alpha;
+
+      for (const auto& span : spans) {
+        if (span.right > span.left) {
+          _emit_quad((math::vector2{span.left, span.y} - scroll) * scale_factor, math::vector2{span.right - span.left, span.height} * scale_factor, full_uv_rect, white_texture_index, selection_color, screen_size, text_clip, to_world);
+        }
+      }
+    }
+
+    _emit_text(shaped, display.color, state.alpha, scroll, scale_factor, screen_size, text_clip, to_world);
+
+    if (is_editing) {
+      const auto now = static_cast<std::float_t>(core::engine::time().value());
+
+      if (std::fmod(now - _blink_start, 1.0f) < 0.5f) {
+        if (const auto caret = caret_at(shaped, display_offset(field, _caret))) {
+          auto caret_color = field.caret_color;
+          caret_color.a() *= state.alpha;
+
+          _emit_quad((caret->position - scroll) * scale_factor, math::vector2{std::max(1.0f, 1.5f * scale_factor), caret->height * scale_factor}, full_uv_rect, white_texture_index, caret_color, screen_size, text_clip, to_world);
+        }
+      }
+    }
+
+    if (is_focused && !is_editing) {
+      _emit_focus_frame(screen_rect, white_texture_index, state.alpha, screen_size, state.clip_rect, to_world);
+    }
   } else if (auto text_component = node.try_get_component<ui_text>()) {
     const auto& text = *text_component;
 
@@ -606,20 +1345,9 @@ auto canvas_module::_visit(scenes::scene& scene, scenes::node node, const resolv
     }
 
     if (draws_own_graphic) {
-      auto color = text.color;
-      color.a() *= state.alpha;
+      const auto& shaped = _shape(node.id(), text, rect);
 
-      const auto key = text_shape_cache_key{text.text, text.font.get(), text.font ? text.font->generation() : 0u, text.font_size, text.horizontal_align, text.vertical_align, text.line_spacing, rect};
-      auto& cache_entry = _text_shape_cache[node.id()];
-
-      if (!(cache_entry.key == key)) {
-        cache_entry.glyphs = shape_text(text, rect);
-        cache_entry.key = key;
-      }
-
-      for (const auto& glyph : cache_entry.glyphs) {
-        _emit_glyph_quad(glyph.rect.position * scale_factor, glyph.rect.size * scale_factor, glyph.uv_rect, glyph.texture_index, color, screen_size, state.clip_rect, to_world);
-      }
+      _emit_text(shaped, text.color, state.alpha, math::vector2{}, scale_factor, screen_size, state.clip_rect, to_world);
     }
   } else if (auto toggle_component = node.try_get_component<ui_toggle>()) {
     auto& toggle = *toggle_component;

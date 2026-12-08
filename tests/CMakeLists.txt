@@ -34,6 +34,8 @@ target_sources(
 
     "${PROJECT_SOURCE_DIR}/async/worker_pool_test.cpp"
 
+    "${PROJECT_SOURCE_DIR}/canvas/text_editing_test.cpp"
+
     "${PROJECT_SOURCE_DIR}/core/game_data_directory_test.cpp"
     "${PROJECT_SOURCE_DIR}/filesystem/pack_test.cpp"
     "${PROJECT_SOURCE_DIR}/input/input_map_test.cpp"

@@ -329,6 +329,8 @@ private:
 
   auto _dispatch_value_changed(const scenes::node& node) -> void;
 
+  auto _dispatch_canvas_event(const scenes::node& node, std::string_view method) -> void;
+
   std::filesystem::path _assembly_path;
 
   scripting::managed::runtime _runtime;

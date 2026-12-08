@@ -601,7 +601,8 @@ auto interop::font_get_glyph(std::uint64_t font_uuid, std::uint32_t codepoint, f
 
   const auto glyph = font->glyph_for(codepoint);
 
-  if (!glyph) {
+  // The uv rect is only meaningful in the atlas a material samples: glyphs rasterized at runtime and fallback glyphs live in other pages.
+  if (!glyph || glyph->texture.get() != font->atlas().get()) {
     return false;
   }
 

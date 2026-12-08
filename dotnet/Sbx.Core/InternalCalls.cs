@@ -421,6 +421,20 @@ namespace Sbx.Core
 
     internal static delegate* unmanaged<ulong, uint*, uint*, void> UIText_GetAlignment;
     internal static delegate* unmanaged<ulong, uint, uint, void> UIText_SetAlignment;
+    internal static delegate* unmanaged<ulong, uint*, uint*, uint*, void> UIText_GetFormatting;
+    internal static delegate* unmanaged<ulong, uint, uint, uint, void> UIText_SetFormatting;
+    internal static delegate* unmanaged<ulong, NativeString> UIInputField_GetText;
+    internal static delegate* unmanaged<ulong, NativeString, void> UIInputField_SetText;
+    internal static delegate* unmanaged<ulong, NativeString> UIInputField_GetPlaceholder;
+    internal static delegate* unmanaged<ulong, NativeString, void> UIInputField_SetPlaceholder;
+    internal static delegate* unmanaged<ulong, uint*, uint*, uint*, void> UIInputField_GetOptions;
+    internal static delegate* unmanaged<ulong, uint, uint, uint, void> UIInputField_SetOptions;
+    internal static delegate* unmanaged<ulong, bool> UIInputField_IsEditing;
+    internal static delegate* unmanaged<ulong, bool, void> UIInputField_SetEditing;
+    internal static delegate* unmanaged<ulong, NativeString> UIDropdown_GetOptions;
+    internal static delegate* unmanaged<ulong, NativeString, void> UIDropdown_SetOptions;
+    internal static delegate* unmanaged<ulong, int> UIDropdown_GetValue;
+    internal static delegate* unmanaged<ulong, int, void> UIDropdown_SetValue;
 
     internal static delegate* unmanaged<ulong, bool, UI.LayoutGroupData*, void> LayoutGroup_Get;
     internal static delegate* unmanaged<ulong, bool, UI.LayoutGroupData*, void> LayoutGroup_Set;

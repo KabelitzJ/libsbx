@@ -52,6 +52,12 @@ private:
   std::array<graphics::buffer_handle, graphics::swapchain::max_frames_in_flight> _glyph_buffers{};
   std::array<std::size_t, graphics::swapchain::max_frames_in_flight> _glyph_capacities{};
 
+  std::array<graphics::buffer_handle, graphics::swapchain::max_frames_in_flight> _overlay_buffers{};
+  std::array<std::size_t, graphics::swapchain::max_frames_in_flight> _overlay_capacities{};
+
+  std::array<graphics::buffer_handle, graphics::swapchain::max_frames_in_flight> _overlay_glyph_buffers{};
+  std::array<std::size_t, graphics::swapchain::max_frames_in_flight> _overlay_glyph_capacities{};
+
 }; // class canvas_pass
 
 } // namespace sbx::render

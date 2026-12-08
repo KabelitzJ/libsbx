@@ -151,7 +151,9 @@ auto input_module::pre_update() -> void {
 
   _find_pressed_event();
 
-  if (_is_game_input_enabled) {
+  if (_is_game_input_enabled && _is_keyboard_captured) {
+    _tracker.update(_map, [](const input_event& event, bool is_exact) { return std::holds_alternative<key_event>(event) ? event_sample{} : sample_event(event, is_exact); });
+  } else if (_is_game_input_enabled) {
     _tracker.update(_map, sample_event);
   } else {
     _tracker.update(_map, [](const input_event&, bool) { return event_sample{}; });
@@ -237,6 +239,14 @@ auto input_module::set_game_input_enabled(bool is_enabled) noexcept -> void {
 
 auto input_module::is_game_input_enabled() const noexcept -> bool {
   return _is_game_input_enabled;
+}
+
+auto input_module::set_keyboard_captured(bool is_captured) noexcept -> void {
+  _is_keyboard_captured = is_captured;
+}
+
+auto input_module::is_keyboard_captured() const noexcept -> bool {
+  return _is_keyboard_captured;
 }
 
 auto input_module::_find_pressed_event() -> void {

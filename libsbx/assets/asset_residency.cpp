@@ -2109,6 +2109,8 @@ auto asset_residency::load_environment_map(const std::filesystem::path& path) ->
 }
 
 auto asset_residency::drain_loader_results() -> void {
+  _queue_font_pages();
+
   auto remaining = max_uploads_per_frame;
 
   auto textures = _loader.take_resolved_textures(remaining);
@@ -2379,6 +2381,19 @@ auto asset_residency::_finalize_mesh(asset_loader::mesh_result& result) -> void 
   utility::logger<"assets">::info("Loaded mesh '{}': {} vertices, {} indices, {} submeshes{}", request.source.generic_string(), vertex_count, index_count, submesh_count, has_skin_data ? " (skinned)" : "");
 }
 
+auto asset_residency::_queue_font_pages() -> void {
+  auto lock = std::lock_guard{_mutex};
+
+  for (const auto& [id, record] : _fonts) {
+    for (auto& page : record->_pages) {
+      if (page.is_dirty) {
+        page.is_dirty = false;
+        _pending_textures.push_back(pending_texture_upload{page.texture.shared(), page.pixels, font_page_size, font_page_size, graphics::format::r8_unorm, false});
+      }
+    }
+  }
+}
+
 auto asset_residency::_finalize_font(asset_loader::font_result& result) -> void {
   const auto& request = result.request;
 
@@ -2393,6 +2408,15 @@ auto asset_residency::_finalize_font(asset_loader::font_result& result) -> void 
 
   auto& data = *result.data;
 
+  // Loaded before taking the lock, which load_font takes too; a font that already exists comes back as is, so cycles end.
+  auto fallbacks = std::vector<font_handle>{};
+
+  for (const auto& fallback_id : request.settings.fallbacks) {
+    if (fallback_id != request.id) {
+      fallbacks.push_back(load_font(fallback_id));
+    }
+  }
+
   auto lock = std::lock_guard{_mutex};
 
   const auto entry = _fonts.find(request.id);
@@ -2403,7 +2427,15 @@ auto asset_residency::_finalize_font(asset_loader::font_result& result) -> void 
 
   auto& record = *entry->second;
 
-  record._finalize_content(std::move(data.glyphs), data.first_codepoint, data.line_height, data.ascent, data.descent);
+  record._fallbacks = std::move(fallbacks);
+  record._finalize_content(std::move(data.glyphs), data.first_codepoint, data.line_height, data.ascent, data.descent, data.reference_size, std::move(data.font_data));
+
+  // Text shaped while this font was missing kept the glyphs it couldn't find; a new generation of each font falling back to it reshapes that text.
+  for (const auto& [id, other] : _fonts) {
+    if (std::ranges::any_of(other->_fallbacks, [&](const auto& fallback) { return fallback.get() == entry->second.get(); })) {
+      other->_bump_generation();
+    }
+  }
 
   _pending_textures.push_back(pending_texture_upload{record.atlas().shared(), std::move(data.atlas.pixels), data.atlas.width, data.atlas.height, graphics::format::r8_unorm, false});
 }

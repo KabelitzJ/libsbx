@@ -7,9 +7,6 @@
 #include <fstream>
 #include <system_error>
 
-#define STB_TRUETYPE_IMPLEMENTATION
-#include <stb_truetype.h>
-
 #include <libsbx/utility/fourcc.hpp>
 #include <libsbx/utility/logger.hpp>
 #include <libsbx/filesystem/packed_files.hpp>
@@ -18,9 +15,7 @@ namespace sbx::assets {
 
 inline constexpr auto font_magic = utility::fourcc_v<"SBFN">;
 
-inline constexpr auto font_sdf_padding = 4;
-inline constexpr auto font_sdf_onedge_value = 128u;
-inline constexpr auto font_sdf_pixel_dist_scale = 32.0f; // onedge_value / padding
+
 struct font_header {
   std::uint32_t magic;
   std::uint32_t version;
@@ -32,6 +27,8 @@ struct font_header {
   std::float_t ascent;
   std::float_t descent;
   std::uint32_t atlas_data_size; // bytes of single-channel atlas pixel data following the glyph table
+  std::float_t reference_size;
+  std::uint32_t font_data_size; // bytes of the source font file following the atlas, for glyphs rasterized at runtime
 }; // struct font_header
 
 struct font_glyph_record {
@@ -100,50 +97,16 @@ auto asset_cooker::_cook_font(const std::filesystem::path& source, const std::fi
 
   stbtt_GetFontVMetrics(&font_info, &ascent_units, &descent_units, &line_gap_units);
 
-  struct baked_glyph {
-    std::vector<std::uint8_t> bitmap{};
-    std::int32_t width{0};
-    std::int32_t height{0};
-    std::int32_t xoff{0};
-    std::int32_t yoff{0};
-    std::float_t advance{0.0f};
-  }; // struct baked_glyph
-
-  auto baked = std::vector<baked_glyph>(font_codepoint_count);
+  auto baked = std::vector<sdf_glyph_bitmap>(font_codepoint_count);
 
   auto max_width = std::int32_t{1};
   auto max_height = std::int32_t{1};
 
   for (auto index = std::uint32_t{0u}; index < font_codepoint_count; ++index) {
-    const auto codepoint = static_cast<std::int32_t>(font_first_codepoint + index);
+    baked[index] = rasterize_sdf_glyph(font_info, scale, font_first_codepoint + index);
 
-    auto advance_units = std::int32_t{0};
-    auto left_side_bearing_units = std::int32_t{0};
-
-    stbtt_GetCodepointHMetrics(&font_info, codepoint, &advance_units, &left_side_bearing_units);
-
-    auto& glyph = baked[index];
-    glyph.advance = static_cast<std::float_t>(advance_units) * scale;
-
-    auto width = std::int32_t{0};
-    auto height = std::int32_t{0};
-    auto xoff = std::int32_t{0};
-    auto yoff = std::int32_t{0};
-
-    auto* bitmap = stbtt_GetCodepointSDF(&font_info, scale, codepoint, font_sdf_padding, static_cast<unsigned char>(font_sdf_onedge_value), font_sdf_pixel_dist_scale, &width, &height, &xoff, &yoff);
-
-    if (bitmap != nullptr) {
-      glyph.width = width;
-      glyph.height = height;
-      glyph.xoff = xoff;
-      glyph.yoff = yoff;
-      glyph.bitmap.assign(bitmap, bitmap + static_cast<std::size_t>(width) * static_cast<std::size_t>(height));
-
-      stbtt_FreeSDF(bitmap, nullptr);
-
-      max_width = std::max(max_width, width);
-      max_height = std::max(max_height, height);
-    }
+    max_width = std::max(max_width, baked[index].width);
+    max_height = std::max(max_height, baked[index].height);
   }
 
   const auto columns = static_cast<std::int32_t>(std::ceil(std::sqrt(static_cast<std::float_t>(font_codepoint_count))));
@@ -184,7 +147,7 @@ auto asset_cooker::_cook_font(const std::filesystem::path& source, const std::fi
       const auto destination_offset = (origin_y + static_cast<std::uint32_t>(y)) * atlas_width + origin_x;
       const auto source_offset = static_cast<std::size_t>(y) * static_cast<std::size_t>(glyph.width);
 
-      std::copy_n(glyph.bitmap.begin() + static_cast<std::ptrdiff_t>(source_offset), glyph.width, atlas.begin() + static_cast<std::ptrdiff_t>(destination_offset));
+      std::copy_n(glyph.pixels.begin() + static_cast<std::ptrdiff_t>(source_offset), glyph.width, atlas.begin() + static_cast<std::ptrdiff_t>(destination_offset));
     }
 
     record.uv_x0 = static_cast<std::float_t>(origin_x) / static_cast<std::float_t>(atlas_width);
@@ -217,12 +180,15 @@ auto asset_cooker::_cook_font(const std::filesystem::path& source, const std::fi
     (static_cast<std::float_t>(ascent_units - descent_units + line_gap_units) * scale) / font_reference_size,
     (static_cast<std::float_t>(ascent_units) * scale) / font_reference_size,
     (static_cast<std::float_t>(descent_units) * scale) / font_reference_size,
-    static_cast<std::uint32_t>(atlas.size())
+    static_cast<std::uint32_t>(atlas.size()),
+    font_reference_size,
+    static_cast<std::uint32_t>(buffer.size())
   };
 
   out.write(reinterpret_cast<const char*>(&header), sizeof(header));
   out.write(reinterpret_cast<const char*>(records.data()), static_cast<std::streamsize>(records.size() * sizeof(font_glyph_record)));
   out.write(reinterpret_cast<const char*>(atlas.data()), static_cast<std::streamsize>(atlas.size()));
+  out.write(reinterpret_cast<const char*>(buffer.data()), static_cast<std::streamsize>(buffer.size()));
 
   utility::logger<"assets">::debug("Cooked font '{}' -> '{}' ({}x{} atlas, {} glyphs)", source.generic_string(), cooked.generic_string(), atlas_width, atlas_height, font_codepoint_count);
 
@@ -257,6 +223,14 @@ auto asset_cooker::_load_cooked_font(const std::filesystem::path& cooked, cooked
     return false;
   }
 
+  data.font_data.resize(header.font_data_size);
+  in.read(reinterpret_cast<char*>(data.font_data.data()), static_cast<std::streamsize>(header.font_data_size));
+
+  if (!in) {
+    return false;
+  }
+
+  data.reference_size = header.reference_size;
   data.atlas.width = header.atlas_width;
   data.atlas.height = header.atlas_height;
   data.first_codepoint = header.first_codepoint;

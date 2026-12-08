@@ -524,10 +524,8 @@ auto scene_renderer_module::_extract_views(scenes::scene& scene, render_packet& 
 
     auto inset_node = scene.find(scene_view.inset_camera);
 
-    const auto has_inset_extent = scene_view.inset_extent.x() > 0u && scene_view.inset_extent.y() > 0u;
-
     // A camera with a target already has its own view, under the same key, and the inset shows its texture.
-    if (inset_node.is_valid() && inset_node.has_component<scenes::camera>() && !inset_node.get_component<scenes::camera>().target.is_valid() && has_inset_extent) {
+    if (inset_node.is_valid() && inset_node.has_component<scenes::camera>() && !inset_node.get_component<scenes::camera>().target.is_valid()) {
       auto& inset = _add_camera_view(inset_node, scenes::pixel_rect{math::vector2u{0u, 0u}, scene_view.inset_extent});
 
       inset.is_offscreen = true;
@@ -537,17 +535,14 @@ auto scene_renderer_module::_extract_views(scenes::scene& scene, render_packet& 
 
     for (auto camera_node : scenes_module.screen_cameras()) {
       const auto& settings = camera_node.get_component<scenes::camera>();
-      const auto rect = scenes::viewport_pixel_rect(settings.viewport, output_extent);
-
-      if (rect.extent.x() == 0u || rect.extent.y() == 0u) {
-        continue;
-      }
-
-      auto& entry = _add_camera_view(camera_node, rect);
+      auto& entry = _add_camera_view(camera_node, scenes::viewport_pixel_rect(settings.viewport, output_extent));
 
       entry.packet.draws_overlays = camera_node == active_camera;
     }
   }
+
+  // Before the swapchain exists the screen has no size yet, and a view can't have zero-sized targets.
+  std::erase_if(_frame_views, [](const frame_view& entry) { return entry.packet.rect.extent.x() == 0u || entry.packet.rect.extent.y() == 0u; });
 
   if (!_frame_views.empty()) {
     _frame_views.front().packet.is_primary = true;
@@ -702,6 +697,7 @@ auto scene_renderer_module::_sync_views() -> void {
   }
 
   _statistics_view = memory::observer_ptr<render_view>{};
+  _inset_view = memory::observer_ptr<render_view>{};
 
   for (auto& entry : _frame_views) {
     auto& slot = _views[entry.key];

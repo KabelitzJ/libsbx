@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include <libsbx/math/vector2.hpp>
 #include <libsbx/math/vector4.hpp>
@@ -31,6 +32,11 @@ enum class [[=reflection::named]] text_align : std::uint8_t {
   center,
   end,
 }; // enum class text_align
+
+enum class [[=reflection::named]] text_overflow : std::uint8_t {
+  overflow,
+  ellipsis,
+}; // enum class text_overflow
 
 struct canvas {
   render_mode mode{render_mode::screen_space_overlay};
@@ -83,6 +89,9 @@ struct ui_text {
   text_align horizontal_align{text_align::start};
   text_align vertical_align{text_align::start};
   std::float_t line_spacing{1.0f};
+  bool rich_text{false};
+  bool wrap{false};
+  text_overflow overflow{text_overflow::overflow};
   bool raycast_target{true};
 }; // struct ui_text
 
@@ -226,6 +235,48 @@ struct grid_layout_group {
 struct ui_mask {
   bool show_mask_graphic{false};
 }; // struct ui_mask
+
+enum class [[=reflection::named]] input_content_type : std::uint8_t {
+  standard,
+  integer,
+  decimal,
+  alphanumeric,
+  email,
+  password,
+}; // enum class input_content_type
+
+struct ui_input_field {
+  std::string text{};
+  std::string placeholder{"Enter text..."};
+  assets::font_handle font{};
+  std::float_t font_size{16.0f};
+  math::color text_color{0.1f, 0.1f, 0.1f, 1.0f};
+  math::color placeholder_color{0.5f, 0.5f, 0.5f, 1.0f};
+  math::color background_color{1.0f, 1.0f, 1.0f, 1.0f};
+  math::color caret_color{0.1f, 0.1f, 0.1f, 1.0f};
+  math::color selection_color{0.65f, 0.8f, 1.0f, 0.75f};
+  math::vector2 padding{8.0f, 4.0f};
+  std::uint32_t character_limit{0u};
+  input_content_type content_type{input_content_type::standard};
+  bool multi_line{false};
+  bool read_only{false};
+  bool interactable{true};
+}; // struct ui_input_field
+
+struct ui_dropdown {
+  std::vector<std::string> options{};
+  std::int32_t value{0};
+  assets::font_handle font{};
+  std::float_t font_size{16.0f};
+  math::color text_color{0.1f, 0.1f, 0.1f, 1.0f};
+  math::color background_color{1.0f, 1.0f, 1.0f, 1.0f};
+  math::color list_color{1.0f, 1.0f, 1.0f, 1.0f};
+  math::color highlight_color{0.65f, 0.8f, 1.0f, 1.0f};
+  math::vector2 padding{8.0f, 4.0f};
+  std::float_t item_height{28.0f};
+  std::uint32_t max_visible_items{8u};
+  bool interactable{true};
+}; // struct ui_dropdown
 
 } // namespace sbx::canvas
 

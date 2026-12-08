@@ -165,6 +165,18 @@ namespace Sbx.Core
 
     }
 
+    /** Called on a UIInputField's scripts when Enter submits it (Ctrl+Enter in a multi-line field). */
+    public virtual void OnSubmit()
+    {
+
+    }
+
+    /** Called on a UIInputField's scripts when editing ends, after OnSubmit if it was submitted. */
+    public virtual void OnEndEdit()
+    {
+
+    }
+
     private void DispatchCollisionEnter(ulong otherUuid, float normalX, float normalY, float normalZ, float pointX, float pointY, float pointZ)
     {
       OnCollisionEnter(new Collision(Node.Get(otherUuid)!, new Vector3(normalX, normalY, normalZ), new Vector3(pointX, pointY, pointZ)));

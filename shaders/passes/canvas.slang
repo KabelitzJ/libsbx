@@ -15,6 +15,8 @@ struct canvas_vertex {
 
 static const uint camera_filter_bit = 0x80000000u;
 static const uint billboard_filter_bit = 0x40000000u;
+static const uint bold_glyph_bit = 0x80000000u; // in a glyph's texture_index: thicken by moving the distance field's edge outward
+static const float bold_edge_shift = 0.1;
 static const uint all_cameras_key = 0xFFFFFFFFu;
 
 // frame is only set for world quads.
@@ -138,7 +140,10 @@ fragment_output fragment_main_text(fragment_input input) {
   float2 dx = ddx(input.uv) * 0.25;
   float2 dy = ddy(input.uv) * 0.25;
 
-  float center = textures[input.texture_index].SampleLevel(samplers[push.sampler_index], input.uv, 0.0).r;
+  uint texture_index = input.texture_index & ~bold_glyph_bit;
+  float edge = (input.texture_index & bold_glyph_bit) != 0u ? 0.5 - bold_edge_shift : 0.5;
+
+  float center = textures[texture_index].SampleLevel(samplers[push.sampler_index], input.uv, 0.0).r;
   float width = fwidth(center) * 0.5;
 
   float alpha = 0.0;
@@ -146,9 +151,9 @@ fragment_output fragment_main_text(fragment_input input) {
   [unroll]
   for (int i = 0; i < 4; ++i) {
     float2 offset = ((i & 1) != 0 ? dx : -dx) + ((i & 2) != 0 ? dy : -dy);
-    float distance = textures[input.texture_index].SampleLevel(samplers[push.sampler_index], input.uv + offset, 0.0).r;
+    float distance = textures[texture_index].SampleLevel(samplers[push.sampler_index], input.uv + offset, 0.0).r;
 
-    alpha += smoothstep(0.5 - width, 0.5 + width, distance) * 0.25;
+    alpha += smoothstep(edge - width, edge + width, distance) * 0.25;
   }
 
   fragment_output output;

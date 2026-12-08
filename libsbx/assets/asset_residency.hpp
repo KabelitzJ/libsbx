@@ -587,6 +587,10 @@ private:
   auto _finalize_texture(asset_loader::texture_result& result) -> void;
   auto _finalize_mesh(asset_loader::mesh_result& result) -> void;
   auto _finalize_font(asset_loader::font_result& result) -> void;
+
+  // Queues a full upload of every font page that gained glyphs since the last frame; the reimport swap keeps frames in flight on the old image.
+  auto _queue_font_pages() -> void;
+
   auto _finalize_audio_clip(asset_loader::audio_clip_result& result) -> void;
   auto _finalize_material(asset_loader::material_result& result) -> void;
   auto _finalize_particle_effect(asset_loader::particle_effect_result& result) -> void;

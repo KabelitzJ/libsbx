@@ -1997,7 +1997,7 @@ auto draw_ui_text_section(editor_state& state, sbx::scenes::scene& target, sbx::
   auto& text = node.get_component<sbx::canvas::ui_text>();
   static auto pending = std::optional<sbx::canvas::ui_text>{};
 
-  auto buffer = std::array<char, 512u>{};
+  auto buffer = std::array<char, 4096u>{};
   std::strncpy(buffer.data(), text.text.c_str(), buffer.size() - 1u);
   buffer[buffer.size() - 1u] = '\0';
 
@@ -2035,6 +2035,24 @@ auto draw_ui_text_section(editor_state& state, sbx::scenes::scene& target, sbx::
   bracket_edit(state, target, node, text, pending, "Edit UI Text");
 
   ImGui::DragFloat("Line Spacing", &text.line_spacing, 0.01f, 0.1f, 5.0f);
+  bracket_edit(state, target, node, text, pending, "Edit UI Text");
+
+  ImGui::Checkbox("Rich Text", &text.rich_text);
+  bracket_edit(state, target, node, text, pending, "Edit UI Text");
+
+  if (ImGui::IsItemHovered()) {
+    ImGui::SetTooltip("[b] [i] [color=red] [color=#ff8000] [size=24] [img]icons/coin.png[/img] [img=32x16]...[/img], [lb] and [rb] for brackets");
+  }
+
+  ImGui::Checkbox("Wrap", &text.wrap);
+  bracket_edit(state, target, node, text, pending, "Edit UI Text");
+
+  static constexpr auto overflow_labels = std::array<const char*, 2u>{"Overflow", "Ellipsis"};
+
+  auto overflow_index = static_cast<int>(text.overflow);
+  if (ImGui::Combo("Overflow", &overflow_index, overflow_labels.data(), static_cast<int>(overflow_labels.size()))) {
+    text.overflow = static_cast<sbx::canvas::text_overflow>(overflow_index);
+  }
   bracket_edit(state, target, node, text, pending, "Edit UI Text");
 
   ImGui::Checkbox("Raycast Target", &text.raycast_target);

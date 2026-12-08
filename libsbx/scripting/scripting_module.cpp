@@ -402,6 +402,20 @@ scripting_module::scripting_module() {
   register_internal_call<"UIText_LoadFont", &interop::ui_text_load_font>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"UIText_GetAlignment", &interop::ui_text_get_alignment>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"UIText_SetAlignment", &interop::ui_text_set_alignment>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"UIText_GetFormatting", &interop::ui_text_get_formatting>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"UIDropdown_GetOptions", &interop::ui_dropdown_get_options>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"UIDropdown_SetOptions", &interop::ui_dropdown_set_options>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"UIDropdown_GetValue", &interop::ui_dropdown_get_value>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"UIDropdown_SetValue", &interop::ui_dropdown_set_value>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"UIInputField_GetText", &interop::ui_input_field_get_text>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"UIInputField_SetText", &interop::ui_input_field_set_text>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"UIInputField_GetPlaceholder", &interop::ui_input_field_get_placeholder>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"UIInputField_SetPlaceholder", &interop::ui_input_field_set_placeholder>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"UIInputField_GetOptions", &interop::ui_input_field_get_options>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"UIInputField_SetOptions", &interop::ui_input_field_set_options>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"UIInputField_IsEditing", &interop::ui_input_field_is_editing>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"UIInputField_SetEditing", &interop::ui_input_field_set_editing>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"UIText_SetFormatting", &interop::ui_text_set_formatting>(_core_assembly, "Sbx.Core.InternalCalls");
 
   register_internal_call<"UIButton_GetInteractable", &interop::ui_button_get_interactable>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"UIButton_SetInteractable", &interop::ui_button_set_interactable>(_core_assembly, "Sbx.Core.InternalCalls");
@@ -510,6 +524,8 @@ scripting_module::scripting_module() {
 
   presentation_module.on_render_idle().connect([]() { interop::apply_pending_geometry(); });
   canvas_module.on_value_changed().connect([this](const scenes::node& node) { _dispatch_value_changed(node); });
+  canvas_module.on_submit().connect([this](const scenes::node& node) { _dispatch_canvas_event(node, "OnSubmit"); });
+  canvas_module.on_end_edit().connect([this](const scenes::node& node) { _dispatch_canvas_event(node, "OnEndEdit"); });
 
   _load_game_assembly();
 }
@@ -937,6 +953,22 @@ auto scripting_module::_dispatch_button_click(const scenes::node& node) -> void 
   }
 }
 
+auto scripting_module::_dispatch_canvas_event(const scenes::node& node, std::string_view method) -> void {
+  if (!node.is_valid()) {
+    return;
+  }
+
+  auto scripts = node.try_get_component<scripting::scripts>();
+
+  if (!scripts) {
+    return;
+  }
+
+  for (const auto& instance : scripts->instances) {
+    instance.invoke(method);
+  }
+}
+
 auto scripting_module::_dispatch_value_changed(const scenes::node& node) -> void {
   if (!node.is_valid()) {
     return;
@@ -1142,6 +1174,8 @@ auto scripting_module::_register_managed_components() -> void {
   interop::register_managed_component<canvas::rect_transform>("Sbx.Core.UI.RectTransform", _core_assembly);
   interop::register_managed_component<canvas::ui_image>("Sbx.Core.UI.UIImage", _core_assembly);
   interop::register_managed_component<canvas::ui_text>("Sbx.Core.UI.UIText", _core_assembly);
+  interop::register_managed_component<canvas::ui_input_field>("Sbx.Core.UI.UIInputField", _core_assembly);
+  interop::register_managed_component<canvas::ui_dropdown>("Sbx.Core.UI.UIDropdown", _core_assembly);
   interop::register_managed_component<canvas::ui_button>("Sbx.Core.UI.UIButton", _core_assembly);
   interop::register_managed_component<canvas::canvas_group>("Sbx.Core.UI.CanvasGroup", _core_assembly);
   interop::register_managed_component<canvas::ui_toggle>("Sbx.Core.UI.UIToggle", _core_assembly);

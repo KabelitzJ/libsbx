@@ -25,6 +25,7 @@ target_sources(
     "${PROJECT_SOURCE_DIR}/libsbx/assets/asset_residency.cpp"
     "${PROJECT_SOURCE_DIR}/libsbx/assets/asset_type.cpp"
     "${PROJECT_SOURCE_DIR}/libsbx/assets/assets_module.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/assets/font.cpp"
     "${PROJECT_SOURCE_DIR}/libsbx/assets/ibl_baker.cpp"
     "${PROJECT_SOURCE_DIR}/libsbx/assets/import_settings.cpp"
     "${PROJECT_SOURCE_DIR}/libsbx/assets/particle_effect.cpp"
@@ -43,6 +44,7 @@ target_sources(
     "${PROJECT_SOURCE_DIR}/libsbx/canvas/component_registration.cpp"
     "${PROJECT_SOURCE_DIR}/libsbx/canvas/layout_resolve.cpp"
     "${PROJECT_SOURCE_DIR}/libsbx/canvas/text_layout.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/canvas/text_editing.cpp"
 
     "${PROJECT_SOURCE_DIR}/libsbx/core/core.cpp"
     "${PROJECT_SOURCE_DIR}/libsbx/core/engine.cpp"
@@ -290,6 +292,7 @@ target_sources(
         "${PROJECT_SOURCE_DIR}/libsbx/canvas/layout_resolve.hpp"
         "${PROJECT_SOURCE_DIR}/libsbx/canvas/rect_resolve.hpp"
         "${PROJECT_SOURCE_DIR}/libsbx/canvas/text_layout.hpp"
+        "${PROJECT_SOURCE_DIR}/libsbx/canvas/text_editing.hpp"
 
         "${PROJECT_SOURCE_DIR}/libsbx/cli/annotations.hpp"
         "${PROJECT_SOURCE_DIR}/libsbx/cli/cli.hpp"

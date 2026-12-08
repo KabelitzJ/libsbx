@@ -262,6 +262,24 @@ auto window::on_files_dropped() -> signals::signal<const files_dropped_event&>& 
   return _on_files_dropped;
 }
 
+auto window::on_key_typed() -> signals::signal<const key_typed_event&>& {
+  return _on_key_typed;
+}
+
+auto window::on_char_typed() -> signals::signal<const char_typed_event&>& {
+  return _on_char_typed;
+}
+
+auto window::clipboard() const -> std::string {
+  const auto* text = glfwGetClipboardString(_handle);
+
+  return text != nullptr ? std::string{text} : std::string{};
+}
+
+auto window::set_clipboard(const std::string& text) -> void {
+  glfwSetClipboardString(_handle, text.c_str());
+}
+
 auto window::_set_callbacks() -> void {
   glfwSetWindowUserPointer(_handle, this);
 
@@ -295,6 +313,10 @@ auto window::_set_callbacks() -> void {
   glfwSetKeyCallback(_handle, [](GLFWwindow* window, std::int32_t key, [[maybe_unused]] std::int32_t scancode, std::int32_t action, std::int32_t mods){
     auto& self = *static_cast<platform::window*>(glfwGetWindowUserPointer(window));
 
+    if (action == GLFW_PRESS || action == GLFW_REPEAT) {
+      self._on_key_typed(key_typed_event{static_cast<platform::key>(key), static_cast<platform::input_mod>(mods)});
+    }
+
     if (action == GLFW_PRESS) {
       input::_update_key_state(static_cast<platform::key>(key), key_action::press);
       self._on_key_pressed(key_pressed_event{static_cast<platform::key>(key), static_cast<platform::input_mod>(mods)});
@@ -302,6 +324,12 @@ auto window::_set_callbacks() -> void {
       input::_update_key_state(static_cast<platform::key>(key), key_action::release);
       self._on_key_released(key_released_event{static_cast<platform::key>(key), static_cast<platform::input_mod>(mods)});
     }
+  });
+
+  glfwSetCharCallback(_handle, [](GLFWwindow* window, std::uint32_t codepoint){
+    auto& self = *static_cast<platform::window*>(glfwGetWindowUserPointer(window));
+
+    self._on_char_typed(char_typed_event{codepoint});
   });
 
   // Focus changes and mode switches can warp the cursor; forgetting the last position keeps that jump out of the delta.

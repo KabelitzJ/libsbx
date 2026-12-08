@@ -62,6 +62,16 @@ auto source_offset(const ui_input_field& field, std::size_t offset) -> std::size
   return std::min(field.content_type == input_content_type::password ? offset_of_codepoint(field.text, offset) : offset, field.text.size());
 }
 
+auto dropdown_label(const ui_dropdown& dropdown, std::int32_t index) -> ui_text {
+  auto label = ui_text{};
+  label.text = dropdown.options[static_cast<std::size_t>(index)];
+  label.font = dropdown.font;
+  label.font_size = dropdown.font_size;
+  label.vertical_align = text_align::center;
+
+  return label;
+}
+
 canvas_module::canvas_module() {
   sbx::canvas::register_components(core::engine::get_module<scenes::scenes_module>().components());
 
@@ -406,9 +416,7 @@ auto canvas_module::update() -> void {
   _is_focus_claimed = false;
   _pending_list.reset();
 
-  const auto& list_rect = _open_list_screen_rect;
-
-  _is_pointer_over_list = _open_dropdown != math::uuid::nil() && mouse_position.x() >= list_rect.position.x() && mouse_position.x() <= list_rect.position.x() + list_rect.size.x() && mouse_position.y() >= list_rect.position.y() && mouse_position.y() <= list_rect.position.y() + list_rect.size.y();
+  _is_pointer_over_list = _open_dropdown != math::uuid::nil() && _open_list_screen_rect.contains(mouse_position);
 
   auto canvases = std::vector<std::pair<scenes::node, canvas>>{};
 
@@ -676,12 +684,7 @@ auto canvas_module::_navigate(scenes::scene& scene) -> void {
 
   if (_open_dropdown != math::uuid::nil()) {
     auto node = scene.find(_open_dropdown);
-    auto dropdown = node.is_valid() ? node.try_get_component<ui_dropdown>() : memory::observer_ptr<ui_dropdown>{};
-
-    if (!dropdown || dropdown->options.empty()) {
-      _open_dropdown = math::uuid::nil();
-      return;
-    }
+    auto dropdown = node.try_get_component<ui_dropdown>();
 
     const auto count = static_cast<std::int32_t>(dropdown->options.size());
     const auto visible = std::clamp(static_cast<std::int32_t>(dropdown->max_visible_items), 1, count);
@@ -861,10 +864,8 @@ auto canvas_module::_update_dropdown_list(scenes::scene& scene, const math::vect
   _dropdown_first = std::clamp(_dropdown_first, 0, count - visible);
 
   const auto mouse = mouse_position / scale_factor;
-  const auto is_over_list = mouse.x() >= rect.position.x() && mouse.x() <= rect.position.x() + rect.size.x() && mouse.y() >= rect.position.y() && mouse.y() < rect.position.y() + rect.size.y();
-  const auto is_over_field = mouse.x() >= field.position.x() && mouse.x() <= field.position.x() + field.size.x() && mouse.y() >= field.position.y() && mouse.y() <= field.position.y() + field.size.y();
 
-  if (is_over_list) {
+  if (rect.contains(mouse)) {
     _wants_pointer_capture = true;
 
     const auto wheel = game_scroll_delta();
@@ -873,7 +874,7 @@ auto canvas_module::_update_dropdown_list(scenes::scene& scene, const math::vect
       _dropdown_first = std::clamp(_dropdown_first + (wheel.y() > 0.0f ? -1 : 1), 0, count - visible);
     }
 
-    _dropdown_highlight = std::clamp(_dropdown_first + static_cast<std::int32_t>((mouse.y() - rect.position.y()) / item_height), 0, count - 1);
+    _dropdown_highlight = std::clamp(_dropdown_first + static_cast<std::int32_t>((mouse.y() - rect.position.y()) / item_height), 0, _dropdown_first + visible - 1);
 
     if (is_left_pressed()) {
       _is_focus_claimed = true;
@@ -881,7 +882,7 @@ auto canvas_module::_update_dropdown_list(scenes::scene& scene, const math::vect
       _select_dropdown_option(node, dropdown, _dropdown_highlight);
       return;
     }
-  } else if (is_left_pressed() && !is_over_field) {
+  } else if (is_left_pressed() && !field.contains(mouse)) {
     _open_dropdown = math::uuid::nil();
     return;
   }
@@ -903,12 +904,7 @@ auto canvas_module::_update_dropdown_list(scenes::scene& scene, const math::vect
       _emit_quad(item_rect.position * scale_factor, item_rect.size * scale_factor, full_uv_rect, white_texture_index, highlight, screen_size, clip_rect, nullptr);
     }
 
-    auto label = ui_text{};
-    label.text = dropdown.options[static_cast<std::size_t>(index)];
-    label.font = dropdown.font;
-    label.font_size = dropdown.font_size;
-    label.vertical_align = text_align::center;
-
+    const auto label = dropdown_label(dropdown, index);
     const auto label_rect = resolved_rect{item_rect.position + math::vector2{dropdown.padding.x(), 0.0f}, math::vector2{std::max(item_rect.size.x() - dropdown.padding.x() * 2.0f, 0.0f), item_rect.size.y()}};
 
     _emit_text(shape_text(label, label_rect), dropdown.text_color, 1.0f, math::vector2{}, scale_factor, screen_size, clip_rect, nullptr);
@@ -1051,9 +1047,7 @@ auto canvas_module::_visit(scenes::scene& scene, scenes::node node, const resolv
     };
   }
 
-  const auto is_over = !_is_pointer_over_list &&
-    mouse_position.x() >= rect.position.x() && mouse_position.x() <= rect.position.x() + rect.size.x() &&
-    mouse_position.y() >= rect.position.y() && mouse_position.y() <= rect.position.y() + rect.size.y();
+  const auto is_over = !_is_pointer_over_list && rect.contains(mouse_position);
 
   const auto full_uv_rect = math::vector4{0.0f, 0.0f, 1.0f, 1.0f};
 
@@ -1148,12 +1142,7 @@ auto canvas_module::_visit(scenes::scene& scene, scenes::node node, const resolv
     const auto arrow_width = unit * 5.0f;
 
     if (dropdown.value >= 0 && static_cast<std::size_t>(dropdown.value) < dropdown.options.size()) {
-      auto caption = ui_text{};
-      caption.text = dropdown.options[static_cast<std::size_t>(dropdown.value)];
-      caption.font = dropdown.font;
-      caption.font_size = dropdown.font_size;
-      caption.vertical_align = text_align::center;
-
+      const auto caption = dropdown_label(dropdown, dropdown.value);
       const auto caption_rect = resolved_rect{rect.position + math::vector2{dropdown.padding.x(), 0.0f}, math::vector2{std::max(rect.size.x() - dropdown.padding.x() * 3.0f - arrow_width, 0.0f), rect.size.y()}};
 
       _emit_text(_shape(node.id(), caption, caption_rect), dropdown.text_color, state.alpha, math::vector2{}, scale_factor, screen_size, state.clip_rect, to_world);

@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <limits>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -117,10 +118,8 @@ auto parse_color(std::string_view value) -> std::optional<math::color> {
     std::pair{std::string_view{"orange"}, math::color::orange()}
   };
 
-  for (const auto& [name, color] : named) {
-    if (name == value) {
-      return color;
-    }
+  if (const auto entry = std::ranges::find(named, value, &std::pair<std::string_view, math::color>::first); entry != named.end()) {
+    return entry->second;
   }
 
   if (!value.starts_with('#') || (value.size() != 7u && value.size() != 9u)) {
@@ -292,13 +291,9 @@ auto span_width(const std::vector<text_item>& items, std::size_t begin, std::siz
     --end;
   }
 
-  auto width = 0.0f;
+  const auto span = std::span{items}.subspan(begin, end - begin);
 
-  for (auto index = begin; index < end; ++index) {
-    width += items[index].kerning + items[index].advance;
-  }
-
-  return width;
+  return std::ranges::fold_left(span, 0.0f, [](std::float_t width, const text_item& item) { return width + item.kerning + item.advance; });
 }
 
 auto break_lines(const ui_text& text, const std::vector<text_item>& items, std::float_t max_width) -> std::vector<text_line> {

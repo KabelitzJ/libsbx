@@ -12,6 +12,8 @@
 
 #include <libsbx/math/vector4.hpp>
 
+#include <libsbx/memory/observer_ptr.hpp>
+
 #include <libsbx/assets/assets_module.hpp>
 
 #include <libsbx/canvas/canvas_module.hpp>
@@ -28,6 +30,13 @@ auto resolve_node(std::uint64_t uuid) -> scenes::node {
   return scene.find(math::uuid::from_value(uuid));
 }
 
+template<typename Component>
+auto component_of(std::uint64_t uuid) -> memory::observer_ptr<Component> {
+  auto node = resolve_node(uuid);
+
+  return node.is_valid() ? node.try_get_component<Component>() : memory::observer_ptr<Component>{};
+}
+
 auto interop::canvas_get_focused() -> std::uint64_t {
   const auto& canvas_module = core::engine::get_module<canvas::canvas_module>();
 
@@ -41,10 +50,9 @@ auto interop::canvas_set_focused(std::uint64_t uuid) -> void {
 }
 
 auto interop::canvas_get_sort_order(std::uint64_t uuid, std::int32_t* out_value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::canvas>();
+  auto component = component_of<canvas::canvas>(uuid);
 
-  if (!out_value || !node.is_valid() || !component) {
+  if (!out_value || !component) {
     return;
   }
 
@@ -52,10 +60,9 @@ auto interop::canvas_get_sort_order(std::uint64_t uuid, std::int32_t* out_value)
 }
 
 auto interop::canvas_set_sort_order(std::uint64_t uuid, std::int32_t value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::canvas>();
+  auto component = component_of<canvas::canvas>(uuid);
 
-  if (!node.is_valid() || !component) {
+  if (!component) {
     return;
   }
 
@@ -63,10 +70,9 @@ auto interop::canvas_set_sort_order(std::uint64_t uuid, std::int32_t value) -> v
 }
 
 auto interop::canvas_get_mode(std::uint64_t uuid, std::uint32_t* out_value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::canvas>();
+  auto component = component_of<canvas::canvas>(uuid);
 
-  if (!out_value || !node.is_valid() || !component) {
+  if (!out_value || !component) {
     return;
   }
 
@@ -74,10 +80,9 @@ auto interop::canvas_get_mode(std::uint64_t uuid, std::uint32_t* out_value) -> v
 }
 
 auto interop::canvas_set_mode(std::uint64_t uuid, std::uint32_t value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::canvas>();
+  auto component = component_of<canvas::canvas>(uuid);
 
-  if (!node.is_valid() || !component) {
+  if (!component) {
     return;
   }
 
@@ -85,17 +90,15 @@ auto interop::canvas_set_mode(std::uint64_t uuid, std::uint32_t value) -> void {
 }
 
 auto interop::canvas_get_billboard(std::uint64_t uuid) -> managed::bool32 {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::canvas>();
+  auto component = component_of<canvas::canvas>(uuid);
 
-  return node.is_valid() && component && component->billboard;
+  return component && component->billboard;
 }
 
 auto interop::canvas_set_billboard(std::uint64_t uuid, managed::bool32 value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::canvas>();
+  auto component = component_of<canvas::canvas>(uuid);
 
-  if (!node.is_valid() || !component) {
+  if (!component) {
     return;
   }
 
@@ -103,10 +106,9 @@ auto interop::canvas_set_billboard(std::uint64_t uuid, managed::bool32 value) ->
 }
 
 auto interop::canvas_get_world_scale(std::uint64_t uuid, std::float_t* out_value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::canvas>();
+  auto component = component_of<canvas::canvas>(uuid);
 
-  if (!out_value || !node.is_valid() || !component) {
+  if (!out_value || !component) {
     return;
   }
 
@@ -114,10 +116,9 @@ auto interop::canvas_get_world_scale(std::uint64_t uuid, std::float_t* out_value
 }
 
 auto interop::canvas_set_world_scale(std::uint64_t uuid, std::float_t value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::canvas>();
+  auto component = component_of<canvas::canvas>(uuid);
 
-  if (!node.is_valid() || !component) {
+  if (!component) {
     return;
   }
 
@@ -125,10 +126,9 @@ auto interop::canvas_set_world_scale(std::uint64_t uuid, std::float_t value) -> 
 }
 
 auto interop::rect_transform_get_anchor_min(std::uint64_t uuid, math::vector2* out_value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::rect_transform>();
+  auto component = component_of<canvas::rect_transform>(uuid);
 
-  if (!out_value || !node.is_valid() || !component) {
+  if (!out_value || !component) {
     return;
   }
 
@@ -136,10 +136,9 @@ auto interop::rect_transform_get_anchor_min(std::uint64_t uuid, math::vector2* o
 }
 
 auto interop::rect_transform_set_anchor_min(std::uint64_t uuid, math::vector2* value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::rect_transform>();
+  auto component = component_of<canvas::rect_transform>(uuid);
 
-  if (!value || !node.is_valid() || !component) {
+  if (!value || !component) {
     return;
   }
 
@@ -147,10 +146,9 @@ auto interop::rect_transform_set_anchor_min(std::uint64_t uuid, math::vector2* v
 }
 
 auto interop::rect_transform_get_anchor_max(std::uint64_t uuid, math::vector2* out_value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::rect_transform>();
+  auto component = component_of<canvas::rect_transform>(uuid);
 
-  if (!out_value || !node.is_valid() || !component) {
+  if (!out_value || !component) {
     return;
   }
 
@@ -158,10 +156,9 @@ auto interop::rect_transform_get_anchor_max(std::uint64_t uuid, math::vector2* o
 }
 
 auto interop::rect_transform_set_anchor_max(std::uint64_t uuid, math::vector2* value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::rect_transform>();
+  auto component = component_of<canvas::rect_transform>(uuid);
 
-  if (!value || !node.is_valid() || !component) {
+  if (!value || !component) {
     return;
   }
 
@@ -169,10 +166,9 @@ auto interop::rect_transform_set_anchor_max(std::uint64_t uuid, math::vector2* v
 }
 
 auto interop::rect_transform_get_anchored_position(std::uint64_t uuid, math::vector2* out_value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::rect_transform>();
+  auto component = component_of<canvas::rect_transform>(uuid);
 
-  if (!out_value || !node.is_valid() || !component) {
+  if (!out_value || !component) {
     return;
   }
 
@@ -180,10 +176,9 @@ auto interop::rect_transform_get_anchored_position(std::uint64_t uuid, math::vec
 }
 
 auto interop::rect_transform_set_anchored_position(std::uint64_t uuid, math::vector2* value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::rect_transform>();
+  auto component = component_of<canvas::rect_transform>(uuid);
 
-  if (!value || !node.is_valid() || !component) {
+  if (!value || !component) {
     return;
   }
 
@@ -191,10 +186,9 @@ auto interop::rect_transform_set_anchored_position(std::uint64_t uuid, math::vec
 }
 
 auto interop::rect_transform_get_size_delta(std::uint64_t uuid, math::vector2* out_value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::rect_transform>();
+  auto component = component_of<canvas::rect_transform>(uuid);
 
-  if (!out_value || !node.is_valid() || !component) {
+  if (!out_value || !component) {
     return;
   }
 
@@ -202,10 +196,9 @@ auto interop::rect_transform_get_size_delta(std::uint64_t uuid, math::vector2* o
 }
 
 auto interop::rect_transform_set_size_delta(std::uint64_t uuid, math::vector2* value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::rect_transform>();
+  auto component = component_of<canvas::rect_transform>(uuid);
 
-  if (!value || !node.is_valid() || !component) {
+  if (!value || !component) {
     return;
   }
 
@@ -213,10 +206,9 @@ auto interop::rect_transform_set_size_delta(std::uint64_t uuid, math::vector2* v
 }
 
 auto interop::rect_transform_get_pivot(std::uint64_t uuid, math::vector2* out_value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::rect_transform>();
+  auto component = component_of<canvas::rect_transform>(uuid);
 
-  if (!out_value || !node.is_valid() || !component) {
+  if (!out_value || !component) {
     return;
   }
 
@@ -224,10 +216,9 @@ auto interop::rect_transform_get_pivot(std::uint64_t uuid, math::vector2* out_va
 }
 
 auto interop::rect_transform_set_pivot(std::uint64_t uuid, math::vector2* value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::rect_transform>();
+  auto component = component_of<canvas::rect_transform>(uuid);
 
-  if (!value || !node.is_valid() || !component) {
+  if (!value || !component) {
     return;
   }
 
@@ -235,10 +226,9 @@ auto interop::rect_transform_set_pivot(std::uint64_t uuid, math::vector2* value)
 }
 
 auto interop::ui_image_get_tint(std::uint64_t uuid, math::color* out_value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_image>();
+  auto component = component_of<canvas::ui_image>(uuid);
 
-  if (!out_value || !node.is_valid() || !component) {
+  if (!out_value || !component) {
     return;
   }
 
@@ -246,10 +236,9 @@ auto interop::ui_image_get_tint(std::uint64_t uuid, math::color* out_value) -> v
 }
 
 auto interop::ui_image_set_tint(std::uint64_t uuid, math::color* value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_image>();
+  auto component = component_of<canvas::ui_image>(uuid);
 
-  if (!value || !node.is_valid() || !component) {
+  if (!value || !component) {
     return;
   }
 
@@ -257,10 +246,9 @@ auto interop::ui_image_set_tint(std::uint64_t uuid, math::color* value) -> void 
 }
 
 auto interop::ui_image_load_sprite(std::uint64_t uuid, managed::string path) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_image>();
+  auto component = component_of<canvas::ui_image>(uuid);
 
-  if (!node.is_valid() || !component) {
+  if (!component) {
     return;
   }
 
@@ -270,10 +258,9 @@ auto interop::ui_image_load_sprite(std::uint64_t uuid, managed::string path) -> 
 }
 
 auto interop::ui_text_get_text(std::uint64_t uuid) -> managed::string {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_text>();
+  auto component = component_of<canvas::ui_text>(uuid);
 
-  if (!node.is_valid() || !component) {
+  if (!component) {
     return managed::string::create("");
   }
 
@@ -281,10 +268,9 @@ auto interop::ui_text_get_text(std::uint64_t uuid) -> managed::string {
 }
 
 auto interop::ui_text_set_text(std::uint64_t uuid, managed::string value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_text>();
+  auto component = component_of<canvas::ui_text>(uuid);
 
-  if (!node.is_valid() || !component) {
+  if (!component) {
     return;
   }
 
@@ -292,10 +278,9 @@ auto interop::ui_text_set_text(std::uint64_t uuid, managed::string value) -> voi
 }
 
 auto interop::ui_text_get_font_size(std::uint64_t uuid, std::float_t* out_value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_text>();
+  auto component = component_of<canvas::ui_text>(uuid);
 
-  if (!out_value || !node.is_valid() || !component) {
+  if (!out_value || !component) {
     return;
   }
 
@@ -303,10 +288,9 @@ auto interop::ui_text_get_font_size(std::uint64_t uuid, std::float_t* out_value)
 }
 
 auto interop::ui_text_set_font_size(std::uint64_t uuid, std::float_t value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_text>();
+  auto component = component_of<canvas::ui_text>(uuid);
 
-  if (!node.is_valid() || !component) {
+  if (!component) {
     return;
   }
 
@@ -314,10 +298,9 @@ auto interop::ui_text_set_font_size(std::uint64_t uuid, std::float_t value) -> v
 }
 
 auto interop::ui_text_load_font(std::uint64_t uuid, managed::string path) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_text>();
+  auto component = component_of<canvas::ui_text>(uuid);
 
-  if (!node.is_valid() || !component) {
+  if (!component) {
     return;
   }
 
@@ -327,10 +310,9 @@ auto interop::ui_text_load_font(std::uint64_t uuid, managed::string path) -> voi
 }
 
 auto interop::ui_text_get_color(std::uint64_t uuid, math::color* out_value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_text>();
+  auto component = component_of<canvas::ui_text>(uuid);
 
-  if (!out_value || !node.is_valid() || !component) {
+  if (!out_value || !component) {
     return;
   }
 
@@ -338,10 +320,9 @@ auto interop::ui_text_get_color(std::uint64_t uuid, math::color* out_value) -> v
 }
 
 auto interop::ui_text_set_color(std::uint64_t uuid, math::color* value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_text>();
+  auto component = component_of<canvas::ui_text>(uuid);
 
-  if (!value || !node.is_valid() || !component) {
+  if (!value || !component) {
     return;
   }
 
@@ -349,17 +330,15 @@ auto interop::ui_text_set_color(std::uint64_t uuid, math::color* value) -> void 
 }
 
 auto interop::ui_button_get_interactable(std::uint64_t uuid) -> managed::bool32 {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_button>();
+  auto component = component_of<canvas::ui_button>(uuid);
 
-  return node.is_valid() && component && component->interactable;
+  return component && component->interactable;
 }
 
 auto interop::ui_button_set_interactable(std::uint64_t uuid, managed::bool32 value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_button>();
+  auto component = component_of<canvas::ui_button>(uuid);
 
-  if (!node.is_valid() || !component) {
+  if (!component) {
     return;
   }
 
@@ -367,10 +346,9 @@ auto interop::ui_button_set_interactable(std::uint64_t uuid, managed::bool32 val
 }
 
 auto interop::ui_button_get_normal_color(std::uint64_t uuid, math::color* out_value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_button>();
+  auto component = component_of<canvas::ui_button>(uuid);
 
-  if (!out_value || !node.is_valid() || !component) {
+  if (!out_value || !component) {
     return;
   }
 
@@ -378,10 +356,9 @@ auto interop::ui_button_get_normal_color(std::uint64_t uuid, math::color* out_va
 }
 
 auto interop::ui_button_set_normal_color(std::uint64_t uuid, math::color* value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_button>();
+  auto component = component_of<canvas::ui_button>(uuid);
 
-  if (!value || !node.is_valid() || !component) {
+  if (!value || !component) {
     return;
   }
 
@@ -389,10 +366,9 @@ auto interop::ui_button_set_normal_color(std::uint64_t uuid, math::color* value)
 }
 
 auto interop::ui_button_get_hovered_color(std::uint64_t uuid, math::color* out_value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_button>();
+  auto component = component_of<canvas::ui_button>(uuid);
 
-  if (!out_value || !node.is_valid() || !component) {
+  if (!out_value || !component) {
     return;
   }
 
@@ -400,10 +376,9 @@ auto interop::ui_button_get_hovered_color(std::uint64_t uuid, math::color* out_v
 }
 
 auto interop::ui_button_set_hovered_color(std::uint64_t uuid, math::color* value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_button>();
+  auto component = component_of<canvas::ui_button>(uuid);
 
-  if (!value || !node.is_valid() || !component) {
+  if (!value || !component) {
     return;
   }
 
@@ -411,10 +386,9 @@ auto interop::ui_button_set_hovered_color(std::uint64_t uuid, math::color* value
 }
 
 auto interop::ui_button_get_pressed_color(std::uint64_t uuid, math::color* out_value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_button>();
+  auto component = component_of<canvas::ui_button>(uuid);
 
-  if (!out_value || !node.is_valid() || !component) {
+  if (!out_value || !component) {
     return;
   }
 
@@ -422,10 +396,9 @@ auto interop::ui_button_get_pressed_color(std::uint64_t uuid, math::color* out_v
 }
 
 auto interop::ui_button_set_pressed_color(std::uint64_t uuid, math::color* value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_button>();
+  auto component = component_of<canvas::ui_button>(uuid);
 
-  if (!value || !node.is_valid() || !component) {
+  if (!value || !component) {
     return;
   }
 
@@ -433,31 +406,27 @@ auto interop::ui_button_set_pressed_color(std::uint64_t uuid, math::color* value
 }
 
 auto interop::ui_button_get_is_hovered(std::uint64_t uuid) -> managed::bool32 {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_button>();
+  auto component = component_of<canvas::ui_button>(uuid);
 
-  return node.is_valid() && component && component->is_hovered;
+  return component && component->is_hovered;
 }
 
 auto interop::ui_button_get_is_pressed(std::uint64_t uuid) -> managed::bool32 {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_button>();
+  auto component = component_of<canvas::ui_button>(uuid);
 
-  return node.is_valid() && component && component->is_pressed;
+  return component && component->is_pressed;
 }
 
 auto interop::ui_button_get_was_clicked(std::uint64_t uuid) -> managed::bool32 {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_button>();
+  auto component = component_of<canvas::ui_button>(uuid);
 
-  return node.is_valid() && component && component->was_clicked;
+  return component && component->was_clicked;
 }
 
 auto interop::canvas_group_get_alpha(std::uint64_t uuid, std::float_t* out_value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::canvas_group>();
+  auto component = component_of<canvas::canvas_group>(uuid);
 
-  if (!out_value || !node.is_valid() || !component) {
+  if (!out_value || !component) {
     return;
   }
 
@@ -465,10 +434,9 @@ auto interop::canvas_group_get_alpha(std::uint64_t uuid, std::float_t* out_value
 }
 
 auto interop::canvas_group_set_alpha(std::uint64_t uuid, std::float_t value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::canvas_group>();
+  auto component = component_of<canvas::canvas_group>(uuid);
 
-  if (!node.is_valid() || !component) {
+  if (!component) {
     return;
   }
 
@@ -476,17 +444,15 @@ auto interop::canvas_group_set_alpha(std::uint64_t uuid, std::float_t value) -> 
 }
 
 auto interop::canvas_group_get_interactable(std::uint64_t uuid) -> managed::bool32 {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::canvas_group>();
+  auto component = component_of<canvas::canvas_group>(uuid);
 
-  return node.is_valid() && component && component->interactable;
+  return component && component->interactable;
 }
 
 auto interop::canvas_group_set_interactable(std::uint64_t uuid, managed::bool32 value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::canvas_group>();
+  auto component = component_of<canvas::canvas_group>(uuid);
 
-  if (!node.is_valid() || !component) {
+  if (!component) {
     return;
   }
 
@@ -494,17 +460,15 @@ auto interop::canvas_group_set_interactable(std::uint64_t uuid, managed::bool32 
 }
 
 auto interop::canvas_group_get_blocks_raycasts(std::uint64_t uuid) -> managed::bool32 {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::canvas_group>();
+  auto component = component_of<canvas::canvas_group>(uuid);
 
-  return node.is_valid() && component && component->blocks_raycasts;
+  return component && component->blocks_raycasts;
 }
 
 auto interop::canvas_group_set_blocks_raycasts(std::uint64_t uuid, managed::bool32 value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::canvas_group>();
+  auto component = component_of<canvas::canvas_group>(uuid);
 
-  if (!node.is_valid() || !component) {
+  if (!component) {
     return;
   }
 
@@ -512,17 +476,15 @@ auto interop::canvas_group_set_blocks_raycasts(std::uint64_t uuid, managed::bool
 }
 
 auto interop::canvas_group_get_ignore_parent_groups(std::uint64_t uuid) -> managed::bool32 {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::canvas_group>();
+  auto component = component_of<canvas::canvas_group>(uuid);
 
-  return node.is_valid() && component && component->ignore_parent_groups;
+  return component && component->ignore_parent_groups;
 }
 
 auto interop::canvas_group_set_ignore_parent_groups(std::uint64_t uuid, managed::bool32 value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::canvas_group>();
+  auto component = component_of<canvas::canvas_group>(uuid);
 
-  if (!node.is_valid() || !component) {
+  if (!component) {
     return;
   }
 
@@ -536,17 +498,15 @@ auto interop::canvas_wants_pointer_capture() -> managed::bool32 {
 }
 
 auto interop::ui_toggle_get_is_on(std::uint64_t uuid) -> managed::bool32 {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_toggle>();
+  auto component = component_of<canvas::ui_toggle>(uuid);
 
-  return node.is_valid() && component && component->is_on;
+  return component && component->is_on;
 }
 
 auto interop::ui_toggle_set_is_on(std::uint64_t uuid, managed::bool32 value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_toggle>();
+  auto component = component_of<canvas::ui_toggle>(uuid);
 
-  if (!node.is_valid() || !component) {
+  if (!component) {
     return;
   }
 
@@ -554,17 +514,15 @@ auto interop::ui_toggle_set_is_on(std::uint64_t uuid, managed::bool32 value) -> 
 }
 
 auto interop::ui_toggle_get_interactable(std::uint64_t uuid) -> managed::bool32 {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_toggle>();
+  auto component = component_of<canvas::ui_toggle>(uuid);
 
-  return node.is_valid() && component && component->interactable;
+  return component && component->interactable;
 }
 
 auto interop::ui_toggle_set_interactable(std::uint64_t uuid, managed::bool32 value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_toggle>();
+  auto component = component_of<canvas::ui_toggle>(uuid);
 
-  if (!node.is_valid() || !component) {
+  if (!component) {
     return;
   }
 
@@ -572,10 +530,9 @@ auto interop::ui_toggle_set_interactable(std::uint64_t uuid, managed::bool32 val
 }
 
 auto interop::ui_slider_get_value(std::uint64_t uuid, std::float_t* out_value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_slider>();
+  auto component = component_of<canvas::ui_slider>(uuid);
 
-  if (!out_value || !node.is_valid() || !component) {
+  if (!out_value || !component) {
     return;
   }
 
@@ -583,10 +540,9 @@ auto interop::ui_slider_get_value(std::uint64_t uuid, std::float_t* out_value) -
 }
 
 auto interop::ui_slider_set_value(std::uint64_t uuid, std::float_t value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_slider>();
+  auto component = component_of<canvas::ui_slider>(uuid);
 
-  if (!node.is_valid() || !component) {
+  if (!component) {
     return;
   }
 
@@ -594,10 +550,9 @@ auto interop::ui_slider_set_value(std::uint64_t uuid, std::float_t value) -> voi
 }
 
 auto interop::ui_slider_get_min_value(std::uint64_t uuid, std::float_t* out_value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_slider>();
+  auto component = component_of<canvas::ui_slider>(uuid);
 
-  if (!out_value || !node.is_valid() || !component) {
+  if (!out_value || !component) {
     return;
   }
 
@@ -605,10 +560,9 @@ auto interop::ui_slider_get_min_value(std::uint64_t uuid, std::float_t* out_valu
 }
 
 auto interop::ui_slider_set_min_value(std::uint64_t uuid, std::float_t value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_slider>();
+  auto component = component_of<canvas::ui_slider>(uuid);
 
-  if (!node.is_valid() || !component) {
+  if (!component) {
     return;
   }
 
@@ -616,10 +570,9 @@ auto interop::ui_slider_set_min_value(std::uint64_t uuid, std::float_t value) ->
 }
 
 auto interop::ui_slider_get_max_value(std::uint64_t uuid, std::float_t* out_value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_slider>();
+  auto component = component_of<canvas::ui_slider>(uuid);
 
-  if (!out_value || !node.is_valid() || !component) {
+  if (!out_value || !component) {
     return;
   }
 
@@ -627,10 +580,9 @@ auto interop::ui_slider_get_max_value(std::uint64_t uuid, std::float_t* out_valu
 }
 
 auto interop::ui_slider_set_max_value(std::uint64_t uuid, std::float_t value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_slider>();
+  auto component = component_of<canvas::ui_slider>(uuid);
 
-  if (!node.is_valid() || !component) {
+  if (!component) {
     return;
   }
 
@@ -638,17 +590,15 @@ auto interop::ui_slider_set_max_value(std::uint64_t uuid, std::float_t value) ->
 }
 
 auto interop::ui_slider_get_whole_numbers(std::uint64_t uuid) -> managed::bool32 {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_slider>();
+  auto component = component_of<canvas::ui_slider>(uuid);
 
-  return node.is_valid() && component && component->whole_numbers;
+  return component && component->whole_numbers;
 }
 
 auto interop::ui_slider_set_whole_numbers(std::uint64_t uuid, managed::bool32 value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_slider>();
+  auto component = component_of<canvas::ui_slider>(uuid);
 
-  if (!node.is_valid() || !component) {
+  if (!component) {
     return;
   }
 
@@ -656,17 +606,15 @@ auto interop::ui_slider_set_whole_numbers(std::uint64_t uuid, managed::bool32 va
 }
 
 auto interop::ui_slider_get_interactable(std::uint64_t uuid) -> managed::bool32 {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_slider>();
+  auto component = component_of<canvas::ui_slider>(uuid);
 
-  return node.is_valid() && component && component->interactable;
+  return component && component->interactable;
 }
 
 auto interop::ui_slider_set_interactable(std::uint64_t uuid, managed::bool32 value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_slider>();
+  auto component = component_of<canvas::ui_slider>(uuid);
 
-  if (!node.is_valid() || !component) {
+  if (!component) {
     return;
   }
 
@@ -674,10 +622,9 @@ auto interop::ui_slider_set_interactable(std::uint64_t uuid, managed::bool32 val
 }
 
 auto interop::ui_scrollbar_get_value(std::uint64_t uuid, std::float_t* out_value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_scrollbar>();
+  auto component = component_of<canvas::ui_scrollbar>(uuid);
 
-  if (!out_value || !node.is_valid() || !component) {
+  if (!out_value || !component) {
     return;
   }
 
@@ -685,10 +632,9 @@ auto interop::ui_scrollbar_get_value(std::uint64_t uuid, std::float_t* out_value
 }
 
 auto interop::ui_scrollbar_set_value(std::uint64_t uuid, std::float_t value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_scrollbar>();
+  auto component = component_of<canvas::ui_scrollbar>(uuid);
 
-  if (!node.is_valid() || !component) {
+  if (!component) {
     return;
   }
 
@@ -696,10 +642,9 @@ auto interop::ui_scrollbar_set_value(std::uint64_t uuid, std::float_t value) -> 
 }
 
 auto interop::ui_scrollbar_get_size(std::uint64_t uuid, std::float_t* out_value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_scrollbar>();
+  auto component = component_of<canvas::ui_scrollbar>(uuid);
 
-  if (!out_value || !node.is_valid() || !component) {
+  if (!out_value || !component) {
     return;
   }
 
@@ -707,10 +652,9 @@ auto interop::ui_scrollbar_get_size(std::uint64_t uuid, std::float_t* out_value)
 }
 
 auto interop::ui_scrollbar_set_size(std::uint64_t uuid, std::float_t value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_scrollbar>();
+  auto component = component_of<canvas::ui_scrollbar>(uuid);
 
-  if (!node.is_valid() || !component) {
+  if (!component) {
     return;
   }
 
@@ -718,17 +662,15 @@ auto interop::ui_scrollbar_set_size(std::uint64_t uuid, std::float_t value) -> v
 }
 
 auto interop::ui_scrollbar_get_interactable(std::uint64_t uuid) -> managed::bool32 {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_scrollbar>();
+  auto component = component_of<canvas::ui_scrollbar>(uuid);
 
-  return node.is_valid() && component && component->interactable;
+  return component && component->interactable;
 }
 
 auto interop::ui_scrollbar_set_interactable(std::uint64_t uuid, managed::bool32 value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_scrollbar>();
+  auto component = component_of<canvas::ui_scrollbar>(uuid);
 
-  if (!node.is_valid() || !component) {
+  if (!component) {
     return;
   }
 
@@ -736,10 +678,9 @@ auto interop::ui_scrollbar_set_interactable(std::uint64_t uuid, managed::bool32 
 }
 
 auto interop::ui_scroll_rect_get_normalized_position(std::uint64_t uuid, math::vector2* out_value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_scroll_rect>();
+  auto component = component_of<canvas::ui_scroll_rect>(uuid);
 
-  if (!out_value || !node.is_valid() || !component) {
+  if (!out_value || !component) {
     return;
   }
 
@@ -747,10 +688,9 @@ auto interop::ui_scroll_rect_get_normalized_position(std::uint64_t uuid, math::v
 }
 
 auto interop::ui_scroll_rect_set_normalized_position(std::uint64_t uuid, math::vector2* value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_scroll_rect>();
+  auto component = component_of<canvas::ui_scroll_rect>(uuid);
 
-  if (!value || !node.is_valid() || !component) {
+  if (!value || !component) {
     return;
   }
 
@@ -758,17 +698,15 @@ auto interop::ui_scroll_rect_set_normalized_position(std::uint64_t uuid, math::v
 }
 
 auto interop::ui_scroll_rect_get_horizontal(std::uint64_t uuid) -> managed::bool32 {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_scroll_rect>();
+  auto component = component_of<canvas::ui_scroll_rect>(uuid);
 
-  return node.is_valid() && component && component->horizontal;
+  return component && component->horizontal;
 }
 
 auto interop::ui_scroll_rect_set_horizontal(std::uint64_t uuid, managed::bool32 value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_scroll_rect>();
+  auto component = component_of<canvas::ui_scroll_rect>(uuid);
 
-  if (!node.is_valid() || !component) {
+  if (!component) {
     return;
   }
 
@@ -776,17 +714,15 @@ auto interop::ui_scroll_rect_set_horizontal(std::uint64_t uuid, managed::bool32 
 }
 
 auto interop::ui_scroll_rect_get_vertical(std::uint64_t uuid) -> managed::bool32 {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_scroll_rect>();
+  auto component = component_of<canvas::ui_scroll_rect>(uuid);
 
-  return node.is_valid() && component && component->vertical;
+  return component && component->vertical;
 }
 
 auto interop::ui_scroll_rect_set_vertical(std::uint64_t uuid, managed::bool32 value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_scroll_rect>();
+  auto component = component_of<canvas::ui_scroll_rect>(uuid);
 
-  if (!node.is_valid() || !component) {
+  if (!component) {
     return;
   }
 
@@ -794,10 +730,9 @@ auto interop::ui_scroll_rect_set_vertical(std::uint64_t uuid, managed::bool32 va
 }
 
 auto interop::ui_scroll_rect_set_content(std::uint64_t uuid, std::uint64_t content) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_scroll_rect>();
+  auto component = component_of<canvas::ui_scroll_rect>(uuid);
 
-  if (!node.is_valid() || !component) {
+  if (!component) {
     return;
   }
 
@@ -805,10 +740,9 @@ auto interop::ui_scroll_rect_set_content(std::uint64_t uuid, std::uint64_t conte
 }
 
 auto interop::ui_text_get_alignment(std::uint64_t uuid, std::uint32_t* out_horizontal, std::uint32_t* out_vertical) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_text>();
+  auto component = component_of<canvas::ui_text>(uuid);
 
-  if (!out_horizontal || !out_vertical || !node.is_valid() || !component) {
+  if (!out_horizontal || !out_vertical || !component) {
     return;
   }
 
@@ -817,10 +751,9 @@ auto interop::ui_text_get_alignment(std::uint64_t uuid, std::uint32_t* out_horiz
 }
 
 auto interop::ui_text_set_alignment(std::uint64_t uuid, std::uint32_t horizontal, std::uint32_t vertical) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_text>();
+  auto component = component_of<canvas::ui_text>(uuid);
 
-  if (!node.is_valid() || !component) {
+  if (!component) {
     return;
   }
 
@@ -829,10 +762,9 @@ auto interop::ui_text_set_alignment(std::uint64_t uuid, std::uint32_t horizontal
 }
 
 auto interop::ui_input_field_get_text(std::uint64_t uuid) -> managed::string {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_input_field>();
+  auto component = component_of<canvas::ui_input_field>(uuid);
 
-  if (!node.is_valid() || !component) {
+  if (!component) {
     return managed::string::create("");
   }
 
@@ -840,10 +772,9 @@ auto interop::ui_input_field_get_text(std::uint64_t uuid) -> managed::string {
 }
 
 auto interop::ui_input_field_set_text(std::uint64_t uuid, managed::string value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_input_field>();
+  auto component = component_of<canvas::ui_input_field>(uuid);
 
-  if (!node.is_valid() || !component) {
+  if (!component) {
     return;
   }
 
@@ -851,10 +782,9 @@ auto interop::ui_input_field_set_text(std::uint64_t uuid, managed::string value)
 }
 
 auto interop::ui_input_field_get_placeholder(std::uint64_t uuid) -> managed::string {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_input_field>();
+  auto component = component_of<canvas::ui_input_field>(uuid);
 
-  if (!node.is_valid() || !component) {
+  if (!component) {
     return managed::string::create("");
   }
 
@@ -862,10 +792,9 @@ auto interop::ui_input_field_get_placeholder(std::uint64_t uuid) -> managed::str
 }
 
 auto interop::ui_input_field_set_placeholder(std::uint64_t uuid, managed::string value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_input_field>();
+  auto component = component_of<canvas::ui_input_field>(uuid);
 
-  if (!node.is_valid() || !component) {
+  if (!component) {
     return;
   }
 
@@ -873,10 +802,9 @@ auto interop::ui_input_field_set_placeholder(std::uint64_t uuid, managed::string
 }
 
 auto interop::ui_input_field_get_options(std::uint64_t uuid, std::uint32_t* out_content_type, std::uint32_t* out_character_limit, std::uint32_t* out_flags) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_input_field>();
+  auto component = component_of<canvas::ui_input_field>(uuid);
 
-  if (!out_content_type || !out_character_limit || !out_flags || !node.is_valid() || !component) {
+  if (!out_content_type || !out_character_limit || !out_flags || !component) {
     return;
   }
 
@@ -886,10 +814,9 @@ auto interop::ui_input_field_get_options(std::uint64_t uuid, std::uint32_t* out_
 }
 
 auto interop::ui_input_field_set_options(std::uint64_t uuid, std::uint32_t content_type, std::uint32_t character_limit, std::uint32_t flags) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_input_field>();
+  auto component = component_of<canvas::ui_input_field>(uuid);
 
-  if (!node.is_valid() || !component) {
+  if (!component) {
     return;
   }
 
@@ -919,31 +846,19 @@ auto interop::ui_input_field_set_editing(std::uint64_t uuid, managed::bool32 is_
 }
 
 auto interop::ui_dropdown_get_options(std::uint64_t uuid) -> managed::string {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_dropdown>();
+  auto component = component_of<canvas::ui_dropdown>(uuid);
 
-  if (!node.is_valid() || !component) {
+  if (!component) {
     return managed::string::create("");
   }
 
-  auto joined = std::string{};
-
-  for (const auto& option : component->options) {
-    if (!joined.empty()) {
-      joined += '\n';
-    }
-
-    joined += option;
-  }
-
-  return managed::string::create(joined);
+  return managed::string::create(std::views::join_with(component->options, '\n') | std::ranges::to<std::string>());
 }
 
 auto interop::ui_dropdown_set_options(std::uint64_t uuid, managed::string value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_dropdown>();
+  auto component = component_of<canvas::ui_dropdown>(uuid);
 
-  if (!node.is_valid() || !component) {
+  if (!component) {
     return;
   }
 
@@ -961,17 +876,15 @@ auto interop::ui_dropdown_set_options(std::uint64_t uuid, managed::string value)
 }
 
 auto interop::ui_dropdown_get_value(std::uint64_t uuid) -> std::int32_t {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_dropdown>();
+  auto component = component_of<canvas::ui_dropdown>(uuid);
 
-  return node.is_valid() && component ? component->value : 0;
+  return component ? component->value : 0;
 }
 
 auto interop::ui_dropdown_set_value(std::uint64_t uuid, std::int32_t value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_dropdown>();
+  auto component = component_of<canvas::ui_dropdown>(uuid);
 
-  if (!node.is_valid() || !component) {
+  if (!component) {
     return;
   }
 
@@ -979,10 +892,9 @@ auto interop::ui_dropdown_set_value(std::uint64_t uuid, std::int32_t value) -> v
 }
 
 auto interop::ui_text_get_formatting(std::uint64_t uuid, std::uint32_t* out_rich_text, std::uint32_t* out_wrap, std::uint32_t* out_overflow) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_text>();
+  auto component = component_of<canvas::ui_text>(uuid);
 
-  if (!out_rich_text || !out_wrap || !out_overflow || !node.is_valid() || !component) {
+  if (!out_rich_text || !out_wrap || !out_overflow || !component) {
     return;
   }
 
@@ -992,10 +904,9 @@ auto interop::ui_text_get_formatting(std::uint64_t uuid, std::uint32_t* out_rich
 }
 
 auto interop::ui_text_set_formatting(std::uint64_t uuid, std::uint32_t rich_text, std::uint32_t wrap, std::uint32_t overflow) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_text>();
+  auto component = component_of<canvas::ui_text>(uuid);
 
-  if (!node.is_valid() || !component) {
+  if (!component) {
     return;
   }
 
@@ -1005,17 +916,15 @@ auto interop::ui_text_set_formatting(std::uint64_t uuid, std::uint32_t rich_text
 }
 
 auto interop::ui_mask_get_show_mask_graphic(std::uint64_t uuid) -> managed::bool32 {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_mask>();
+  auto component = component_of<canvas::ui_mask>(uuid);
 
-  return node.is_valid() && component && component->show_mask_graphic;
+  return component && component->show_mask_graphic;
 }
 
 auto interop::ui_mask_set_show_mask_graphic(std::uint64_t uuid, managed::bool32 value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::ui_mask>();
+  auto component = component_of<canvas::ui_mask>(uuid);
 
-  if (!node.is_valid() || !component) {
+  if (!component) {
     return;
   }
 
@@ -1083,10 +992,9 @@ auto interop::layout_group_set(std::uint64_t uuid, managed::bool32 vertical, con
 }
 
 auto interop::layout_element_get(std::uint64_t uuid, layout_element_data* out_value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::layout_element>();
+  auto component = component_of<canvas::layout_element>(uuid);
 
-  if (!out_value || !node.is_valid() || !component) {
+  if (!out_value || !component) {
     return;
   }
 
@@ -1102,10 +1010,9 @@ auto interop::layout_element_get(std::uint64_t uuid, layout_element_data* out_va
 }
 
 auto interop::layout_element_set(std::uint64_t uuid, const layout_element_data* value) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::layout_element>();
+  auto component = component_of<canvas::layout_element>(uuid);
 
-  if (!value || !node.is_valid() || !component) {
+  if (!value || !component) {
     return;
   }
 
@@ -1119,10 +1026,9 @@ auto interop::layout_element_set(std::uint64_t uuid, const layout_element_data* 
 }
 
 auto interop::content_size_fitter_get(std::uint64_t uuid, std::uint32_t* out_horizontal, std::uint32_t* out_vertical) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::content_size_fitter>();
+  auto component = component_of<canvas::content_size_fitter>(uuid);
 
-  if (!out_horizontal || !out_vertical || !node.is_valid() || !component) {
+  if (!out_horizontal || !out_vertical || !component) {
     return;
   }
 
@@ -1131,10 +1037,9 @@ auto interop::content_size_fitter_get(std::uint64_t uuid, std::uint32_t* out_hor
 }
 
 auto interop::content_size_fitter_set(std::uint64_t uuid, std::uint32_t horizontal, std::uint32_t vertical) -> void {
-  auto node = resolve_node(uuid);
-  auto component = node.try_get_component<canvas::content_size_fitter>();
+  auto component = component_of<canvas::content_size_fitter>(uuid);
 
-  if (!node.is_valid() || !component) {
+  if (!component) {
     return;
   }
 

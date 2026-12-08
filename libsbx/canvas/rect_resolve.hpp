@@ -14,6 +14,10 @@ struct resolved_rect {
   math::vector2 size{};
 
   auto operator==(const resolved_rect&) const -> bool = default;
+
+  [[nodiscard]] auto contains(const math::vector2& point) const -> bool {
+    return point.x() >= position.x() && point.x() <= position.x() + size.x() && point.y() >= position.y() && point.y() <= position.y() + size.y();
+  }
 }; // struct resolved_rect
 
 [[nodiscard]] inline auto resolve_rect(const rect_transform& rect, const resolved_rect& parent) -> resolved_rect {

@@ -99,7 +99,9 @@ TEST(angle_test, unit_arithmetic_and_comparison) {
 TEST(angle_test, mix_interpolates_in_the_same_unit) {
   EXPECT_FLOAT_EQ(mix(degree{0.0f}, degree{90.0f}, 0.5f).value(), 45.0f);
   EXPECT_FLOAT_EQ(mix(radian{0.0f}, radian{2.0f}, 0.25f).value(), 0.5f);
-  EXPECT_NEAR(mix(angle{degree{0.0f}}, angle{degree{90.0f}}, 0.5f).to_degrees().value(), 45.0f, 1e-4f);
+  const auto mixed = mix(angle{degree{0.0f}}, angle{degree{90.0f}}, 0.5f);
+
+  EXPECT_NEAR(mixed.to_degrees().value(), 45.0f, 1e-4f);
 }
 
 TEST(angle_test, angle_accepts_both_units_in_arithmetic) {

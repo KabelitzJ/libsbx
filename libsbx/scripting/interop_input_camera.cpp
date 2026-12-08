@@ -28,7 +28,9 @@
 namespace sbx::scripting {
 
 auto has_game_input() -> bool {
-  return core::engine::get_module<input::input_module>().is_game_input_enabled();
+  const auto& input_module = core::engine::get_module<input::input_module>();
+
+  return input_module.is_game_input_enabled();
 }
 
 auto interop::input_is_key_pressed(platform::key key) -> managed::bool32 { 
@@ -68,11 +70,19 @@ auto interop::input_mouse_delta(math::vector2* mouse_delta) -> void {
 }
 
 auto interop::input_get_mouse_mode() -> platform::mouse_mode {
-  return core::engine::get_module<platform::platform_module>().window().mouse_mode();
+  auto& platform_module = core::engine::get_module<platform::platform_module>();
+
+  auto& window = platform_module.window();
+
+  return window.mouse_mode();
 }
 
 auto interop::input_set_mouse_mode(platform::mouse_mode mode) -> void {
-  core::engine::get_module<platform::platform_module>().window().set_mouse_mode(mode);
+  auto& platform_module = core::engine::get_module<platform::platform_module>();
+
+  auto& window = platform_module.window();
+
+  window.set_mouse_mode(mode);
 }
 
 auto interop::input_get_key_label(platform::key key) -> managed::string {
@@ -131,11 +141,15 @@ auto to_input_event_data(const input::input_event& event) -> input_event_data {
 }
 
 auto game_input() -> const input::action_tracker& {
-  return core::engine::get_module<input::input_module>().actions();
+  const auto& input_module = core::engine::get_module<input::input_module>();
+
+  return input_module.actions();
 }
 
 auto input_map() -> input::input_map& {
-  return core::engine::get_module<input::input_module>().map();
+  auto& input_module = core::engine::get_module<input::input_module>();
+
+  return input_module.map();
 }
 
 auto interop::input_is_action_pressed(std::uint64_t action, managed::bool32 exact_match) -> managed::bool32 {
@@ -167,7 +181,9 @@ auto interop::input_get_vector(std::uint64_t negative_x, std::uint64_t positive_
 }
 
 auto interop::input_try_get_pressed_event(input_event_data* event) -> managed::bool32 {
-  const auto& pressed = core::engine::get_module<input::input_module>().pressed_event();
+  const auto& input_module = core::engine::get_module<input::input_module>();
+
+  const auto& pressed = input_module.pressed_event();
 
   if (!has_game_input() || !pressed) {
     return false;
@@ -197,7 +213,9 @@ auto interop::input_map_has_action(std::uint64_t action) -> managed::bool32 {
 }
 
 auto interop::input_map_get_action_count() -> std::int32_t {
-  return static_cast<std::int32_t>(input_map().actions().size());
+  const auto& actions = input_map().actions();
+
+  return static_cast<std::int32_t>(actions.size());
 }
 
 auto interop::input_map_get_action_name(std::int32_t index) -> managed::string {
@@ -255,15 +273,21 @@ auto interop::input_map_action_get_deadzone(std::uint64_t action) -> std::float_
 }
 
 auto interop::input_map_load_from_project_settings() -> void {
-  core::engine::get_module<input::input_module>().load_from_project_settings();
+  auto& input_module = core::engine::get_module<input::input_module>();
+
+  input_module.load_from_project_settings();
 }
 
 auto interop::input_map_save_overrides() -> managed::bool32 {
-  return core::engine::get_module<input::input_module>().save_overrides();
+  const auto& input_module = core::engine::get_module<input::input_module>();
+
+  return input_module.save_overrides();
 }
 
 auto interop::input_map_load_overrides() -> managed::bool32 {
-  return core::engine::get_module<input::input_module>().load_overrides();
+  auto& input_module = core::engine::get_module<input::input_module>();
+
+  return input_module.load_overrides();
 }
 
 auto interop::camera_get_viewport(math::vector2* viewport) -> void {

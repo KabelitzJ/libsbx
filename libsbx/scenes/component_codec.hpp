@@ -98,7 +98,11 @@ auto asset_name(const assets::asset_handle<Asset>& handle) -> std::string {
   } else if constexpr (std::is_same_v<Asset, assets::material>) {
     return handle->name();
   } else {
-    return core::engine::get_module<assets::assets_module>().path_of(handle->id()).stem().string();
+    const auto& assets_module = core::engine::get_module<assets::assets_module>();
+
+    const auto path = assets_module.path_of(handle->id());
+
+    return path.stem().string();
   }
 }
 

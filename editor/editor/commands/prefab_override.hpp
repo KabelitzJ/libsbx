@@ -22,7 +22,11 @@ namespace editor {
  */
 template<typename Component>
 auto component_key() -> std::string_view {
-  return sbx::core::engine::get_module<sbx::scenes::scenes_module>().components().key_of<Component>();
+  const auto& scenes_module = sbx::core::engine::get_module<sbx::scenes::scenes_module>();
+
+  const auto& components = scenes_module.components();
+
+  return components.key_of<Component>();
 }
 
 /**

@@ -44,5 +44,7 @@ TEST(game_data_directory_test, ends_in_company_and_product_with_invalid_characte
 
   EXPECT_EQ(path.filename(), "Game__");
   EXPECT_EQ(path.parent_path().filename(), "A_B__C");
-  EXPECT_EQ(game_data_directory("", "x").parent_path().filename(), "_");
+  const auto fallback = game_data_directory("", "x");
+
+  EXPECT_EQ(fallback.parent_path().filename(), "_");
 }

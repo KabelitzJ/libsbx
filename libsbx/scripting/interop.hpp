@@ -1123,7 +1123,11 @@ private:
  */
 template<typename Component>
 auto find_component(std::uint64_t uuid, std::string_view operation) -> memory::observer_ptr<Component> {
-  auto node = core::engine::get_module<scenes::scenes_module>().active_scene().find(math::uuid::from_value(uuid));
+  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+
+  auto& scene = scenes_module.active_scene();
+
+  auto node = scene.find(math::uuid::from_value(uuid));
 
   if (!node.is_valid()) {
     utility::logger<"scripting">::error("{}: node {} does not exist", operation, uuid);

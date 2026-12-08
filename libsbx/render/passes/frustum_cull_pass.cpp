@@ -150,6 +150,10 @@ auto frustum_cull_pass::_cull_view(render_context& context, const std::vector<dr
   // Commands of both kinds interleave, so only rebind on change.
   auto bound = memory::observer_ptr<graphics::compute_pipeline>{};
 
+  auto& graphics_module = core::engine::get_module<graphics::graphics_module>();
+
+  auto& resource_registry = graphics_module.resource_registry();
+
   for (const auto& command : commands) {
     // Same skip conditions as submit_draw_commands_indirect.
     if (!command.mesh.is_valid() || !command.material.is_valid() || !command.resident || command.instance_count == 0u || command.lod_args_offset + command.lod_count > context.culled_indirect_args_view_stride) {
@@ -166,10 +170,12 @@ auto frustum_cull_pass::_cull_view(render_context& context, const std::vector<dr
         bound = _instanced_pipeline;
       }
 
+      const auto& instances_buffer = resource_registry.get<graphics::buffer>(command.instances->buffer());
+
       const auto push = frustum_cull_instanced_push_data{
         context.frame_address,
         context.transform_address,
-        core::engine::get_module<graphics::graphics_module>().resource_registry().get<graphics::buffer>(command.instances->buffer()).address(),
+        instances_buffer.address(),
         instanced_transform_address(context, command, cascade_index, 0u),
         command_args,
         0u,

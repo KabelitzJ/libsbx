@@ -68,7 +68,11 @@ auto play_mode_controller::exit_play_mode() -> void {
 
   std::filesystem::remove(_snapshot_path());
 
-  sbx::core::engine::get_module<sbx::platform::platform_module>().window().set_mouse_mode(sbx::platform::mouse_mode::visible);
+  auto& platform_module = sbx::core::engine::get_module<sbx::platform::platform_module>();
+
+  auto& window = platform_module.window();
+
+  window.set_mouse_mode(sbx::platform::mouse_mode::visible);
 
   // GPU-path particles aren't part of the reloaded scene snapshot (they're pure render-side
   // pool state, see particles::particle_emitter::slot) -- particles_module's own stopped-cleanup only

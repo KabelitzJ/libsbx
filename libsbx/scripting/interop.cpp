@@ -518,7 +518,11 @@ auto interop::animator_get_current_state_name(std::uint64_t uuid) -> managed::st
 
 // The animator of a node, with its layers matched to its graph; null (after logging) if the node has none.
 auto layered_animator_of(std::uint64_t uuid, std::string_view what) -> memory::observer_ptr<scenes::animator> {
-  auto node = core::engine::get_module<scenes::scenes_module>().active_scene().find(math::uuid::from_value(uuid));
+  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+
+  auto& scene = scenes_module.active_scene();
+
+  auto node = scene.find(math::uuid::from_value(uuid));
 
   if (!node.is_valid() || !node.has_component<scenes::animator>()) {
     utility::logger<"scripting">::error("Animator.{}: node {} has no animator", what, uuid);
@@ -571,7 +575,11 @@ auto interop::animator_set_apply_root_motion(std::uint64_t uuid, managed::bool32
 }
 
 auto interop::animator_get_delta_position(std::uint64_t uuid, math::vector3* out_value) -> void {
-  auto node = core::engine::get_module<scenes::scenes_module>().active_scene().find(math::uuid::from_value(uuid));
+  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+
+  auto& scene = scenes_module.active_scene();
+
+  auto node = scene.find(math::uuid::from_value(uuid));
 
   if (!out_value || !node.is_valid() || !node.has_component<scenes::animator>()) {
     return;
@@ -583,7 +591,11 @@ auto interop::animator_get_delta_position(std::uint64_t uuid, math::vector3* out
 }
 
 auto interop::animator_get_delta_rotation(std::uint64_t uuid, math::quaternion* out_value) -> void {
-  auto node = core::engine::get_module<scenes::scenes_module>().active_scene().find(math::uuid::from_value(uuid));
+  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+
+  auto& scene = scenes_module.active_scene();
+
+  auto node = scene.find(math::uuid::from_value(uuid));
 
   if (!out_value || !node.is_valid() || !node.has_component<scenes::animator>()) {
     return;
@@ -838,7 +850,11 @@ auto interop::rigidbody_set_mass(std::uint64_t uuid, std::float_t mass) -> void 
 }
 
 auto interop::rigidbody_get_collision_detection(std::uint64_t uuid) -> std::uint32_t {
-  auto node = core::engine::get_module<scenes::scenes_module>().active_scene().find(math::uuid::from_value(uuid));
+  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+
+  auto& scene = scenes_module.active_scene();
+
+  auto node = scene.find(math::uuid::from_value(uuid));
 
   if (!node.is_valid() || !node.has_component<physics::rigidbody>()) {
     utility::logger<"scripting">::error("Rigidbody.CollisionDetection: node {} has no rigidbody", uuid);
@@ -849,7 +865,11 @@ auto interop::rigidbody_get_collision_detection(std::uint64_t uuid) -> std::uint
 }
 
 auto interop::rigidbody_set_collision_detection(std::uint64_t uuid, std::uint32_t mode) -> void {
-  auto node = core::engine::get_module<scenes::scenes_module>().active_scene().find(math::uuid::from_value(uuid));
+  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+
+  auto& scene = scenes_module.active_scene();
+
+  auto node = scene.find(math::uuid::from_value(uuid));
 
   if (!node.is_valid() || !node.has_component<physics::rigidbody>()) {
     utility::logger<"scripting">::error("Rigidbody.CollisionDetection: node {} has no rigidbody", uuid);
@@ -1377,7 +1397,11 @@ auto interop::particle_effect_get_is_playing(std::uint64_t uuid) -> managed::boo
 }
 
 auto interop::project_get_assets_directory() -> managed::string {
-  return managed::string::create(core::engine::project().assets_directory().string().c_str());
+  const auto& project = core::engine::project();
+
+  const auto assets_directory = project.assets_directory().string();
+
+  return managed::string::create(assets_directory.c_str());
 }
 
 } // namespace sbx::scripting

@@ -13,7 +13,11 @@ auto mesh_asset_name(const math::uuid& id) -> std::string {
     return std::string{assets::primitive_mesh_name(*kind)};
   }
 
-  return core::engine::get_module<assets::assets_module>().path_of(id).stem().string();
+  const auto& assets_module = core::engine::get_module<assets::assets_module>();
+
+  const auto path = assets_module.path_of(id);
+
+  return path.stem().string();
 }
 
 serialization_context::serialization_context(const YAML::Node& document) {

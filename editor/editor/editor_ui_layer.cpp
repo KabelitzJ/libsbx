@@ -199,7 +199,9 @@ auto editor_ui_layer::_register_actions(const editor_preferences& preferences) -
   actions.add(editor_action{.id = "edit.select_all", .label = "Select All", .icon = ICON_MDI_SELECT_ALL, .category = "Edit", .context = action_context::scene, .run = [this, active_scene] {
     auto ids = std::vector<sbx::math::uuid>{};
 
-    for (auto&& [entity, id] : active_scene().query<sbx::scenes::id>().each()) {
+    auto& scene = active_scene();
+
+    for (auto&& [entity, id] : scene.query<sbx::scenes::id>().each()) {
       ids.push_back(static_cast<sbx::math::uuid>(id));
     }
 

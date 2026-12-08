@@ -1275,7 +1275,9 @@ auto physics_module::simple_move_character(scenes::scene& scene, scenes::node no
 
   const auto dt = core::engine::fixed_delta_time().value();
 
-  controller->fall_speed = controller->is_grounded ? 0.0f : controller->fall_speed + core::engine::project().gravity().y() * dt;
+  const auto& project = core::engine::project();
+
+  controller->fall_speed = controller->is_grounded ? 0.0f : controller->fall_speed + project.gravity().y() * dt;
 
   const auto horizontal = speed - math::vector3::up * math::vector3::dot(speed, math::vector3::up);
 

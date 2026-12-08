@@ -2907,7 +2907,11 @@ auto asset_residency::is_resident(const texture2d_array_handle& array) const -> 
     return false;
   }
 
-  const auto completed_value = core::engine::get_module<graphics::graphics_module>().frame_context().timeline_value();
+  auto& graphics_module = core::engine::get_module<graphics::graphics_module>();
+
+  auto& frame_context = graphics_module.frame_context();
+
+  const auto completed_value = frame_context.timeline_value();
 
   auto lock = std::lock_guard{_mutex};
 

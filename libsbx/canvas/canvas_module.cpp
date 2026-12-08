@@ -31,7 +31,9 @@
 namespace sbx::canvas {
 
 auto has_game_input() -> bool {
-  return core::engine::get_module<input::input_module>().is_game_input_enabled();
+  const auto& input_module = core::engine::get_module<input::input_module>();
+
+  return input_module.is_game_input_enabled();
 }
 
 auto is_left_pressed() -> bool {
@@ -277,7 +279,9 @@ auto canvas_module::_navigate(scenes::scene& scene) -> void {
     return;
   }
 
-  const auto& actions = core::engine::get_module<input::input_module>().actions();
+  const auto& input_module = core::engine::get_module<input::input_module>();
+
+  const auto& actions = input_module.actions();
   const auto current = std::ranges::find(_selectables, _focused, &selectable::id);
   const auto has_focus = current != _selectables.end();
 

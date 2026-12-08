@@ -92,7 +92,11 @@ auto interop::physics_overlap_sphere(math::vector3* center, std::float_t radius,
 }
 
 static auto controller_of(std::uint64_t uuid, std::string_view call) -> std::optional<scenes::node> {
-  auto node = core::engine::get_module<scenes::scenes_module>().active_scene().find(math::uuid::from_value(uuid));
+  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+
+  auto& scene = scenes_module.active_scene();
+
+  auto node = scene.find(math::uuid::from_value(uuid));
 
   if (!node.is_valid() || !node.has_component<physics::character_controller>()) {
     utility::logger<"scripting">::error("{}: node {} has no character_controller", call, uuid);

@@ -159,7 +159,11 @@ auto interop::compute_buffer_set_data(std::uint64_t id, const void* data, std::i
     return true;
   }
 
-  auto& buffer = core::engine::get_module<graphics::graphics_module>().resource_registry().get<graphics::buffer>(state->staging);
+  auto& graphics_module = core::engine::get_module<graphics::graphics_module>();
+
+  auto& resource_registry = graphics_module.resource_registry();
+
+  auto& buffer = resource_registry.get<graphics::buffer>(state->staging);
 
   if (static_cast<graphics::buffer::size_type>(byte_count) > buffer.size()) {
     utility::logger<"scripting">::error("compute_buffer_set_data: {} bytes exceed buffer {}'s size {}", byte_count, id, buffer.size());
@@ -183,7 +187,11 @@ auto interop::compute_buffer_get_data(std::uint64_t id, void* data, std::int32_t
     return true;
   }
 
-  auto& buffer = core::engine::get_module<graphics::graphics_module>().resource_registry().get<graphics::buffer>(state->staging);
+  auto& graphics_module = core::engine::get_module<graphics::graphics_module>();
+
+  auto& resource_registry = graphics_module.resource_registry();
+
+  auto& buffer = resource_registry.get<graphics::buffer>(state->staging);
 
   if (static_cast<graphics::buffer::size_type>(byte_count) > buffer.size()) {
     utility::logger<"scripting">::error("compute_buffer_get_data: {} bytes exceed buffer {}'s size {}", byte_count, id, buffer.size());
@@ -349,7 +357,11 @@ auto interop::compute_shader_set_buffer(std::uint64_t id, managed::string name, 
     return false;
   }
 
-  const auto& buffer = core::engine::get_module<graphics::graphics_module>().resource_registry().get<graphics::buffer>(buffer_state->handle);
+  auto& graphics_module = core::engine::get_module<graphics::graphics_module>();
+
+  auto& resource_registry = graphics_module.resource_registry();
+
+  const auto& buffer = resource_registry.get<graphics::buffer>(buffer_state->handle);
   const auto address = buffer.address();
 
   write_field(*state, *index, &address);
@@ -570,7 +582,11 @@ auto interop::compute_commands_submit(std::uint64_t id, managed::bool32 wait) ->
 
   auto& fence = entry->second.fence.emplace();
 
-  core::engine::get_module<graphics::graphics_module>().frame_context().submit_async(command_buffer, fence);
+  auto& graphics_module = core::engine::get_module<graphics::graphics_module>();
+
+  auto& frame_context = graphics_module.frame_context();
+
+  frame_context.submit_async(command_buffer, fence);
 
   return true;
 }

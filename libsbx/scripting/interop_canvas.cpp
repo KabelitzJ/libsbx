@@ -26,7 +26,11 @@ auto resolve_node(std::uint64_t uuid) -> scenes::node {
 }
 
 auto interop::canvas_get_focused() -> std::uint64_t {
-  return core::engine::get_module<canvas::canvas_module>().focused().value();
+  const auto& canvas_module = core::engine::get_module<canvas::canvas_module>();
+
+  const auto focused = canvas_module.focused();
+
+  return focused.value();
 }
 
 auto interop::canvas_set_focused(std::uint64_t uuid) -> void {

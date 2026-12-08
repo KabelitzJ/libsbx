@@ -1198,7 +1198,11 @@ auto scene_renderer_module::_layout_cull_views(render_packet& packet) -> void {
 auto scene_renderer_module::_requested_sample_count() const -> graphics::samples {
   const auto requested = core::engine::has_project() ? core::engine::project().msaa_samples() : core::project::default_msaa_samples;
 
-  const auto& limits = core::engine::get_module<graphics::graphics_module>().physical_device().properties().limits;
+  auto& graphics_module = core::engine::get_module<graphics::graphics_module>();
+
+  const auto& physical_device = graphics_module.physical_device();
+
+  const auto& limits = physical_device.properties().limits;
 
   return graphics::clamp_sample_count(requested, limits.framebufferColorSampleCounts & limits.framebufferDepthSampleCounts);
 }
@@ -1244,7 +1248,11 @@ auto scene_renderer_module::_apply_sample_count() -> void {
   }
 
   // Passes own per-frame state the in-flight frames still use.
-  core::engine::get_module<graphics::graphics_module>().logical_device().wait_idle();
+  auto& graphics_module = core::engine::get_module<graphics::graphics_module>();
+
+  auto& logical_device = graphics_module.logical_device();
+
+  logical_device.wait_idle();
 
   _sample_count = requested;
 

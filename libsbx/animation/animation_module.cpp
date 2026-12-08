@@ -135,7 +135,11 @@ auto animation_module::post_update() -> void {
 }
 
 auto animation_module::_apply_root_motion(const root_motion_event& motion) -> void {
-  auto node = core::engine::get_module<scenes::scenes_module>().active_scene().find(motion.node);
+  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+
+  auto& scene = scenes_module.active_scene();
+
+  auto node = scene.find(motion.node);
 
   if (!node.is_valid()) {
     return;

@@ -170,7 +170,11 @@ auto interop::instanced_mesh_renderer_set_geometry(std::uint64_t uuid, math::vec
     return;
   }
 
-  auto node = core::engine::get_module<scenes::scenes_module>().active_scene().find(math::uuid::from_value(uuid));
+  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+
+  auto& scene = scenes_module.active_scene();
+
+  auto node = scene.find(math::uuid::from_value(uuid));
 
   if (!node.is_valid()) {
     utility::logger<"scripting">::error("instanced_mesh_renderer_set_geometry: invalid node");
@@ -197,7 +201,11 @@ auto interop::instanced_mesh_renderer_set_geometry(std::uint64_t uuid, math::vec
 }
 
 auto interop::instanced_mesh_renderer_set_material(std::uint64_t uuid, std::uint64_t material_uuid) -> void {
-  auto node = core::engine::get_module<scenes::scenes_module>().active_scene().find(math::uuid::from_value(uuid));
+  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+
+  auto& scene = scenes_module.active_scene();
+
+  auto node = scene.find(math::uuid::from_value(uuid));
 
   if (!node.is_valid()) {
     utility::logger<"scripting">::error("instanced_mesh_renderer_set_material: invalid node");
@@ -210,7 +218,11 @@ auto interop::instanced_mesh_renderer_set_material(std::uint64_t uuid, std::uint
 }
 
 auto interop::instanced_mesh_renderer_set_mesh(std::uint64_t uuid, std::uint64_t mesh_uuid) -> void {
-  auto node = core::engine::get_module<scenes::scenes_module>().active_scene().find(math::uuid::from_value(uuid));
+  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+
+  auto& scene = scenes_module.active_scene();
+
+  auto node = scene.find(math::uuid::from_value(uuid));
 
   if (!node.is_valid()) {
     utility::logger<"scripting">::error("instanced_mesh_renderer_set_mesh: invalid node");
@@ -258,11 +270,19 @@ auto interop::mesh_is_loaded(std::uint64_t mesh_uuid) -> managed::bool32 {
     return false;
   }
 
-  return core::engine::get_module<assets::assets_module>().load_mesh(math::uuid::from_value(mesh_uuid)).is_loaded();
+  auto& assets_module = core::engine::get_module<assets::assets_module>();
+
+  const auto mesh = assets_module.load_mesh(math::uuid::from_value(mesh_uuid));
+
+  return mesh.is_loaded();
 }
 
 auto interop::instanced_mesh_renderer_set_instances(std::uint64_t uuid, scenes::instance_data* instances, std::uint32_t count) -> void {
-  auto node = core::engine::get_module<scenes::scenes_module>().active_scene().find(math::uuid::from_value(uuid));
+  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+
+  auto& scene = scenes_module.active_scene();
+
+  auto node = scene.find(math::uuid::from_value(uuid));
 
   if (!node.is_valid() || (!instances && count > 0u)) {
     utility::logger<"scripting">::error("instanced_mesh_renderer_set_instances: invalid node or data");
@@ -818,7 +838,11 @@ auto interop::debug_draw_line(math::vector3* start, math::vector3* end, math::co
     return;
   }
 
-  core::engine::get_module<scenes::scenes_module>().debug_draw().add_line(*start, *end, *color);
+  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+
+  auto& debug_draw = scenes_module.debug_draw();
+
+  debug_draw.add_line(*start, *end, *color);
 }
 
 auto interop::debug_draw_wire_sphere(math::vector3* center, std::float_t radius, math::color* color) -> void {
@@ -826,7 +850,11 @@ auto interop::debug_draw_wire_sphere(math::vector3* center, std::float_t radius,
     return;
   }
 
-  core::engine::get_module<scenes::scenes_module>().debug_draw().add_wire_sphere(*center, radius, *color);
+  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+
+  auto& debug_draw = scenes_module.debug_draw();
+
+  debug_draw.add_wire_sphere(*center, radius, *color);
 }
 
 auto interop::debug_draw_wire_box(math::vector3* center, math::quaternion* rotation, math::vector3* half_extents, math::color* color) -> void {
@@ -836,7 +864,11 @@ auto interop::debug_draw_wire_box(math::vector3* center, math::quaternion* rotat
 
   const auto matrix = math::matrix4x4::translated(math::matrix4x4::identity, *center) * math::matrix_cast<math::matrix4x4>(*rotation);
 
-  core::engine::get_module<scenes::scenes_module>().debug_draw().add_wire_box(matrix, *half_extents, *color);
+  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+
+  auto& debug_draw = scenes_module.debug_draw();
+
+  debug_draw.add_wire_box(matrix, *half_extents, *color);
 }
 
 auto interop::debug_draw_wire_circle(math::vector3* center, math::vector3* normal, std::float_t radius, math::color* color) -> void {
@@ -844,11 +876,19 @@ auto interop::debug_draw_wire_circle(math::vector3* center, math::vector3* norma
     return;
   }
 
-  core::engine::get_module<scenes::scenes_module>().debug_draw().add_wire_circle(*center, *normal, radius, *color);
+  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+
+  auto& debug_draw = scenes_module.debug_draw();
+
+  debug_draw.add_wire_circle(*center, *normal, radius, *color);
 }
 
 auto interop::decal_get(std::uint64_t uuid, decal_component_data* out_value) -> void {
-  auto node = core::engine::get_module<scenes::scenes_module>().active_scene().find(math::uuid::from_value(uuid));
+  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+
+  auto& scene = scenes_module.active_scene();
+
+  auto node = scene.find(math::uuid::from_value(uuid));
 
   if (!node.is_valid() || !out_value || !node.has_component<scenes::decal>()) {
     utility::logger<"scripting">::error("Decal: node {} has no decal", uuid);
@@ -871,7 +911,11 @@ auto interop::decal_get(std::uint64_t uuid, decal_component_data* out_value) -> 
 }
 
 auto interop::decal_set(std::uint64_t uuid, const decal_component_data* value) -> void {
-  auto node = core::engine::get_module<scenes::scenes_module>().active_scene().find(math::uuid::from_value(uuid));
+  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+
+  auto& scene = scenes_module.active_scene();
+
+  auto node = scene.find(math::uuid::from_value(uuid));
 
   if (!node.is_valid() || !value || !node.has_component<scenes::decal>()) {
     utility::logger<"scripting">::error("Decal: node {} has no decal", uuid);
@@ -893,7 +937,11 @@ auto interop::decal_set(std::uint64_t uuid, const decal_component_data* value) -
 }
 
 auto interop::reflection_probe_get(std::uint64_t uuid, reflection_probe_component_data* out_value) -> void {
-  auto node = core::engine::get_module<scenes::scenes_module>().active_scene().find(math::uuid::from_value(uuid));
+  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+
+  auto& scene = scenes_module.active_scene();
+
+  auto node = scene.find(math::uuid::from_value(uuid));
 
   if (!node.is_valid() || !out_value || !node.has_component<scenes::reflection_probe>()) {
     utility::logger<"scripting">::error("ReflectionProbe: node {} has no reflection_probe", uuid);
@@ -912,7 +960,11 @@ auto interop::reflection_probe_get(std::uint64_t uuid, reflection_probe_componen
 }
 
 auto interop::reflection_probe_set(std::uint64_t uuid, const reflection_probe_component_data* value) -> void {
-  auto node = core::engine::get_module<scenes::scenes_module>().active_scene().find(math::uuid::from_value(uuid));
+  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+
+  auto& scene = scenes_module.active_scene();
+
+  auto node = scene.find(math::uuid::from_value(uuid));
 
   if (!node.is_valid() || !value || !node.has_component<scenes::reflection_probe>()) {
     utility::logger<"scripting">::error("ReflectionProbe: node {} has no reflection_probe", uuid);
@@ -929,14 +981,22 @@ auto interop::reflection_probe_set(std::uint64_t uuid, const reflection_probe_co
 }
 
 auto interop::mesh_renderer_get_lod_bias(std::uint64_t uuid) -> std::float_t {
-  const auto node = core::engine::get_module<scenes::scenes_module>().active_scene().find(math::uuid::from_value(uuid));
+  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+
+  auto& scene = scenes_module.active_scene();
+
+  const auto node = scene.find(math::uuid::from_value(uuid));
   const auto renderer = node.is_valid() ? node.try_get_component<scenes::mesh_renderer>() : nullptr;
 
   return renderer != nullptr ? renderer->lod_bias : 1.0f;
 }
 
 auto interop::mesh_renderer_set_lod_bias(std::uint64_t uuid, std::float_t bias) -> void {
-  auto node = core::engine::get_module<scenes::scenes_module>().active_scene().find(math::uuid::from_value(uuid));
+  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+
+  auto& scene = scenes_module.active_scene();
+
+  auto node = scene.find(math::uuid::from_value(uuid));
 
   if (auto renderer = node.is_valid() ? node.try_get_component<scenes::mesh_renderer>() : nullptr) {
     renderer->lod_bias = std::max(bias, 0.01f);
@@ -944,14 +1004,22 @@ auto interop::mesh_renderer_set_lod_bias(std::uint64_t uuid, std::float_t bias) 
 }
 
 auto interop::instanced_mesh_renderer_get_lod_bias(std::uint64_t uuid) -> std::float_t {
-  const auto node = core::engine::get_module<scenes::scenes_module>().active_scene().find(math::uuid::from_value(uuid));
+  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+
+  auto& scene = scenes_module.active_scene();
+
+  const auto node = scene.find(math::uuid::from_value(uuid));
   const auto renderer = node.is_valid() ? node.try_get_component<scenes::instanced_mesh_renderer>() : nullptr;
 
   return renderer != nullptr ? renderer->lod_bias : 1.0f;
 }
 
 auto interop::instanced_mesh_renderer_set_lod_bias(std::uint64_t uuid, std::float_t bias) -> void {
-  auto node = core::engine::get_module<scenes::scenes_module>().active_scene().find(math::uuid::from_value(uuid));
+  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+
+  auto& scene = scenes_module.active_scene();
+
+  auto node = scene.find(math::uuid::from_value(uuid));
 
   if (auto renderer = node.is_valid() ? node.try_get_component<scenes::instanced_mesh_renderer>() : nullptr) {
     renderer->lod_bias = std::max(bias, 0.01f);

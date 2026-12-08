@@ -321,7 +321,11 @@ auto bindless_table::collect(std::uint64_t completed_value) -> void {
 }
 
 auto bindless_table::_retire_value() const -> std::uint64_t {
-  return core::engine::get_module<graphics::graphics_module>().frame_context().frame_index();
+  auto& graphics_module = core::engine::get_module<graphics::graphics_module>();
+
+  auto& frame_context = graphics_module.frame_context();
+
+  return frame_context.frame_index();
 }
 
 auto bindless_table::flush_writes() -> void {

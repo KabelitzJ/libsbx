@@ -492,7 +492,9 @@ scripting_module::scripting_module() {
   physics_module.on_contact_ended().connect([this](const physics::collision_event& event) { _dispatch_collision_event(event, false); });
   physics_module.on_controller_hit().connect([this](const physics::controller_hit& hit) { _dispatch_controller_hit(hit); });
 
-  core::engine::get_module<platform::platform_module>().on_gamepad_connection_changed().connect([this](const platform::gamepad_connection_event& event) { _broadcast("DispatchGamepadConnectionChanged", event.device, event.is_connected); });
+  auto& platform_module = core::engine::get_module<platform::platform_module>();
+
+  platform_module.on_gamepad_connection_changed().connect([this](const platform::gamepad_connection_event& event) { _broadcast("DispatchGamepadConnectionChanged", event.device, event.is_connected); });
 
   // Like Unity, FixedUpdate runs before each simulation step.
   physics_module.on_before_step().connect([this]() {
@@ -510,7 +512,9 @@ scripting_module::scripting_module() {
   canvas_module.on_button_clicked().connect([this](const scenes::node& node) { _dispatch_button_click(node); });
 
   // Queued geometry is swapped in here, where the render thread can't be using the mesh it replaces.
-  core::engine::get_module<render::presentation_module>().on_render_idle().connect([]() { interop::apply_pending_geometry(); });
+  auto& presentation_module = core::engine::get_module<render::presentation_module>();
+
+  presentation_module.on_render_idle().connect([]() { interop::apply_pending_geometry(); });
   canvas_module.on_value_changed().connect([this](const scenes::node& node) { _dispatch_value_changed(node); });
 
   _load_game_assembly();
@@ -843,7 +847,11 @@ auto scripting_module::_dispatch_controller_hit(const physics::controller_hit& h
 }
 
 auto scripting_module::_dispatch_animation_event(const animation::fired_animation_event& event) -> void {
-  auto node = core::engine::get_module<scenes::scenes_module>().active_scene().find(event.node);
+  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+
+  auto& scene = scenes_module.active_scene();
+
+  auto node = scene.find(event.node);
 
   if (!node.is_valid()) {
     return;
@@ -868,7 +876,11 @@ auto scripting_module::_dispatch_animation_event(const animation::fired_animatio
 }
 
 auto scripting_module::_dispatch_animator_move(animation::root_motion_event& motion) -> void {
-  auto node = core::engine::get_module<scenes::scenes_module>().active_scene().find(motion.node);
+  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+
+  auto& scene = scenes_module.active_scene();
+
+  auto node = scene.find(motion.node);
 
   if (!node.is_valid()) {
     return;
@@ -892,7 +904,11 @@ auto scripting_module::_dispatch_animator_move(animation::root_motion_event& mot
 }
 
 auto scripting_module::_dispatch_animator_ik(const math::uuid& node_id) -> void {
-  auto node = core::engine::get_module<scenes::scenes_module>().active_scene().find(node_id);
+  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+
+  auto& scene = scenes_module.active_scene();
+
+  auto node = scene.find(node_id);
 
   if (!node.is_valid()) {
     return;

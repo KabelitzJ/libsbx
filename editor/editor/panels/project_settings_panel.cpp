@@ -199,7 +199,11 @@ auto project_settings_panel::_draw_rendering_tab() -> void {
 
   auto& project = sbx::core::engine::project();
 
-  const auto& limits = sbx::core::engine::get_module<sbx::graphics::graphics_module>().physical_device().properties().limits;
+  auto& graphics_module = sbx::core::engine::get_module<sbx::graphics::graphics_module>();
+
+  const auto& physical_device = graphics_module.physical_device();
+
+  const auto& limits = physical_device.properties().limits;
   const auto supported = limits.framebufferColorSampleCounts & limits.framebufferDepthSampleCounts;
 
   const auto current = std::ranges::find(msaa_options, project.msaa_samples(), &std::pair<std::uint32_t, const char*>::first);

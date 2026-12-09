@@ -3,6 +3,7 @@
 #ifndef LIBSBX_RENDER_RENDER_VIEW_HPP_
 #define LIBSBX_RENDER_RENDER_VIEW_HPP_
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cmath>
@@ -64,6 +65,8 @@ struct scene_frame {
   std::uint32_t local_shadow_atlas_index{0u};
   graphics::buffer::address_type decal_address{0u};
   std::uint32_t decal_count{0u};
+  graphics::buffer::address_type fog_volume_address{0u};
+  std::uint32_t fog_volume_count{0u};
   graphics::buffer::address_type probe_address{0u};
   std::uint32_t probe_count{0u};
   std::uint32_t shadow_sampler_index{0u};
@@ -214,6 +217,18 @@ public:
     return _graph.total_gpu_time_ms();
   }
 
+  /**
+   * @brief The memory the view's volumetric fog volumes take, kept from the first frame with fog until the view goes away.
+   *
+   * @return Bytes: three RGBA16F volumes of the project's size, four with the filter, or 0 before the view has drawn fog.
+   */
+  [[nodiscard]] auto volumetric_fog_memory() const noexcept -> std::size_t {
+    const auto volumes = std::ranges::count_if(_fog_volumes, [](const storage_target& volume) { return volume.image.is_valid(); });
+    const auto texels = std::size_t{_fog_volume_size.x()} * std::size_t{_fog_volume_size.y()} * std::size_t{_fog_volume_size.z()};
+
+    return static_cast<std::size_t>(volumes) * texels * 8u;
+  }
+
 private:
 
   // Lights, decals and probes of every cluster together; mirrors cull_lights.slang's max_cluster_indices.
@@ -236,6 +251,27 @@ private:
   auto _create_occlusion_visibility_buffer() -> void;
 
   auto _prepare_frame(render_context& context, const scene_frame& scene) -> void;
+
+  /**
+   * @brief Fills context.volumetric_fog for this frame: the volumes at the project's size, which lighting volume is current and how much of the other to keep.
+   *
+   * @param context The frame's render context.
+   * @param view_projection This frame's view-projection, kept for next frame's reprojection.
+   */
+  auto _prepare_volumetric_fog(render_context& context, const math::matrix4x4& view_projection) -> void;
+
+  /**
+   * @brief Creates the volumetric fog volumes at @p size, replacing them if their size or whether they include the filtered one differs.
+   *
+   * @param size Froxels across, down and along the view.
+   * @param use_filter Whether to create the filtered volume.
+   */
+  auto _ensure_fog_volumes(const math::vector3u& size, bool use_filter) -> void;
+
+  /** @brief Creates atmosphere_pass's lookup tables unless they exist. */
+  auto _ensure_atmosphere_luts() -> void;
+
+  auto _release_fog_volumes() -> void;
 
   view_shared_resources _shared;
 
@@ -316,6 +352,16 @@ private:
   std::uint32_t _hiz_index{0u};
   std::array<VkImageView, hiz_mip_count> _hiz_mip_views{};
   std::array<std::uint32_t, hiz_mip_count> _hiz_storage_indices{};
+
+  // atmosphere_pass's lookup tables: transmittance, multiple scattering, sky view; created the first frame the view's sky is physical.
+  std::array<storage_target, 3u> _atmosphere_luts{};
+
+  // volumetric_fog_pass's volumes: two lighting volumes that swap every frame (one is the other's history), the filtered one (only with the filter) and the integrated one.
+  std::array<storage_target, 4u> _fog_volumes{};
+  math::vector3u _fog_volume_size{};
+  std::uint32_t _fog_lighting_slot{0u};
+  bool _fog_has_history{false};
+  math::matrix4x4 _previous_view_projection{math::matrix4x4::identity};
 
   // Per camera-view instance: whether the last late cull saw it (see render_packet::occlusion_instance_count).
   graphics::buffer_handle _occlusion_visibility_buffer{};

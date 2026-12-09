@@ -3,6 +3,7 @@
 #ifndef LIBSBX_CORE_PROJECT_HPP_
 #define LIBSBX_CORE_PROJECT_HPP_
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cstdint>
@@ -66,10 +67,15 @@ public:
 
   /** @brief Bumped whenever the on-disk format changes; written by @ref save, checked by @ref load. */
   inline static constexpr auto default_occlusion_culling = true;
+  inline static constexpr auto default_volumetric_fog_volume_size = std::uint32_t{64u};
+  inline static constexpr auto default_volumetric_fog_volume_depth = std::uint32_t{64u};
+  inline static constexpr auto default_volumetric_fog_use_filter = true;
+  inline static constexpr auto min_volumetric_fog_volume_size = std::uint32_t{16u};
+  inline static constexpr auto max_volumetric_fog_volume_size = std::uint32_t{256u};
 
   inline static constexpr auto default_company = std::string_view{"DefaultCompany"};
 
-  inline static constexpr auto current_format_version = std::uint32_t{10u}; // v2: added layers/layer_collision_matrix, v3: added physics/time, v4: added audio, v5: scene list replaces startup_scene, v6: added rendering, v7: added rendering.lod_bias, v8: added rendering.occlusion_culling, v9: added company/product, v10: added input
+  inline static constexpr auto current_format_version = std::uint32_t{11u}; // v2: added layers/layer_collision_matrix, v3: added physics/time, v4: added audio, v5: scene list replaces startup_scene, v6: added rendering, v7: added rendering.lod_bias, v8: added rendering.occlusion_culling, v9: added company/product, v10: added input, v11: added rendering.volumetric_fog
 
   project() {
     _layers[0] = "Default";
@@ -342,6 +348,60 @@ public:
     _occlusion_culling = enabled;
   }
 
+  /**
+   * @brief The volumetric fog grid's width and height in froxels.
+   *
+   * @return The froxel count across and down.
+   */
+  [[nodiscard]] auto volumetric_fog_volume_size() const noexcept -> std::uint32_t {
+    return _volumetric_fog_volume_size;
+  }
+
+  /**
+   * @brief Sets the volumetric fog grid's width and height in froxels.
+   *
+   * @param size The froxel count across and down, clamped to min_volumetric_fog_volume_size..max_volumetric_fog_volume_size.
+   */
+  auto set_volumetric_fog_volume_size(std::uint32_t size) noexcept -> void {
+    _volumetric_fog_volume_size = std::clamp(size, min_volumetric_fog_volume_size, max_volumetric_fog_volume_size);
+  }
+
+  /**
+   * @brief The volumetric fog grid's slice count along the view.
+   *
+   * @return The slice count.
+   */
+  [[nodiscard]] auto volumetric_fog_volume_depth() const noexcept -> std::uint32_t {
+    return _volumetric_fog_volume_depth;
+  }
+
+  /**
+   * @brief Sets the volumetric fog grid's slice count along the view.
+   *
+   * @param depth The slice count, clamped to min_volumetric_fog_volume_size..max_volumetric_fog_volume_size.
+   */
+  auto set_volumetric_fog_volume_depth(std::uint32_t depth) noexcept -> void {
+    _volumetric_fog_volume_depth = std::clamp(depth, min_volumetric_fog_volume_size, max_volumetric_fog_volume_size);
+  }
+
+  /**
+   * @brief Whether the lit fog is blurred over neighboring froxels before it is integrated.
+   *
+   * @return True when the filter is on.
+   */
+  [[nodiscard]] auto volumetric_fog_use_filter() const noexcept -> bool {
+    return _volumetric_fog_use_filter;
+  }
+
+  /**
+   * @brief Turns the volumetric fog filter on or off.
+   *
+   * @param enabled Whether to blur the lit fog before it is integrated.
+   */
+  auto set_volumetric_fog_use_filter(bool enabled) noexcept -> void {
+    _volumetric_fog_use_filter = enabled;
+  }
+
 private:
 
   std::filesystem::path _root{};
@@ -380,6 +440,9 @@ private:
   std::uint32_t _msaa_samples{default_msaa_samples};
   std::float_t _lod_bias{default_lod_bias};
   bool _occlusion_culling{default_occlusion_culling};
+  std::uint32_t _volumetric_fog_volume_size{default_volumetric_fog_volume_size};
+  std::uint32_t _volumetric_fog_volume_depth{default_volumetric_fog_volume_depth};
+  bool _volumetric_fog_use_filter{default_volumetric_fog_use_filter};
 
   input::input_map _input_map{input::input_map::defaults()};
   std::uint64_t _input_map_revision{_next_mixer_groups_revision()};

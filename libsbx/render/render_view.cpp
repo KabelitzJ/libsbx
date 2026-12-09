@@ -33,6 +33,8 @@
 #include <libsbx/assets/assets_module.hpp>
 
 #include <libsbx/render/passes/ambient_occlusion_pass.hpp>
+#include <libsbx/render/passes/atmosphere_pass.hpp>
+#include <libsbx/render/passes/volumetric_fog_pass.hpp>
 #include <libsbx/render/passes/bloom_pass.hpp>
 #include <libsbx/render/passes/frustum_cull_pass.hpp>
 #include <libsbx/render/passes/hiz_pass.hpp>
@@ -56,6 +58,49 @@
 #include <libsbx/render/shadow/cascade.hpp>
 
 namespace sbx::render {
+
+// Mirrors shaders/atmosphere.slang's atmosphere_data.
+struct atmosphere_data {
+  math::vector4 rayleigh_scattering;
+  math::vector4 mie;
+  math::vector4 ozone_absorption;
+  math::vector4 ground_albedo;
+  math::vector4 sun_illuminance;
+  math::vector4 sun_direction;
+  std::float_t planet_radius;
+  std::float_t top_radius;
+  std::uint32_t transmittance_index;
+  std::uint32_t multiscattering_index;
+  std::uint32_t sky_view_index;
+  std::uint32_t night_sky_index;
+  std::uint32_t flags;
+  std::uint32_t padding;
+}; // struct atmosphere_data
+
+static_assert(sizeof(atmosphere_data) == 128u);
+
+// Mirrors shaders/frame_data.slang's volumetric_fog_data.
+struct volumetric_fog_data {
+  math::vector4 scattering;
+  math::vector4 emission;
+  std::float_t length;
+  std::float_t detail_spread;
+  std::float_t anisotropy;
+  std::float_t ambient_inject;
+  std::float_t sky_affect;
+  std::uint32_t integrated_index;
+  std::uint32_t volume_depth;
+  std::uint32_t sampler_index;
+  graphics::buffer::address_type volume_address;
+  std::uint32_t volume_count;
+  std::uint32_t volume_padding;
+}; // struct volumetric_fog_data
+
+static_assert(sizeof(volumetric_fog_data) == 80u);
+
+inline constexpr auto atmosphere_enabled = std::uint32_t{1u << 0u};
+inline constexpr auto atmosphere_tint_sun = std::uint32_t{1u << 1u};
+inline constexpr auto atmosphere_debanding = std::uint32_t{1u << 2u};
 
 struct frame_data {
   math::matrix4x4 view;
@@ -121,6 +166,8 @@ struct frame_data {
   std::uint32_t probe_count;
   std::uint32_t probe_padding;
   math::vector4 ambient_color;
+  atmosphere_data atmosphere;
+  volumetric_fog_data volumetric_fog;
 }; // struct frame_data
 
 // A detail level is used while its simplification error stays under this many pixels on screen, times the project's LOD bias.
@@ -357,9 +404,18 @@ render_view::~render_view() {
   }
 
   _release_targets();
+  _release_fog_volumes();
 
   if (registry.is_valid(_hiz_image)) {
     registry.retire(_hiz_image, frame_index);
+  }
+
+  for (const auto& lut : _atmosphere_luts) {
+    if (registry.is_valid(lut.image)) {
+      registry.retire(lut.image, frame_index);
+      bindless_table.unregister_sampled_image(lut.sampled_index);
+      bindless_table.unregister_storage_image(lut.storage_index);
+    }
   }
 
   for (const auto image : _shadow_map_images) {
@@ -534,6 +590,7 @@ auto render_view::record(render_context& context, const scene_frame& scene) -> v
 auto render_view::_build_graph() -> void {
   _graph.clear();
 
+  _graph.add_pass<atmosphere_pass>();
   _graph.add_pass<skin_pass>();
   _graph.add_pass<frustum_cull_pass>();
   _graph.add_pass<depth_pre_pass>(_sample_count);
@@ -544,6 +601,7 @@ auto render_view::_build_graph() -> void {
   _graph.add_pass<light_culling_pass>();
   _graph.add_pass<shadow_pass>();
   _graph.add_pass<local_shadow_pass>();
+  _graph.add_pass<volumetric_fog_pass>();
   _graph.add_pass<opaque_pass>(_sample_count);
   _graph.add_pass<skybox_pass>(_sample_count);
   _graph.add_pass<grid_pass>(_sample_count);
@@ -868,6 +926,256 @@ auto render_view::_ensure_capacity(const render_packet& packet) -> void {
   }
 }
 
+/**
+ * @brief The view's volumetric fog parameters for the shaders.
+ *
+ * @param settings The view's environment's volumetric fog.
+ * @param targets This frame's fog volumes; inactive leaves the integrated index unset, which turns the fog off in every shader.
+ * @param sampler_index A linear clamping sampler.
+ * @param scene This frame's scene-wide data, with the fog volumes.
+ *
+ * @return The parameters.
+ */
+auto make_volumetric_fog_data(const scenes::world_environment::volumetric_fog_settings& settings, const volumetric_fog_targets& targets, std::uint32_t sampler_index, const scene_frame& scene) -> volumetric_fog_data {
+  const auto density = std::max(settings.density, 0.0f);
+  const auto emission = std::max(settings.emission_energy, 0.0f) * density;
+
+  return volumetric_fog_data{
+    .scattering = math::vector4{settings.albedo.r() * density, settings.albedo.g() * density, settings.albedo.b() * density, density},
+    .emission = math::vector4{settings.emission.r() * emission, settings.emission.g() * emission, settings.emission.b() * emission, 0.0f},
+    .length = std::max(settings.length, 0.1f),
+    .detail_spread = std::clamp(settings.detail_spread, 0.1f, 8.0f),
+    .anisotropy = std::clamp(settings.anisotropy, -0.9f, 0.9f),
+    .ambient_inject = std::max(settings.ambient_inject, 0.0f),
+    .sky_affect = std::clamp(settings.sky_affect, 0.0f, 1.0f),
+    .integrated_index = targets.is_active ? targets.integrated.sampled_index : 0xFFFFFFFFu,
+    .volume_depth = targets.size.z(),
+    .sampler_index = sampler_index,
+    .volume_address = scene.fog_volume_address,
+    .volume_count = scene.fog_volume_count,
+    .volume_padding = 0u
+  };
+}
+
+/**
+ * @brief The radical inverse of @p index in @p base: a low-discrepancy sequence in [0, 1).
+ *
+ * @param index The sequence index.
+ * @param base A prime.
+ *
+ * @return The value.
+ */
+auto halton(std::uint64_t index, std::uint64_t base) -> std::float_t {
+  auto result = 0.0f;
+  auto fraction = 1.0f;
+
+  for (auto i = index + 1u; i > 0u; i /= base) {
+    fraction /= static_cast<std::float_t>(base);
+    result += fraction * static_cast<std::float_t>(i % base);
+  }
+
+  return result;
+}
+
+/**
+ * @brief The physical sky's parameters for a view, or all zero (disabled) unless its environment's sky is physical.
+ *
+ * @param packet The frame's packet, whose first light is the sun.
+ * @param view The view.
+ * @param directional_light_count How many of the packet's lights are directional.
+ * @param luts The transmittance, multiple scattering and sky view tables.
+ *
+ * @return The parameters.
+ */
+auto make_atmosphere_data(const render_packet& packet, const view_packet& view, std::uint32_t directional_light_count, const std::array<storage_target, 3u>& luts) -> atmosphere_data {
+  auto& assets_module = core::engine::get_module<assets::assets_module>();
+
+  const auto& sky = view.environment.sky;
+  const auto& atmosphere = sky.atmosphere;
+
+  auto result = atmosphere_data{};
+
+  if (sky.mode != scenes::sky_mode::physical) {
+    return result;
+  }
+
+  // The settings are per megameter; the shaders work per km.
+  constexpr auto per_km = 1e-3f;
+
+  const auto non_negative = [](const math::vector3& vector) {
+    return math::vector3{std::max(vector.x(), 0.0f), std::max(vector.y(), 0.0f), std::max(vector.z(), 0.0f)};
+  };
+
+  result.rayleigh_scattering = math::vector4{non_negative(atmosphere.rayleigh_scattering) * per_km, std::max(atmosphere.rayleigh_scale_height, 0.01f)};
+  result.mie = math::vector4{std::max(atmosphere.mie_scattering, 0.0f) * per_km, std::max(atmosphere.mie_absorption, 0.0f) * per_km, std::max(atmosphere.mie_scale_height, 0.01f), std::clamp(atmosphere.mie_eccentricity, 0.0f, 0.99f)};
+  result.ozone_absorption = math::vector4{non_negative(atmosphere.ozone_absorption) * per_km, 0.0f};
+  result.ground_albedo = math::vector4{atmosphere.ground_color.r(), atmosphere.ground_color.g(), atmosphere.ground_color.b(), 1.0f};
+  result.planet_radius = std::max(atmosphere.planet_radius, 1.0f);
+  result.top_radius = result.planet_radius + std::max(atmosphere.atmosphere_height, 0.1f);
+  result.sun_direction = math::vector4{0.0f, 1.0f, 0.0f, 0.0f};
+
+  const auto half_angle = math::to_radians(math::degree{packet.shadow_angular_diameter * 0.5f * std::max(atmosphere.sun_disk_scale, 0.0f)}).value();
+
+  result.sun_illuminance = math::vector4{0.0f, 0.0f, 0.0f, std::cos(half_angle)};
+
+  // The sun is the light the packet puts first: the shadow caster, else the first directional light.
+  if (directional_light_count > 0u) {
+    const auto& sun = packet.lights.front();
+    const auto energy = sun.color.w() * std::max(atmosphere.energy_multiplier, 0.0f);
+
+    result.sun_direction = math::vector4{math::vector3{sun.direction} * -1.0f, 0.0f};
+    result.sun_illuminance = math::vector4{sun.color.x() * energy, sun.color.y() * energy, sun.color.z() * energy, std::cos(half_angle)};
+  }
+
+  const auto& night_sky = atmosphere.night_sky;
+
+  result.transmittance_index = luts[0].sampled_index;
+  result.multiscattering_index = luts[1].sampled_index;
+  result.sky_view_index = luts[2].sampled_index;
+  result.night_sky_index = night_sky.is_valid() && assets_module.is_resident(night_sky) ? night_sky->index() : 0xFFFFFFFFu;
+  result.flags = atmosphere_enabled | (atmosphere.tint_sun ? atmosphere_tint_sun : 0u) | (atmosphere.use_debanding ? atmosphere_debanding : 0u);
+
+  return result;
+}
+
+auto render_view::_prepare_volumetric_fog(render_context& context, const math::matrix4x4& view_projection) -> void {
+  const auto& settings = context.view->environment.volumetric_fog;
+  auto& targets = context.volumetric_fog;
+
+  targets = volumetric_fog_targets{};
+
+  const auto previous_view_projection = std::exchange(_previous_view_projection, view_projection);
+
+  if (!settings.enabled || !context.view->camera.is_active || context.is_capture) {
+    _fog_has_history = false;
+    return;
+  }
+
+  const auto has_project = core::engine::has_project();
+  const auto volume_size = has_project ? core::engine::project().volumetric_fog_volume_size() : core::project::default_volumetric_fog_volume_size;
+  const auto volume_depth = has_project ? core::engine::project().volumetric_fog_volume_depth() : core::project::default_volumetric_fog_volume_depth;
+  const auto use_filter = has_project ? core::engine::project().volumetric_fog_use_filter() : core::project::default_volumetric_fog_use_filter;
+  const auto size = math::vector3u{volume_size, volume_size, volume_depth};
+
+  _ensure_fog_volumes(size, use_filter);
+
+  _fog_lighting_slot ^= 1u;
+
+  const auto is_temporal = settings.temporal_reprojection_enabled && _fog_has_history;
+
+  targets.is_active = true;
+  targets.use_filter = use_filter;
+  targets.size = size;
+  targets.lighting = _fog_volumes[_fog_lighting_slot];
+  targets.history = _fog_volumes[_fog_lighting_slot ^ 1u];
+  targets.filtered = _fog_volumes[2u];
+  targets.integrated = _fog_volumes[3u];
+  targets.previous_view_projection = previous_view_projection;
+
+  // A new point inside every froxel each frame, which the history averages over; without history, the center.
+  if (is_temporal) {
+    const auto frame = context.frame_index;
+    targets.jitter = math::vector4{halton(frame, 2u), halton(frame, 3u), halton(frame, 5u), std::clamp(settings.temporal_reprojection_amount, 0.5f, 0.99f)};
+  }
+
+  _fog_has_history = true;
+}
+
+auto render_view::_ensure_atmosphere_luts() -> void {
+  if (_atmosphere_luts[0u].image.is_valid()) {
+    return;
+  }
+
+  auto& graphics_module = core::engine::get_module<graphics::graphics_module>();
+  auto& registry = graphics_module.resource_registry();
+  auto& bindless_table = graphics_module.bindless_table();
+
+  const auto sizes = std::array{transmittance_lut_size, multiscattering_lut_size, sky_view_lut_size};
+  const auto names = std::array{"Atmosphere Transmittance", "Atmosphere Multiple Scattering", "Atmosphere Sky View"};
+
+  for (auto index = std::size_t{0u}; index < _atmosphere_luts.size(); ++index) {
+    auto& lut = _atmosphere_luts[index];
+
+    lut.image = registry.emplace<graphics::image>(graphics::image::create_info{
+      .extent = math::vector3u{sizes[index], 1u},
+      .format = graphics::format::r16g16b16a16_sfloat,
+      .usage = graphics::image_usage::storage | graphics::image_usage::sampled,
+      .samples = graphics::samples::count_1,
+      .name = names[index]
+    });
+
+    const auto view = registry.get<graphics::image>(lut.image).view();
+
+    lut.sampled_index = bindless_table.reserve_sampled_image();
+    bindless_table.write_sampled_image(lut.sampled_index, view);
+    lut.storage_index = bindless_table.register_storage_image(view);
+  }
+
+  // This frame's descriptor flush already ran, and atmosphere_pass writes the tables this frame.
+  bindless_table.flush_writes();
+}
+
+auto render_view::_ensure_fog_volumes(const math::vector3u& size, bool use_filter) -> void {
+  if (_fog_volume_size == size && _fog_volumes[0u].image.is_valid() && _fog_volumes[2u].image.is_valid() == use_filter) {
+    return;
+  }
+
+  _release_fog_volumes();
+
+  auto& graphics_module = core::engine::get_module<graphics::graphics_module>();
+  auto& registry = graphics_module.resource_registry();
+  auto& bindless_table = graphics_module.bindless_table();
+
+  const auto names = std::array{"Volumetric Fog Lighting A", "Volumetric Fog Lighting B", "Volumetric Fog Filtered", "Volumetric Fog Integrated"};
+
+  for (auto index = std::size_t{0u}; index < _fog_volumes.size(); ++index) {
+    if (index == 2u && !use_filter) {
+      continue;
+    }
+
+    auto& volume = _fog_volumes[index];
+
+    volume.image = registry.emplace<graphics::image>(graphics::image::create_info{
+      .extent = size,
+      .format = graphics::format::r16g16b16a16_sfloat,
+      .usage = graphics::image_usage::storage | graphics::image_usage::sampled,
+      .view_type = graphics::image_view_type::three_dimensional,
+      .samples = graphics::samples::count_1,
+      .name = names[index]
+    });
+
+    const auto view = registry.get<graphics::image>(volume.image).view();
+
+    volume.sampled_index = bindless_table.register_sampled_volume(view);
+    volume.storage_index = bindless_table.register_storage_volume(view);
+  }
+
+  // This frame's descriptor flush already ran, and the fog pass uses the volumes this frame.
+  bindless_table.flush_writes();
+
+  _fog_volume_size = size;
+  _fog_has_history = false;
+}
+
+auto render_view::_release_fog_volumes() -> void {
+  auto& graphics_module = core::engine::get_module<graphics::graphics_module>();
+  auto& registry = graphics_module.resource_registry();
+  auto& bindless_table = graphics_module.bindless_table();
+  auto& frame_context = graphics_module.frame_context();
+
+  for (auto& volume : _fog_volumes) {
+    if (!volume.image.is_valid()) {
+      continue;
+    }
+
+    registry.retire(volume.image, frame_context.frame_index());
+    bindless_table.unregister_sampled_volume(volume.sampled_index);
+    bindless_table.unregister_storage_volume(volume.storage_index);
+
+    volume = storage_target{};
+  }
+}
+
 auto render_view::_prepare_frame(render_context& context, const scene_frame& scene) -> void {
   auto& graphics_module = core::engine::get_module<graphics::graphics_module>();
   auto& assets_module = core::engine::get_module<assets::assets_module>();
@@ -1046,6 +1354,17 @@ auto render_view::_prepare_frame(render_context& context, const scene_frame& sce
   data.environment_intensity = context.environment_intensity;
   data.ambient_intensity = context.ambient_intensity;
   data.ambient_color = math::vector4{context.ambient_color.r(), context.ambient_color.g(), context.ambient_color.b(), 1.0f};
+  if (context.view->environment.sky.mode == scenes::sky_mode::physical) {
+    _ensure_atmosphere_luts();
+    context.atmosphere_luts = _atmosphere_luts;
+  }
+
+  data.atmosphere = make_atmosphere_data(*context.packet, *context.view, directional_light_count, _atmosphere_luts);
+  context.sun_direction = math::vector3{data.atmosphere.sun_direction};
+
+  _prepare_volumetric_fog(context, projection * context.view->camera.view);
+
+  data.volumetric_fog = make_volumetric_fog_data(context.view->environment.volumetric_fog, context.volumetric_fog, context.clamp_sampler_index, scene);
   data.directional_light_count = directional_light_count;
   data.cluster_scale = cluster_scale;
   data.cluster_range_address = _cluster_range_addresses[context.slot];

@@ -27,15 +27,26 @@
 
 namespace sbx::render {
 
+// What the skybox shader draws: mirrors skybox.slang's sky_background, sky_panorama and sky_physical.
+enum class sky_source : std::uint32_t {
+  background,
+  panorama,
+  physical
+}; // enum class sky_source
+
+// Mirrors skybox.slang's push_data.
 struct skybox_push {
   math::matrix4x4 inverse_view_projection;
-  math::vector4 camera_position;
   std::uint32_t environment_index;
   std::uint32_t sampler_index;
   std::float_t environment_intensity;
-  std::uint32_t uses_environment;
+  sky_source sky;
   math::color background;
+  graphics::buffer::address_type frame_address;
+  std::uint32_t clamp_sampler_index;
 }; // struct skybox_push
+
+static_assert(sizeof(skybox_push) <= 128u);
 
 skybox_pass::skybox_pass(graphics::samples samples)
 : _samples{samples} {
@@ -103,8 +114,16 @@ auto skybox_pass::execute(render_context& context, std::uint32_t /*group*/) -> v
 
   const auto shows_environment = camera.clear_mode == scenes::camera_clear_mode::environment;
 
+  const auto shows_sky = shows_environment && environment.background == scenes::environment_background::sky;
+
   // Drawn behind everything at the far plane, so it fills exactly what a clear to this background would.
-  const auto uses_environment = shows_environment && environment.background == scenes::environment_background::sky && context.environment_index != 0xFFFFFFFFu;
+  auto sky = sky_source::background;
+
+  if (shows_sky && environment.sky.mode == scenes::sky_mode::physical) {
+    sky = sky_source::physical;
+  } else if (shows_sky && context.environment_index != 0xFFFFFFFFu) {
+    sky = sky_source::panorama;
+  }
 
   auto background = shows_environment ? environment.background_color : camera.background_color;
 
@@ -112,7 +131,7 @@ auto skybox_pass::execute(render_context& context, std::uint32_t /*group*/) -> v
     background = math::color{0.0f, 0.0f, 0.0f, 0.0f};
   }
 
-  auto values = skybox_push{context.inverse_view_projection, math::vector4{camera.position, 1.0f}, context.environment_index, context.sampler_index, context.environment_intensity, uses_environment ? 1u : 0u, background};
+  auto values = skybox_push{context.inverse_view_projection, context.environment_index, context.sampler_index, context.environment_intensity, sky, background, context.frame_address, context.clamp_sampler_index};
 
   context.command_buffer->push_constants(bindless_table.pipeline_layout(), graphics::bindless_table::push_constant_stages, 0u, memory::as_bytes(values));
 

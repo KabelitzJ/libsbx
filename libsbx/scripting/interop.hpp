@@ -199,7 +199,60 @@ struct world_environment_data {
   std::float_t fog_base_height;
   std::float_t fog_max_opacity;
   std::uint32_t fog_affects_sky;
+  std::uint32_t sky_mode; // scenes::sky_mode
 }; // struct world_environment_data
+
+/** @brief Mirrors Sbx.Core.Components.AtmosphereSettings: scenes::world_environment::sky_settings::atmosphere_settings with the night sky as a uuid (0 = none). */
+struct atmosphere_component_data {
+  std::uint64_t night_sky;
+  math::color ground_color;
+  std::float_t mie_eccentricity;
+  std::float_t sun_disk_scale;
+  std::float_t energy_multiplier;
+  std::uint32_t use_debanding;
+  std::uint32_t tint_sun;
+  std::float_t planet_radius;
+  std::float_t atmosphere_height;
+  math::vector3 rayleigh_scattering;
+  std::float_t rayleigh_scale_height;
+  std::float_t mie_scattering;
+  std::float_t mie_absorption;
+  std::float_t mie_scale_height;
+  math::vector3 ozone_absorption;
+}; // struct atmosphere_component_data
+
+static_assert(sizeof(atmosphere_component_data) == 96u, "atmosphere_component_data must stay byte-mirrored with Sbx.Core.Components.AtmosphereSettings");
+
+/** @brief Mirrors Sbx.Core.Components.VolumetricFogSettings: scenes::world_environment::volumetric_fog_settings. */
+struct volumetric_fog_component_data {
+  std::uint32_t enabled;
+  std::float_t density;
+  math::color albedo;
+  math::color emission;
+  std::float_t emission_energy;
+  std::float_t anisotropy;
+  std::float_t length;
+  std::float_t detail_spread;
+  std::float_t ambient_inject;
+  std::float_t sky_affect;
+  std::uint32_t temporal_reprojection_enabled;
+  std::float_t temporal_reprojection_amount;
+}; // struct volumetric_fog_component_data
+
+static_assert(sizeof(volumetric_fog_component_data) == 72u, "volumetric_fog_component_data must stay byte-mirrored with Sbx.Core.Components.VolumetricFogSettings");
+
+/** @brief Mirrors Sbx.Core.Components.FogVolume's FogVolumeData: scenes::fog_volume. */
+struct fog_volume_component_data {
+  std::uint32_t shape; // scenes::fog_volume_shape
+  math::vector3 size;
+  std::float_t density;
+  math::color albedo;
+  math::color emission;
+  std::float_t height_falloff;
+  std::float_t edge_fade;
+}; // struct fog_volume_component_data
+
+static_assert(sizeof(fog_volume_component_data) == 60u, "fog_volume_component_data must stay byte-mirrored with Sbx.Core.Components.FogVolumeData");
 
 /** @brief Mirrors Sbx.Core.Components.ReflectionProbe's ReflectionProbeData: the runtime-tunable part of scenes::reflection_probe (the bake stays editor-side). */
 struct reflection_probe_component_data {
@@ -703,6 +756,21 @@ struct interop {
 
   static auto world_environment_set(std::uint64_t uuid, const world_environment_data* value) -> void;
 
+  /** @brief The world environment's physical sky settings; the managed side edits a copy and writes it back. */
+  static auto world_environment_get_atmosphere(std::uint64_t uuid, atmosphere_component_data* out_value) -> void;
+
+  static auto world_environment_set_atmosphere(std::uint64_t uuid, const atmosphere_component_data* value) -> void;
+
+  /** @brief The world environment's volumetric fog settings; the managed side edits a copy and writes it back. */
+  static auto world_environment_get_volumetric_fog(std::uint64_t uuid, volumetric_fog_component_data* out_value) -> void;
+
+  static auto world_environment_set_volumetric_fog(std::uint64_t uuid, const volumetric_fog_component_data* value) -> void;
+
+  /** @brief The node's whole fog volume; the managed side edits a copy and writes it back. */
+  static auto fog_volume_get(std::uint64_t uuid, fog_volume_component_data* out_value) -> void;
+
+  static auto fog_volume_set(std::uint64_t uuid, const fog_volume_component_data* value) -> void;
+
   /** @brief The node whose world environment the camera uses instead of the scene's, or 0 for the scene's. */
   static auto camera_get_environment(std::uint64_t uuid) -> std::uint64_t;
 
@@ -737,6 +805,24 @@ struct interop {
 
   /** @brief Turns the project's occlusion culling (see core::project::occlusion_culling) on or off; applies next frame. */
   static auto render_settings_set_occlusion_culling(managed::bool32 enabled) -> void;
+
+  /** @brief The project's volumetric fog froxels across the screen (see core::project::volumetric_fog_volume_size). */
+  static auto render_settings_get_volumetric_fog_volume_size() -> std::uint32_t;
+
+  /** @brief Sets the project's volumetric fog froxels across the screen, clamped to 16..256; the fog volumes are rebuilt next frame. */
+  static auto render_settings_set_volumetric_fog_volume_size(std::uint32_t size) -> void;
+
+  /** @brief The project's volumetric fog depth slices (see core::project::volumetric_fog_volume_depth). */
+  static auto render_settings_get_volumetric_fog_volume_depth() -> std::uint32_t;
+
+  /** @brief Sets the project's volumetric fog depth slices, clamped to 16..256; the fog volumes are rebuilt next frame. */
+  static auto render_settings_set_volumetric_fog_volume_depth(std::uint32_t depth) -> void;
+
+  /** @brief Whether the project blurs the volumetric fog (see core::project::volumetric_fog_use_filter). */
+  static auto render_settings_get_volumetric_fog_filter() -> managed::bool32;
+
+  /** @brief Turns the project's volumetric fog blur on or off; applies next frame. */
+  static auto render_settings_set_volumetric_fog_filter(managed::bool32 enabled) -> void;
 
   /**
    * @brief Raycasts against the active scene's colliders and terrain.

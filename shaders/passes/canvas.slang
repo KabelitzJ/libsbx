@@ -3,6 +3,7 @@
 
 #include <descriptors.slang>
 #include <frame_data.slang>
+#include <fog.slang>
 
 struct canvas_vertex {
   float4 position;
@@ -108,21 +109,15 @@ bool clipped(fragment_input input) {
          input.sv_position.y < input.clip_rect.y || input.sv_position.y > input.clip_rect.w;
 }
 
-[shader("fragment")]
-fragment_output fragment_main(fragment_input input) {
+float4 image_color(fragment_input input) {
   if (clipped(input)) {
     discard;
   }
 
-  fragment_output output;
-
-  output.color = input.color * textures[input.texture_index].Sample(samplers[push.sampler_index], input.uv);
-
-  return output;
+  return input.color * textures[input.texture_index].Sample(samplers[push.sampler_index], input.uv);
 }
 
-[shader("fragment")]
-fragment_output fragment_main_text(fragment_input input) {
+float4 text_color(fragment_input input) {
   if (clipped(input)) {
     discard;
   }
@@ -156,9 +151,39 @@ fragment_output fragment_main_text(fragment_input input) {
     alpha += smoothstep(edge - width, edge + width, distance) * 0.25;
   }
 
-  fragment_output output;
+  return float4(input.color.rgb, input.color.a * alpha);
+}
 
-  output.color = float4(input.color.rgb, input.color.a * alpha);
+[shader("fragment")]
+fragment_output fragment_main(fragment_input input) {
+  fragment_output output;
+  output.color = image_color(input);
 
   return output;
+}
+
+[shader("fragment")]
+fragment_output fragment_main_text(fragment_input input) {
+  fragment_output output;
+  output.color = text_color(input);
+
+  return output;
+}
+
+// World quads sit in the scene, behind its fog.
+fragment_output fogged_output(float4 color, float4 sv_position) {
+  fragment_output output;
+  output.color = float4(apply_fog(*push.frame, color.rgb, sv_position), color.a);
+
+  return output;
+}
+
+[shader("fragment")]
+fragment_output fragment_main_world(fragment_input input) {
+  return fogged_output(image_color(input), input.sv_position);
+}
+
+[shader("fragment")]
+fragment_output fragment_main_text_world(fragment_input input) {
+  return fogged_output(text_color(input), input.sv_position);
 }

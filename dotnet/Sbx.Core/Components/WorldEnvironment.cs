@@ -28,6 +28,104 @@ namespace Sbx.Core.Components
     Disabled = 1,
   }
 
+  /** Declaration order matches scenes::sky_mode. */
+  public enum SkyMode : uint
+  {
+    Panorama = 0,
+    Physical = 1,
+  }
+
+  /**
+   * A physically based atmosphere lit by the scene's sun (the shadow-casting directional light, else the first one); used with SkyMode Physical.
+   * Scattering and absorption coefficients are per megameter; heights and radii are in km. The defaults are Earth's.
+   * Mirrors interop.hpp's atmosphere_component_data.
+   */
+  [StructLayout(LayoutKind.Sequential)]
+  public struct AtmosphereSettings
+  {
+    private ulong _nightSky;
+    /** Below the horizon, and the light the ground bounces back up. */
+    public Color GroundColor;
+    /** How strongly haze scatters forward, around the sun: 0 to 0.99. */
+    public float MieEccentricity;
+    /** Times the light's angular diameter. */
+    public float SunDiskScale;
+    public float EnergyMultiplier;
+    private uint _useDebanding;
+    private uint _tintSun;
+    public float PlanetRadius;
+    public float AtmosphereHeight;
+    public Vector3 RayleighScattering;
+    public float RayleighScaleHeight;
+    public float MieScattering;
+    public float MieAbsorption;
+    public float MieScaleHeight;
+    public Vector3 OzoneAbsorption;
+
+    /** An equirectangular panorama behind the atmosphere, seen where the sky is dark. */
+    public Texture? NightSky
+    {
+      get => _nightSky != 0 ? new Texture2D(_nightSky) : null;
+      set => _nightSky = value?.UUID ?? 0;
+    }
+
+    public bool UseDebanding
+    {
+      get => _useDebanding != 0;
+      set => _useDebanding = value ? 1u : 0u;
+    }
+
+    /** The sun's light reaching the scene takes the atmosphere's color, red at sunset. */
+    public bool TintSun
+    {
+      get => _tintSun != 0;
+      set => _tintSun = value ? 1u : 0u;
+    }
+  } // struct AtmosphereSettings
+
+  /**
+   * Fog that fills the view and is lit by the scene's lights and their shadows, giving light shafts. FogVolume nodes add to it.
+   * Mirrors interop.hpp's volumetric_fog_component_data.
+   */
+  [StructLayout(LayoutKind.Sequential)]
+  public struct VolumetricFogSettings
+  {
+    private uint _enabled;
+    /** Extinction per world unit. */
+    public float Density;
+    /** The share of light the fog scatters rather than absorbs. */
+    public Color Albedo;
+    /** Light the fog gives off itself. */
+    public Color Emission;
+    public float EmissionEnergy;
+    /** -0.9 to 0.9; above 0 scatters forward, toward a camera looking at the light. */
+    public float Anisotropy;
+    /** World units in front of the camera the fog covers. */
+    public float Length;
+    /** Above 1 puts more slices near the camera. */
+    public float DetailSpread;
+    /** How much ambient light the fog scatters. */
+    public float AmbientInject;
+    /** 0 to 1: how much the fog covers the sky. */
+    public float SkyAffect;
+    private uint _temporalReprojectionEnabled;
+    /** 0.5 to 0.99: more is smoother but slower to react. */
+    public float TemporalReprojectionAmount;
+
+    public bool Enabled
+    {
+      get => _enabled != 0;
+      set => _enabled = value ? 1u : 0u;
+    }
+
+    /** Averages each froxel over several frames. */
+    public bool TemporalReprojectionEnabled
+    {
+      get => _temporalReprojectionEnabled != 0;
+      set => _temporalReprojectionEnabled = value ? 1u : 0u;
+    }
+  } // struct VolumetricFogSettings
+
   // Mirrors interop.hpp's world_environment_data.
   [StructLayout(LayoutKind.Sequential)]
   internal struct WorldEnvironmentData
@@ -47,10 +145,11 @@ namespace Sbx.Core.Components
     public float FogBaseHeight;
     public float FogMaxOpacity;
     public uint FogAffectsSky;
+    public uint SkyMode;
   } // struct WorldEnvironmentData
 
   /**
-   * How the world around the scene looks and lights it: background, sky, ambient light, reflections and fog.
+   * How the world around the scene looks and lights it: background, sky, ambient light, reflections, fog and volumetric fog.
    * A scene uses its first active one; Camera.Environment picks another for one camera.
    * The sky's environment map is set in the editor.
    */
@@ -68,6 +167,37 @@ namespace Sbx.Core.Components
     {
       get => Get().BackgroundColor;
       set { var data = Get(); data.BackgroundColor = value; Set(data); }
+    }
+
+    /** What draws the sky. */
+    public SkyMode SkyMode
+    {
+      get => (SkyMode)Get().SkyMode;
+      set { var data = Get(); data.SkyMode = (uint)value; Set(data); }
+    }
+
+    /** The physical sky; edit a copy and assign it back. */
+    public AtmosphereSettings Atmosphere
+    {
+      get
+      {
+        var settings = new AtmosphereSettings();
+        unsafe { InternalCalls.WorldEnvironment_GetAtmosphere(UUID, &settings); }
+        return settings;
+      }
+      set { unsafe { InternalCalls.WorldEnvironment_SetAtmosphere(UUID, &value); } }
+    }
+
+    /** The volumetric fog; edit a copy and assign it back. */
+    public VolumetricFogSettings VolumetricFog
+    {
+      get
+      {
+        var settings = new VolumetricFogSettings();
+        unsafe { InternalCalls.WorldEnvironment_GetVolumetricFog(UUID, &settings); }
+        return settings;
+      }
+      set { unsafe { InternalCalls.WorldEnvironment_SetVolumetricFog(UUID, &value); } }
     }
 
     /** The visible sky's brightness only. */

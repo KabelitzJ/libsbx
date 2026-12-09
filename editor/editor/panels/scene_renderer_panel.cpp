@@ -77,6 +77,7 @@ auto scene_renderer_panel::draw(editor_state& state) -> void {
     }
 
     _table_row({"Total GPU time", fmt::format("{:.3f} ms", scene_renderer_module.total_gpu_time_ms())});
+    _table_row({"Volumetric fog memory", fmt::format("{:.1f} MiB", static_cast<double>(scene_renderer_module.volumetric_fog_memory()) / (1024.0 * 1024.0))});
 
     ImGui::EndTable();
   }

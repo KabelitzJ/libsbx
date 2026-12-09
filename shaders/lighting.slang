@@ -10,6 +10,7 @@
 #include <shadows/csm.slang>
 #include <shadows/contact.slang>
 #include <shadows/local.slang>
+#include <fog.slang>
 
 struct lighting_input {
   float3 position;
@@ -107,17 +108,22 @@ struct pbr_lighting_model : lighting_model {
   }
 }; // struct pbr_lighting_model
 
-// The cluster input.sv_position and view-space depth view_z fall in.
-cluster_range find_cluster(lighting_input input, float view_z) {
-  float depth_slice = log2(max(-view_z, 0.0001)) * input.frame_data.cluster_scale + input.frame_data.cluster_bias;
+// The cluster a render target pixel and view-space depth view_z fall in.
+cluster_range cluster_at(frame_data frame, float2 pixel, float view_z) {
+  float depth_slice = log2(max(-view_z, 0.0001)) * frame.cluster_scale + frame.cluster_bias;
   uint slice = uint(clamp(depth_slice, 0.0, float(cluster_dimensions.z - 1u)));
 
-  uint2 tile = uint2(input.sv_position.xy / input.frame_data.cluster_tile_size);
+  uint2 tile = uint2(max(pixel, 0.0) / frame.cluster_tile_size);
   tile = min(tile, uint2(cluster_dimensions.x - 1u, cluster_dimensions.y - 1u));
 
   uint cluster_id = tile.x + cluster_dimensions.x * (tile.y + cluster_dimensions.y * slice);
 
-  return input.frame_data.cluster_ranges[cluster_id];
+  return frame.cluster_ranges[cluster_id];
+}
+
+// The cluster input.sv_position and view-space depth view_z fall in.
+cluster_range find_cluster(lighting_input input, float view_z) {
+  return cluster_at(input.frame_data, input.sv_position.xy, view_z);
 }
 
 // Projects the cluster's decals onto the surface in sort order: each blends its albedo over `albedo` and bends the world normal `n` toward its normal map.
@@ -303,6 +309,10 @@ lighting_output evaluate_lit_surface<let ReceivesShadows : bool>(lighting_input 
     float3 l = normalize(-light.direction.xyz);
     float3 radiance = light.color.rgb * light.color.a;
 
+    if (i == 0u) {
+      radiance *= sun_transmittance(input.frame_data.atmosphere, input.clamp_sampler_index, input.position, l);
+    }
+
     if (ReceivesShadows && i == 0u && input.frame_data.shadow_enabled != 0u && s.receives_shadow) {
       float noise = interleaved_gradient_noise(input.sv_position.xy);
 
@@ -398,7 +408,7 @@ lighting_output evaluate_lit_surface<let ReceivesShadows : bool>(lighting_input 
 
   lighting_output output;
 
-  output.color = color;
+  output.color = apply_fog(input.frame_data, color, input.sv_position);
   output.alpha = s.alpha;
 
   return output;
@@ -456,7 +466,7 @@ lighting_output evaluate_unlit(lighting_input input) {
 
   lighting_output output;
 
-  output.color = base.rgb + emissive;
+  output.color = apply_fog(input.frame_data, base.rgb + emissive, input.sv_position);
   output.alpha = base.a;
 
   return output;

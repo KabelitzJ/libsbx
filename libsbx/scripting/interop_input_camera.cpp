@@ -679,4 +679,28 @@ auto interop::render_settings_set_occlusion_culling(managed::bool32 enabled) -> 
   core::engine::project().set_occlusion_culling(enabled);
 }
 
+auto interop::render_settings_get_volumetric_fog_volume_size() -> std::uint32_t {
+  return core::engine::project().volumetric_fog_volume_size();
+}
+
+auto interop::render_settings_set_volumetric_fog_volume_size(std::uint32_t size) -> void {
+  core::engine::project().set_volumetric_fog_volume_size(size);
+}
+
+auto interop::render_settings_get_volumetric_fog_volume_depth() -> std::uint32_t {
+  return core::engine::project().volumetric_fog_volume_depth();
+}
+
+auto interop::render_settings_set_volumetric_fog_volume_depth(std::uint32_t depth) -> void {
+  core::engine::project().set_volumetric_fog_volume_depth(depth);
+}
+
+auto interop::render_settings_get_volumetric_fog_filter() -> managed::bool32 {
+  return core::engine::project().volumetric_fog_use_filter();
+}
+
+auto interop::render_settings_set_volumetric_fog_filter(managed::bool32 enabled) -> void {
+  core::engine::project().set_volumetric_fog_use_filter(enabled);
+}
+
 } // namespace sbx::scripting

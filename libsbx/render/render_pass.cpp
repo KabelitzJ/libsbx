@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <filesystem>
 #include <optional>
+#include <string>
+#include <string_view>
 #include <variant>
 #include <vector>
 
@@ -206,6 +208,34 @@ auto submit_draw_commands_indirect(render_context& context, const std::vector<dr
       context.command_buffer->draw_indexed_indirect(indirect_args_buffer, args_offset + command.lod_args_offset + level, 1u);
     }
   }
+}
+
+auto load_compute_pipeline(std::string_view path, std::string_view entry_point, std::string_view name) -> memory::observer_ptr<graphics::compute_pipeline> {
+  auto& graphics_module = core::engine::get_module<graphics::graphics_module>();
+
+  auto& shader_cache = graphics_module.shader_cache();
+  auto& compute_pipeline_cache = graphics_module.compute_pipeline_cache();
+
+  const auto shader = shader_cache.get({std::string{path}, std::vector<graphics::shader_compiler::entry_point_request>{{VK_SHADER_STAGE_COMPUTE_BIT, std::string{entry_point}}}});
+
+  return compute_pipeline_cache.get(graphics::compute_pipeline::create_info{
+    .shader = shader,
+    .name = std::string{name}
+  });
+}
+
+auto transition(graphics::command_buffer& command_buffer, graphics::image& image, graphics::image_layout from, graphics::image_layout to, VkPipelineStageFlags2 src_stage, VkAccessFlags2 src_access, VkPipelineStageFlags2 dst_stage, VkAccessFlags2 dst_access) -> void {
+  auto data = graphics::command_buffer::image_transition_data{};
+  data.image = image.handle();
+  data.src_stage_mask = src_stage;
+  data.src_access_mask = src_access;
+  data.dst_stage_mask = dst_stage;
+  data.dst_access_mask = dst_access;
+  data.old_layout = from;
+  data.new_layout = to;
+  data.aspect_mask = image.aspect();
+  data.mip_levels = 1u;
+  command_buffer.transition_image_layout(data);
 }
 
 auto bind_globals(render_context& context) -> void {

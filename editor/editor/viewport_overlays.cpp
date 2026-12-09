@@ -6,7 +6,9 @@
 #include <array>
 #include <cfloat>
 #include <cmath>
+#include <numbers>
 #include <optional>
+#include <utility>
 
 #include <libsbx/render/ui/fonts/material_design_icons.hpp>
 
@@ -129,6 +131,12 @@ auto draw_node_icons(editor_state& state, const ImVec2& viewport_origin, const I
 
   for (auto&& [entity, transform, probe] : scene.query<sbx::scenes::world_transform, sbx::scenes::reflection_probe>(sbx::ecs::exclude<sbx::scenes::mesh_renderer, sbx::scenes::inactive>).each()) {
     draw_icon(entity, sbx::math::vector3{transform.matrix[3]}, ICON_MDI_MIRROR);
+  }
+
+  auto fog_volumes = scene.query<sbx::scenes::world_transform, sbx::scenes::fog_volume>(sbx::ecs::exclude<sbx::scenes::mesh_renderer, sbx::scenes::inactive>);
+
+  for (auto&& [entity, transform, volume] : fog_volumes.each()) {
+    draw_icon(entity, sbx::math::vector3{transform.matrix[3]}, ICON_MDI_WEATHER_FOG);
   }
 
   for (auto&& [entity, transform, light] : scene.query<sbx::scenes::world_transform, sbx::scenes::directional_light>(sbx::ecs::exclude<sbx::scenes::mesh_renderer, sbx::scenes::inactive>).each()) {
@@ -316,6 +324,76 @@ auto draw_audio_source_gizmo(editor_state& state) -> void {
   debug_draw.add_wire_sphere(center, source.max_distance, sbx::math::color::blue(), 48u);
 }
 
+// A unit circle in the shape space, around center in the plane of axis_a and axis_b, mapped through volume_to_world (so its scale stretches it into an ellipse).
+auto draw_fog_volume_ring(const sbx::math::matrix4x4& volume_to_world, const sbx::math::vector3& center, const sbx::math::vector3& axis_a, const sbx::math::vector3& axis_b, const sbx::math::color& color) -> void {
+  auto& debug_draw = sbx::core::engine::get_module<sbx::scenes::scenes_module>().debug_draw();
+
+  constexpr auto segments = 32u;
+  constexpr auto tau = 2.0f * std::numbers::pi_v<std::float_t>;
+
+  const auto point = [&](std::uint32_t index) {
+    const auto angle = tau * static_cast<std::float_t>(index) / static_cast<std::float_t>(segments);
+    const auto local = center + axis_a * std::cos(angle) + axis_b * std::sin(angle);
+
+    return sbx::math::vector3{volume_to_world * sbx::math::vector4{local, 1.0f}};
+  };
+
+  for (auto index = 0u; index < segments; ++index) {
+    debug_draw.add_line(point(index), point(index + 1u), color);
+  }
+}
+
+// The fog volume's shape, fitted inside its size under the node's transform; nothing for the world shape, which has no bounds.
+auto draw_fog_volume_gizmo(const sbx::math::matrix4x4& world, const sbx::scenes::fog_volume& volume) -> void {
+  auto& debug_draw = sbx::core::engine::get_module<sbx::scenes::scenes_module>().debug_draw();
+
+  const auto color = sbx::math::color{0.7f, 0.7f, 0.9f, 1.0f};
+  const auto half_size = volume.size * 0.5f;
+  const auto volume_to_world = sbx::math::matrix4x4::scaled(world, half_size);
+
+  const auto to_world = [&](std::float_t x, std::float_t y, std::float_t z) {
+    return sbx::math::vector3{volume_to_world * sbx::math::vector4{x, y, z, 1.0f}};
+  };
+
+  // Where the side lines of the cylinder and cone meet the base ring, in the ring's plane.
+  constexpr auto silhouette_points = std::array{std::pair{1.0f, 0.0f}, std::pair{-1.0f, 0.0f}, std::pair{0.0f, 1.0f}, std::pair{0.0f, -1.0f}};
+
+  switch (volume.shape) {
+    case sbx::scenes::fog_volume_shape::box: {
+      debug_draw.add_wire_box(world, half_size, color);
+      break;
+    }
+    case sbx::scenes::fog_volume_shape::ellipsoid: {
+      draw_fog_volume_ring(volume_to_world, sbx::math::vector3::zero, sbx::math::vector3::right, sbx::math::vector3::backward, color);
+      draw_fog_volume_ring(volume_to_world, sbx::math::vector3::zero, sbx::math::vector3::right, sbx::math::vector3::up, color);
+      draw_fog_volume_ring(volume_to_world, sbx::math::vector3::zero, sbx::math::vector3::backward, sbx::math::vector3::up, color);
+      break;
+    }
+    case sbx::scenes::fog_volume_shape::cylinder: {
+      draw_fog_volume_ring(volume_to_world, sbx::math::vector3::up, sbx::math::vector3::right, sbx::math::vector3::backward, color);
+      draw_fog_volume_ring(volume_to_world, sbx::math::vector3::down, sbx::math::vector3::right, sbx::math::vector3::backward, color);
+
+      for (const auto [x, z] : silhouette_points) {
+        debug_draw.add_line(to_world(x, 1.0f, z), to_world(x, -1.0f, z), color);
+      }
+
+      break;
+    }
+    case sbx::scenes::fog_volume_shape::cone: {
+      draw_fog_volume_ring(volume_to_world, sbx::math::vector3::down, sbx::math::vector3::right, sbx::math::vector3::backward, color);
+
+      for (const auto [x, z] : silhouette_points) {
+        debug_draw.add_line(to_world(0.0f, 1.0f, 0.0f), to_world(x, -1.0f, z), color);
+      }
+
+      break;
+    }
+    case sbx::scenes::fog_volume_shape::world: {
+      break;
+    }
+  }
+}
+
 auto draw_volume_gizmos(editor_state& state) -> void {
   auto& scene = sbx::core::engine::get_module<sbx::scenes::scenes_module>().active_scene();
 
@@ -335,6 +413,10 @@ auto draw_volume_gizmos(editor_state& state) -> void {
 
     debug_draw.add_wire_box(world, sbx::math::vector3{0.5f, 0.5f, 0.5f}, color);
     debug_draw.add_line(center, center - sbx::math::vector3{world[2]} * 0.5f, color);
+  }
+
+  if (node.has_component<sbx::scenes::fog_volume>()) {
+    draw_fog_volume_gizmo(world, node.get_component<sbx::scenes::fog_volume>());
   }
 
   // The probe's box, which ignores the node's scale, and inside it where the blend reaches full weight.

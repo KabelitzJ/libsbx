@@ -37,6 +37,8 @@ public:
   inline static constexpr auto sampled_cube_binding = std::uint32_t{3u};
   inline static constexpr auto storage_cube_binding = std::uint32_t{4u};
   inline static constexpr auto sampled_array_binding = std::uint32_t{5u};
+  inline static constexpr auto sampled_volume_binding = std::uint32_t{6u};
+  inline static constexpr auto storage_volume_binding = std::uint32_t{7u};
   
   inline static constexpr auto push_constant_size = std::uint32_t{128u};
   inline static constexpr auto push_constant_stages = VkShaderStageFlags{VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_COMPUTE_BIT};
@@ -87,6 +89,28 @@ public:
   auto write_sampled_array(std::uint32_t index, VkImageView view) -> void;
 
   auto unregister_sampled_array(std::uint32_t index) -> void;
+
+  /**
+   * @brief Adds a 3D image view to the sampled volume binding (Texture3D volumes[]).
+   *
+   * @param view The view, in shader_read_only_optimal whenever a shader samples it.
+   *
+   * @return The bindless index.
+   */
+  auto register_sampled_volume(VkImageView view) -> std::uint32_t;
+
+  auto unregister_sampled_volume(std::uint32_t index) -> void;
+
+  /**
+   * @brief Adds a 3D image view to the storage volume binding (RWTexture3D<float4> storage_volumes[]).
+   *
+   * @param view The view, in general whenever a shader writes it.
+   *
+   * @return The bindless index.
+   */
+  auto register_storage_volume(VkImageView view) -> std::uint32_t;
+
+  auto unregister_storage_volume(std::uint32_t index) -> void;
 
   /**
    * @brief Returns the bindless index of a sampler matching @p create_info, creating and caching it on first request.
@@ -185,6 +209,8 @@ private:
   index_allocator _sampled_cubes{};
   index_allocator _storage_cubes{};
   index_allocator _sampled_arrays{};
+  index_allocator _sampled_volumes{};
+  index_allocator _storage_volumes{};
 
   std::vector<pending_write> _pending_writes{};
   std::vector<sampler_entry> _sampler_cache{};

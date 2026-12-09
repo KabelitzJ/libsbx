@@ -781,7 +781,7 @@ auto generate_shader_graph_source(const std::string& graph_name, const shader_gr
 
     fragment_body = join_statements(fragment_walker.statements()) + fmt::format(
       "  lighting_output lighting_output;\n"
-      "  lighting_output.color = {0};\n"
+      "  lighting_output.color = apply_fog(*push.frame_data, {0}, input.sv_position);\n"
       "  lighting_output.alpha = {1};\n"
       "\n"
       "  uint is_alpha_masked = (material.flags & material_flags::alpha_masked) != 0u;\n"

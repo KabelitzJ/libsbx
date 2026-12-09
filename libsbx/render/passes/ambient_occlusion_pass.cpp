@@ -33,20 +33,6 @@ struct ambient_occlusion_push {
   std::uint32_t samples;
 }; // struct ambient_occlusion_push
 
-auto transition(graphics::command_buffer& command_buffer, graphics::image& image, graphics::image_layout from, graphics::image_layout to, VkPipelineStageFlags2 src_stage, VkAccessFlags2 src_access, VkPipelineStageFlags2 dst_stage, VkAccessFlags2 dst_access) -> void {
-  auto data = graphics::command_buffer::image_transition_data{};
-  data.image = image.handle();
-  data.src_stage_mask = src_stage;
-  data.src_access_mask = src_access;
-  data.dst_stage_mask = dst_stage;
-  data.dst_access_mask = dst_access;
-  data.old_layout = from;
-  data.new_layout = to;
-  data.aspect_mask = image.aspect();
-  data.mip_levels = 1u;
-  command_buffer.transition_image_layout(data);
-}
-
 ambient_occlusion_pass::ambient_occlusion_pass() {
   auto& graphics_module = core::engine::get_module<graphics::graphics_module>();
 

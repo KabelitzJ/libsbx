@@ -42,12 +42,12 @@ canvas_world_pass::canvas_world_pass(graphics::samples samples)
 
   const auto entry_points = std::vector<graphics::shader_compiler::entry_point_request>{
     {VK_SHADER_STAGE_VERTEX_BIT, "vertex_main_world"},
-    {VK_SHADER_STAGE_FRAGMENT_BIT, "fragment_main"}
+    {VK_SHADER_STAGE_FRAGMENT_BIT, "fragment_main_world"}
   };
 
   const auto text_entry_points = std::vector<graphics::shader_compiler::entry_point_request>{
     {VK_SHADER_STAGE_VERTEX_BIT, "vertex_main_world"},
-    {VK_SHADER_STAGE_FRAGMENT_BIT, "fragment_main_text"}
+    {VK_SHADER_STAGE_FRAGMENT_BIT, "fragment_main_text_world"}
   };
 
   const auto& shader = shader_cache.get({"engine://shaders/passes/canvas.slang", entry_points});

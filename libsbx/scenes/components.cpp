@@ -446,6 +446,7 @@ auto register_components(component_registry& registry) -> void {
   registry.add<point_light>("point_light");
   registry.add<spot_light>("spot_light");
   registry.add<decal>("decal");
+  registry.add<fog_volume>("fog_volume");
   registry.add<reflection_probe>("reflection_probe");
   registry.add<world_environment>("world_environment");
   registry.add<audio_source>("audio_source");

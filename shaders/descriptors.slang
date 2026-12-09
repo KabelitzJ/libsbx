@@ -16,4 +16,8 @@
 
 [[vk::binding(5, 0)]] Texture2DArray texture_arrays[];
 
+[[vk::binding(6, 0)]] Texture3D volumes[];
+
+[[vk::binding(7, 0)]] RWTexture3D<float4> storage_volumes[];
+
 #endif // DESCRIPTORS_SLANG_

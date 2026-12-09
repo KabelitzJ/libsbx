@@ -219,11 +219,23 @@ namespace Sbx.Core
     internal static delegate* unmanaged<float, void> RenderSettings_SetLodBias;
     internal static delegate* unmanaged<bool> RenderSettings_GetOcclusionCulling;
     internal static delegate* unmanaged<bool, void> RenderSettings_SetOcclusionCulling;
+    internal static delegate* unmanaged<uint> RenderSettings_GetVolumetricFogVolumeSize;
+    internal static delegate* unmanaged<uint, void> RenderSettings_SetVolumetricFogVolumeSize;
+    internal static delegate* unmanaged<uint> RenderSettings_GetVolumetricFogVolumeDepth;
+    internal static delegate* unmanaged<uint, void> RenderSettings_SetVolumetricFogVolumeDepth;
+    internal static delegate* unmanaged<bool> RenderSettings_GetVolumetricFogFilter;
+    internal static delegate* unmanaged<bool, void> RenderSettings_SetVolumetricFogFilter;
 
     internal static delegate* unmanaged<ulong, PostProcessSettings*, void> Camera_GetPostProcess;
     internal static delegate* unmanaged<ulong, PostProcessSettings*, void> Camera_SetPostProcess;
     internal static delegate* unmanaged<ulong, Components.WorldEnvironmentData*, void> WorldEnvironment_Get;
     internal static delegate* unmanaged<ulong, Components.WorldEnvironmentData*, void> WorldEnvironment_Set;
+    internal static delegate* unmanaged<ulong, Components.AtmosphereSettings*, void> WorldEnvironment_GetAtmosphere;
+    internal static delegate* unmanaged<ulong, Components.AtmosphereSettings*, void> WorldEnvironment_SetAtmosphere;
+    internal static delegate* unmanaged<ulong, Components.VolumetricFogSettings*, void> WorldEnvironment_GetVolumetricFog;
+    internal static delegate* unmanaged<ulong, Components.VolumetricFogSettings*, void> WorldEnvironment_SetVolumetricFog;
+    internal static delegate* unmanaged<ulong, Components.FogVolumeData*, void> FogVolume_Get;
+    internal static delegate* unmanaged<ulong, Components.FogVolumeData*, void> FogVolume_Set;
     internal static delegate* unmanaged<ulong, ulong> Camera_GetEnvironment;
     internal static delegate* unmanaged<ulong, ulong, void> Camera_SetEnvironment;
     internal static delegate* unmanaged<ulong, Components.DecalData*, void> Decal_Get;

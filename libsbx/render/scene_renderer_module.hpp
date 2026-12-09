@@ -262,6 +262,15 @@ public:
   }
 
   /**
+   * @brief The memory the statistics view's volumetric fog volumes take.
+   *
+   * @return Bytes, 0 before that view has drawn fog.
+   */
+  [[nodiscard]] auto volumetric_fog_memory() const noexcept -> std::size_t {
+    return _statistics_view ? _statistics_view->volumetric_fog_memory() : 0u;
+  }
+
+  /**
    * @brief Every view drawn this frame, in recording order, with its GPU time and pipeline statistics.
    *
    * @return The statistics.
@@ -310,6 +319,13 @@ private:
    * @param packet The packet being built.
    */
   auto _gather_decals(render_packet& packet) -> void;
+
+  /**
+   * @brief Collects every active fog volume into @p packet, at most max_fog_volumes.
+   *
+   * @param packet The packet being built.
+   */
+  auto _gather_fog_volumes(render_packet& packet) -> void;
 
   /**
    * @brief Collects every active reflection probe with a resident bake into @p packet, most important first.
@@ -618,6 +634,10 @@ private:
   graphics::buffer_handle _decal_buffer{};
   std::array<graphics::buffer::address_type, graphics::swapchain::max_frames_in_flight> _decal_addresses{};
   std::size_t _decal_slot_capacity{64u};
+
+  // render_packet::fog_volumes, max_fog_volumes per slot, read through frame_data.volumetric_fog.volumes.
+  graphics::buffer_handle _fog_volume_buffer{};
+  std::array<graphics::buffer::address_type, graphics::swapchain::max_frames_in_flight> _fog_volume_addresses{};
 
   // render_packet::probes, read through frame_data.probes.
   graphics::buffer_handle _probe_buffer{};

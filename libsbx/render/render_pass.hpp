@@ -26,6 +26,7 @@
 #include <libsbx/graphics/resources/buffer.hpp>
 #include <libsbx/graphics/resources/image.hpp>
 #include <libsbx/graphics/pipeline/graphics_pipeline.hpp>
+#include <libsbx/graphics/pipeline/compute_pipeline.hpp>
 #include <libsbx/graphics/pipeline/shader_compiler.hpp>
 
 #include <libsbx/assets/assets_module.hpp>
@@ -66,6 +67,11 @@ inline constexpr auto local_shadow_atlas_resolution = std::uint32_t{4096u};
   return 1u + shadow_cascade_count + static_cast<std::uint32_t>(packet.local_shadow_views.size());
 }
 
+// The physical sky's lookup tables (atmosphere_pass); mirrored by shaders/atmosphere.slang.
+inline constexpr auto transmittance_lut_size = math::vector2u{256u, 64u};
+inline constexpr auto multiscattering_lut_size = math::vector2u{32u, 32u};
+inline constexpr auto sky_view_lut_size = math::vector2u{192u, 108u};
+
 // PCF quality tier for cascaded shadows; must match shaders/shadows/csm.slang (0 = 4 taps, 1 = 8, 2 = 16).
 inline constexpr auto shadow_pcf_quality = std::uint32_t{0u};
 
@@ -76,6 +82,26 @@ struct screen_view {
   std::uint32_t image_index{0u};
   bool is_transparent{false};
 }; // struct screen_view
+
+/** @brief An image a compute pass writes, with its sampled and storage bindless indices. */
+struct storage_target {
+  graphics::image_handle image{};
+  std::uint32_t sampled_index{0u};
+  std::uint32_t storage_index{0u};
+}; // struct storage_target
+
+/** @brief What volumetric_fog_pass works on this frame; the volumes belong to render_view. */
+struct volumetric_fog_targets {
+  bool is_active{false};
+  bool use_filter{true};
+  math::vector3u size{};
+  storage_target lighting{};   // this frame's lit froxels
+  storage_target history{};    // last frame's lit froxels, shader-readable
+  storage_target filtered{};   // only with use_filter
+  storage_target integrated{}; // what the forward shaders sample
+  math::matrix4x4 previous_view_projection{math::matrix4x4::identity};
+  math::vector4 jitter{0.5f, 0.5f, 0.5f, 0.0f}; // xyz: where in each froxel this frame samples; w: how much of history to keep, 0 without one
+}; // struct volumetric_fog_targets
 
 struct render_context {
   memory::observer_ptr<graphics::command_buffer> command_buffer;
@@ -195,6 +221,13 @@ struct render_context {
   graphics::image_handle hiz{};
   std::uint32_t hiz_index{0u};
   std::array<std::uint32_t, hiz_mip_count> hiz_storage_indices{};
+
+  // atmosphere_pass's lookup tables: transmittance, multiple scattering, sky view; set while the view's sky is physical.
+  std::array<storage_target, 3u> atmosphere_luts{};
+  // Toward the physical sky's sun.
+  math::vector3 sun_direction{0.0f, 1.0f, 0.0f};
+
+  volumetric_fog_targets volumetric_fog{};
 }; // struct render_context
 
 /**
@@ -339,6 +372,31 @@ auto retire_buffers(std::array<graphics::buffer_handle, Size>& buffers) -> void 
   }
 }
 
+/**
+ * @brief Compiles one compute entry point of an engine shader and fetches its pipeline from the cache.
+ *
+ * @param path The shader, e.g. engine://shaders/passes/atmosphere_luts.slang.
+ * @param entry_point The compute entry point.
+ * @param name The pipeline's debug name.
+ *
+ * @return The pipeline.
+ */
+auto load_compute_pipeline(std::string_view path, std::string_view entry_point, std::string_view name) -> memory::observer_ptr<graphics::compute_pipeline>;
+
+/**
+ * @brief Records a layout transition of a single-mip, single-layer image.
+ *
+ * @param command_buffer The command buffer to record into.
+ * @param image The image.
+ * @param from The current layout, or undefined to discard the contents.
+ * @param to The new layout.
+ * @param src_stage The stages that must finish before the transition.
+ * @param src_access The writes those stages made that must be visible.
+ * @param dst_stage The stages that wait for the transition.
+ * @param dst_access The accesses those stages make.
+ */
+auto transition(graphics::command_buffer& command_buffer, graphics::image& image, graphics::image_layout from, graphics::image_layout to, VkPipelineStageFlags2 src_stage, VkAccessFlags2 src_access, VkPipelineStageFlags2 dst_stage, VkAccessFlags2 dst_access) -> void;
+
 auto bind_globals(render_context& context) -> void;
 
 auto bind_globals(render_context& context, const math::vector2u& extent) -> void;
@@ -351,6 +409,37 @@ auto write_push_constants(render_context& context, const Type& data) -> void {
   auto& bindless_table = graphics_module.bindless_table();
 
   context.command_buffer->push_constants(bindless_table.pipeline_layout(), graphics::bindless_table::push_constant_stages, 0u, memory::as_bytes(data));
+}
+
+/**
+ * @brief Fills a single-mip storage image with one compute dispatch: discards its contents once earlier compute and fragment reads are done, dispatches, and leaves it readable by compute and fragment shaders.
+ *
+ * @tparam Push The pipeline's push constants.
+ *
+ * @param context The frame's render context.
+ * @param pipeline The compute pipeline.
+ * @param image The image the dispatch writes.
+ * @param push The push constants.
+ * @param groups The workgroup counts.
+ */
+template<typename Push>
+auto dispatch_to_image(render_context& context, graphics::compute_pipeline& pipeline, graphics::image_handle image, const Push& push, const math::vector3u& groups) -> void {
+  auto& graphics_module = core::engine::get_module<graphics::graphics_module>();
+  auto& registry = graphics_module.resource_registry();
+  auto& command_buffer = *context.command_buffer;
+  auto& target = registry.get<graphics::image>(image);
+
+  constexpr auto readers = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+
+  transition(command_buffer, target, graphics::image_layout::undefined, graphics::image_layout::general, readers, VK_ACCESS_2_NONE, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+
+  command_buffer.bind_pipeline(pipeline);
+
+  write_push_constants(context, push);
+
+  command_buffer.dispatch(groups.x(), groups.y(), groups.z());
+
+  transition(command_buffer, target, graphics::image_layout::general, graphics::image_layout::shader_read_only_optimal, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, readers, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
 }
 
 } // namespace sbx::render

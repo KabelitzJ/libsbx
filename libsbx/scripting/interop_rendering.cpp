@@ -18,6 +18,9 @@
 
 #include <libsbx/core/engine.hpp>
 
+#include <libsbx/memory/observer_ptr.hpp>
+
+#include <libsbx/math/vector3.hpp>
 #include <libsbx/math/vector4.hpp>
 #include <libsbx/math/matrix4x4.hpp>
 #include <libsbx/math/matrix_cast.hpp>
@@ -942,7 +945,8 @@ auto interop::world_environment_get(std::uint64_t uuid, world_environment_data* 
     .fog_height_falloff = fog.height_falloff,
     .fog_base_height = fog.base_height,
     .fog_max_opacity = fog.max_opacity,
-    .fog_affects_sky = fog.affects_sky ? 1u : 0u
+    .fog_affects_sky = fog.affects_sky ? 1u : 0u,
+    .sky_mode = static_cast<std::uint32_t>(environment.sky.mode)
   };
 }
 
@@ -975,6 +979,177 @@ auto interop::world_environment_set(std::uint64_t uuid, const world_environment_
   fog.base_height = value->fog_base_height;
   fog.max_opacity = std::clamp(value->fog_max_opacity, 0.0f, 1.0f);
   fog.affects_sky = value->fog_affects_sky != 0u;
+  environment.sky.mode = value->sky_mode == 1u ? scenes::sky_mode::physical : scenes::sky_mode::panorama;
+}
+
+/**
+ * @brief The world environment on the active scene's node @p uuid, logging an error when there is none.
+ *
+ * @param uuid The node.
+ *
+ * @return The component, or null.
+ */
+auto find_world_environment(std::uint64_t uuid) -> memory::observer_ptr<scenes::world_environment> {
+  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+  auto& scene = scenes_module.active_scene();
+
+  auto node = scene.find(math::uuid::from_value(uuid));
+
+  if (!node.is_valid() || !node.has_component<scenes::world_environment>()) {
+    utility::logger<"scripting">::error("WorldEnvironment: node {} has no world environment", uuid);
+    return memory::observer_ptr<scenes::world_environment>{};
+  }
+
+  return memory::make_observer(node.get_component<scenes::world_environment>());
+}
+
+auto interop::world_environment_get_atmosphere(std::uint64_t uuid, atmosphere_component_data* out_value) -> void {
+  const auto environment = find_world_environment(uuid);
+
+  if (!environment || !out_value) {
+    return;
+  }
+
+  const auto& atmosphere = environment->sky.atmosphere;
+
+  *out_value = atmosphere_component_data{
+    .night_sky = atmosphere.night_sky.is_valid() ? atmosphere.night_sky->id().value() : 0u,
+    .ground_color = atmosphere.ground_color,
+    .mie_eccentricity = atmosphere.mie_eccentricity,
+    .sun_disk_scale = atmosphere.sun_disk_scale,
+    .energy_multiplier = atmosphere.energy_multiplier,
+    .use_debanding = atmosphere.use_debanding ? 1u : 0u,
+    .tint_sun = atmosphere.tint_sun ? 1u : 0u,
+    .planet_radius = atmosphere.planet_radius,
+    .atmosphere_height = atmosphere.atmosphere_height,
+    .rayleigh_scattering = atmosphere.rayleigh_scattering,
+    .rayleigh_scale_height = atmosphere.rayleigh_scale_height,
+    .mie_scattering = atmosphere.mie_scattering,
+    .mie_absorption = atmosphere.mie_absorption,
+    .mie_scale_height = atmosphere.mie_scale_height,
+    .ozone_absorption = atmosphere.ozone_absorption
+  };
+}
+
+auto interop::world_environment_set_atmosphere(std::uint64_t uuid, const atmosphere_component_data* value) -> void {
+  auto environment = find_world_environment(uuid);
+
+  if (!environment || !value) {
+    return;
+  }
+
+  auto& assets_module = core::engine::get_module<assets::assets_module>();
+  auto& atmosphere = environment->sky.atmosphere;
+
+  atmosphere.night_sky = value->night_sky != 0u ? assets_module.find_texture(math::uuid::from_value(value->night_sky)) : assets::texture2d_handle{};
+  atmosphere.ground_color = value->ground_color;
+  atmosphere.mie_eccentricity = value->mie_eccentricity;
+  atmosphere.sun_disk_scale = value->sun_disk_scale;
+  atmosphere.energy_multiplier = value->energy_multiplier;
+  atmosphere.use_debanding = value->use_debanding != 0u;
+  atmosphere.tint_sun = value->tint_sun != 0u;
+  atmosphere.planet_radius = value->planet_radius;
+  atmosphere.atmosphere_height = value->atmosphere_height;
+  atmosphere.rayleigh_scattering = value->rayleigh_scattering;
+  atmosphere.rayleigh_scale_height = value->rayleigh_scale_height;
+  atmosphere.mie_scattering = value->mie_scattering;
+  atmosphere.mie_absorption = value->mie_absorption;
+  atmosphere.mie_scale_height = value->mie_scale_height;
+  atmosphere.ozone_absorption = value->ozone_absorption;
+}
+
+auto interop::world_environment_get_volumetric_fog(std::uint64_t uuid, volumetric_fog_component_data* out_value) -> void {
+  const auto environment = find_world_environment(uuid);
+
+  if (!environment || !out_value) {
+    return;
+  }
+
+  const auto& fog = environment->volumetric_fog;
+
+  *out_value = volumetric_fog_component_data{
+    .enabled = fog.enabled ? 1u : 0u,
+    .density = fog.density,
+    .albedo = fog.albedo,
+    .emission = fog.emission,
+    .emission_energy = fog.emission_energy,
+    .anisotropy = fog.anisotropy,
+    .length = fog.length,
+    .detail_spread = fog.detail_spread,
+    .ambient_inject = fog.ambient_inject,
+    .sky_affect = fog.sky_affect,
+    .temporal_reprojection_enabled = fog.temporal_reprojection_enabled ? 1u : 0u,
+    .temporal_reprojection_amount = fog.temporal_reprojection_amount
+  };
+}
+
+auto interop::world_environment_set_volumetric_fog(std::uint64_t uuid, const volumetric_fog_component_data* value) -> void {
+  auto environment = find_world_environment(uuid);
+
+  if (!environment || !value) {
+    return;
+  }
+
+  auto& fog = environment->volumetric_fog;
+
+  fog.enabled = value->enabled != 0u;
+  fog.density = value->density;
+  fog.albedo = value->albedo;
+  fog.emission = value->emission;
+  fog.emission_energy = value->emission_energy;
+  fog.anisotropy = value->anisotropy;
+  fog.length = value->length;
+  fog.detail_spread = value->detail_spread;
+  fog.ambient_inject = value->ambient_inject;
+  fog.sky_affect = value->sky_affect;
+  fog.temporal_reprojection_enabled = value->temporal_reprojection_enabled != 0u;
+  fog.temporal_reprojection_amount = value->temporal_reprojection_amount;
+}
+
+auto interop::fog_volume_get(std::uint64_t uuid, fog_volume_component_data* out_value) -> void {
+  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+  auto& scene = scenes_module.active_scene();
+
+  auto node = scene.find(math::uuid::from_value(uuid));
+
+  if (!node.is_valid() || !out_value || !node.has_component<scenes::fog_volume>()) {
+    utility::logger<"scripting">::error("FogVolume: node {} has no fog volume", uuid);
+    return;
+  }
+
+  const auto& volume = node.get_component<scenes::fog_volume>();
+
+  *out_value = fog_volume_component_data{
+    .shape = static_cast<std::uint32_t>(volume.shape),
+    .size = volume.size,
+    .density = volume.density,
+    .albedo = volume.albedo,
+    .emission = volume.emission,
+    .height_falloff = volume.height_falloff,
+    .edge_fade = volume.edge_fade
+  };
+}
+
+auto interop::fog_volume_set(std::uint64_t uuid, const fog_volume_component_data* value) -> void {
+  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+  auto& scene = scenes_module.active_scene();
+
+  auto node = scene.find(math::uuid::from_value(uuid));
+
+  if (!node.is_valid() || !value || !node.has_component<scenes::fog_volume>()) {
+    utility::logger<"scripting">::error("FogVolume: node {} has no fog volume", uuid);
+    return;
+  }
+
+  auto& volume = node.get_component<scenes::fog_volume>();
+
+  volume.shape = static_cast<scenes::fog_volume_shape>(std::min(value->shape, static_cast<std::uint32_t>(scenes::fog_volume_shape::world)));
+  volume.size = value->size;
+  volume.density = value->density;
+  volume.albedo = value->albedo;
+  volume.emission = value->emission;
+  volume.height_falloff = value->height_falloff;
+  volume.edge_fade = value->edge_fade;
 }
 
 auto interop::camera_get_environment(std::uint64_t uuid) -> std::uint64_t {

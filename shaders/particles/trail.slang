@@ -67,7 +67,7 @@ vertex_output vertex_main(vertex_input input) {
 [shader("fragment")]
 additive_fragment_output fragment_main_additive(fragment_input input) {
   additive_fragment_output output;
-  output.color = float4(input.color.rgb * input.color.a, input.color.a);
+  output.color = float4(apply_fog_additive(*push.frame_data, input.color.rgb * input.color.a, input.sv_position), input.color.a);
 
   return output;
 }
@@ -75,7 +75,7 @@ additive_fragment_output fragment_main_additive(fragment_input input) {
 [shader("fragment")]
 alpha_blend_fragment_output fragment_main_alpha_blend(fragment_input input) {
   shading_input shading_input;
-  shading_input.lighting.color = input.color.rgb;
+  shading_input.lighting.color = apply_fog(*push.frame_data, input.color.rgb, input.sv_position);
   shading_input.lighting.alpha = input.color.a;
   shading_input.depth = input.sv_position.z;
 

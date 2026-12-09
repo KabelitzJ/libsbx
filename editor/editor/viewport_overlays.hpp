@@ -56,7 +56,7 @@ auto draw_camera_frustum_gizmo(editor_state& state, const ImVec2& viewport_size)
 auto draw_camera_inset(editor_state& state, const ImVec2& viewport_origin, const ImVec2& viewport_size, const sbx::graphics::sampler& sampler) -> void;
 
 /**
- * @brief Debug-draws the selected node's box volumes: a decal's projection box, a reflection probe's box and blend region.
+ * @brief Debug-draws the selected node's volumes: a decal's projection box, a fog volume's shape, a reflection probe's box and blend region.
  *
  * @param state The editor state.
  */

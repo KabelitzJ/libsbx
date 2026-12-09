@@ -208,6 +208,21 @@ struct decal_data {
   std::uint32_t layer{0u}; // the decal node's layer, tested against the camera's culling mask
 }; // struct decal_data
 
+/** @brief The most fog volumes a frame renders; past this the rest are left out. */
+inline constexpr auto max_fog_volumes = std::uint32_t{128u};
+
+/** @brief One fog volume, mirrors frame_data.slang's fog_volume_data. */
+struct fog_volume_data {
+  math::matrix4x4 world_to_volume{math::matrix4x4::identity}; // world -> the shape's space, where it fits inside [-1, 1]^3
+  math::vector4 bounds_min{0.0f, 0.0f, 0.0f, 0.0f}; // xyz: world-space bounds, w: density
+  math::vector4 bounds_max{0.0f, 0.0f, 0.0f, 0.0f}; // xyz: world-space bounds, w: height falloff
+  math::vector4 albedo{1.0f, 1.0f, 1.0f, 0.1f}; // rgb: albedo, w: edge fade
+  math::vector4 emission{0.0f, 0.0f, 0.0f, 0.0f}; // rgb: emission, w: world height the height falloff starts at
+  std::uint32_t shape{0u}; // scenes::fog_volume_shape
+  std::uint32_t layer{0u}; // the volume node's layer, tested against the camera's culling mask
+  std::uint32_t padding[2]{};
+}; // struct fog_volume_data
+
 /**
  * @brief One baked reflection probe, mirrors frame_data.slang's probe_data.
  *
@@ -336,6 +351,9 @@ struct render_packet {
 
   // Every active decal whose textures are resident, in sort order.
   std::vector<decal_data> decals{};
+
+  // Every active fog volume, at most max_fog_volumes, in id order.
+  std::vector<fog_volume_data> fog_volumes{};
 
   // Every active reflection probe with a resident bake, most important first (higher importance, then smaller box).
   std::vector<probe_data> probes{};

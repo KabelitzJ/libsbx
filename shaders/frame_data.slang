@@ -5,6 +5,7 @@
 
 #include <common.slang>
 #include <descriptors.slang>
+#include <atmosphere.slang>
 
 static const uint shadow_cascade_count = 4;
 
@@ -149,6 +150,45 @@ struct cluster_range {
   uint probe_count;
 }; // struct cluster_range
 
+// Mirrors render_packet.hpp's max_fog_volumes.
+static const uint max_fog_volumes = 128u;
+
+// fog_volume_data's shapes; mirror scenes::fog_volume_shape.
+static const uint fog_shape_ellipsoid = 0u;
+static const uint fog_shape_cone = 1u;
+static const uint fog_shape_cylinder = 2u;
+static const uint fog_shape_box = 3u;
+static const uint fog_shape_world = 4u;
+
+// One fog volume; mirrors render_packet.hpp's fog_volume_data.
+struct fog_volume_data {
+  float4x4 world_to_volume; // world -> the shape's space, where it fits inside [-1, 1]^3
+  float4 bounds_min;        // xyz: world-space bounds, w: density
+  float4 bounds_max;        // xyz: world-space bounds, w: height falloff
+  float4 albedo;            // rgb: albedo, w: edge fade
+  float4 emission;          // rgb: emission, w: world height the height falloff starts at
+  uint shape;               // one of the fog_shape_* constants
+  uint layer;               // the volume node's layer, tested against the camera's culling mask
+  uint2 padding;
+}; // struct fog_volume_data
+
+// The view's volumetric fog; mirrors render_view.cpp's volumetric_fog_data.
+struct volumetric_fog_data {
+  float4 scattering;     // rgb: scattering per world unit (density times albedo), a: extinction per world unit (density)
+  float4 emission;       // rgb: light given off per world unit (emission times energy times density)
+  float length;          // world units in front of the camera the volume covers
+  float detail_spread;   // slice t in [0, 1] lies length * t^detail_spread in front of the camera
+  float anisotropy;
+  float ambient_inject;
+  float sky_affect;
+  uint integrated_index; // volumes[], 0xFFFFFFFF: no volumetric fog
+  uint volume_depth;     // slices
+  uint sampler_index;    // a linear clamping sampler
+  fog_volume_data* volumes;
+  uint volume_count;
+  uint volume_padding;
+}; // struct volumetric_fog_data
+
 struct frame_data {
   float4x4 view;
   float4x4 projection;
@@ -211,6 +251,8 @@ struct frame_data {
   uint probe_count;
   uint probe_padding;
   float4 ambient_color;            // rgb: the ambient light where irradiance_index is unset (the environment's ambient color, or 0 with ambient disabled)
+  atmosphere_data atmosphere;      // the physical sky, when the environment's sky mode is physical
+  volumetric_fog_data volumetric_fog;
 }; // struct frame_data
 
 // Whether the camera draws nodes on layer.

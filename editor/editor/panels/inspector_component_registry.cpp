@@ -109,6 +109,8 @@ auto component_entries() -> const std::vector<component_entry>& {
     make_entry<sbx::scenes::decal>(ICON_MDI_STICKER_OUTLINE, "Decal", "3D", 0,
       [](const component_entry&, editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n) { draw_decal_section(s, t, n); }),
 
+    make_entry<sbx::scenes::fog_volume>(ICON_MDI_WEATHER_FOG, "Fog Volume", "3D", 0),
+
     make_entry<sbx::scenes::reflection_probe>(ICON_MDI_MIRROR, "Reflection Probe", "3D", 0,
       [](const component_entry&, editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n) { draw_reflection_probe_section(s, t, n); }),
 

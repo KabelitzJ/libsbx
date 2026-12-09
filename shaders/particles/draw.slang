@@ -110,7 +110,7 @@ additive_fragment_output fragment_main_additive(fragment_input input) {
   float4 color = sample_particle_color(input);
 
   additive_fragment_output output;
-  output.color = float4(color.rgb * color.a, color.a);
+  output.color = float4(apply_fog_additive(*push.frame, color.rgb * color.a, input.sv_position), color.a);
 
   return output;
 }
@@ -120,7 +120,7 @@ alpha_blend_fragment_output fragment_main_alpha_blend(fragment_input input) {
   float4 color = sample_particle_color(input);
 
   shading_input shading_in;
-  shading_in.lighting.color = color.rgb;
+  shading_in.lighting.color = apply_fog(*push.frame, color.rgb, input.sv_position);
   shading_in.lighting.alpha = color.a;
   shading_in.depth = input.sv_position.z;
 

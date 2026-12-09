@@ -42,6 +42,33 @@ namespace Sbx.Core
       set { unsafe { InternalCalls.RenderSettings_SetOcclusionCulling(value); } }
     }
 
+    /**
+     * Volumetric fog froxels across the screen, 16 to 256; more is sharper and costs more. Changes the open project's value, like Project Settings > Rendering.
+     */
+    public static uint VolumetricFogVolumeSize
+    {
+      get { unsafe { return InternalCalls.RenderSettings_GetVolumetricFogVolumeSize(); } }
+      set { unsafe { InternalCalls.RenderSettings_SetVolumetricFogVolumeSize(value); } }
+    }
+
+    /**
+     * Volumetric fog slices in depth, 16 to 256. Changes the open project's value, like Project Settings > Rendering.
+     */
+    public static uint VolumetricFogVolumeDepth
+    {
+      get { unsafe { return InternalCalls.RenderSettings_GetVolumetricFogVolumeDepth(); } }
+      set { unsafe { InternalCalls.RenderSettings_SetVolumetricFogVolumeDepth(value); } }
+    }
+
+    /**
+     * Whether the volumetric fog is blurred, which smooths it at a small cost. Changes the open project's value, like Project Settings > Rendering.
+     */
+    public static bool VolumetricFogFilter
+    {
+      get { unsafe { return InternalCalls.RenderSettings_GetVolumetricFogFilter(); } }
+      set { unsafe { InternalCalls.RenderSettings_SetVolumetricFogFilter(value); } }
+    }
+
   } // class RenderSettings
 
 } // namespace Sbx.Core

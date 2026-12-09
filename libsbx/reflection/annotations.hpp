@@ -33,18 +33,14 @@ inline constexpr auto expose = expose_t{};
 /**
  * @brief Base for annotation types that carry a single string, e.g. rename_t, format_t.
  *
- * @tparam Type The derived annotation type, returned by operator().
+ * data and size are public because an annotation attached via `[[=some_annotation(...)]]` must be a structural type (all public members).
  *
- * @tparam Character The character type of the string (default: char).
- * @note data/size are public, not an implementation detail — an annotation attached via `[[=some_annotation(...)]]` must be a structural type (all public members) to be usable where C++26 annotations require one.
+ * @tparam Type The derived annotation type, returned by operator().
  */
-template<typename Type, typename Character = char>
+template<typename Type>
 struct string_annotation {
 
-  using character_type = Character;
-  using string_view_type = std::basic_string_view<character_type>;
-
-  const character_type* data;
+  const char* data;
   std::size_t size;
 
   consteval string_annotation()
@@ -57,7 +53,7 @@ struct string_annotation {
    *
    * @param value The string to store.
    */
-  consteval string_annotation(string_view_type value)
+  consteval string_annotation(std::string_view value)
   : data{std::define_static_string(value)},
     size{value.size()} { }
 
@@ -68,26 +64,26 @@ struct string_annotation {
    *
    * @return The constructed annotation value.
    */
-  consteval auto operator()(string_view_type value) const -> Type {
+  consteval auto operator()(std::string_view value) const -> Type {
     return Type{value};
   }
 
   /** @return The stored string. */
-  constexpr auto view() const noexcept -> string_view_type {
-    return string_view_type{data, size};
+  constexpr auto view() const noexcept -> std::string_view {
+    return std::string_view{data, size};
   }
 
 }; // struct string_annotation
 
 /** @brief Renames a struct member for reflection::to_string, e.g. `[[=reflection::rename("id")]]`. */
-struct rename_t : string_annotation<rename_t, char> {
+struct rename_t : string_annotation<rename_t> {
   using string_annotation<rename_t>::string_annotation;
 }; // struct rename_t
 
 inline constexpr auto rename = rename_t{};
 
 /** @brief Overrides a struct member's fmt format spec in reflection::to_string, e.g. `[[=reflection::format(".2f")]]`. */
-struct format_t : string_annotation<format_t, char> {
+struct format_t : string_annotation<format_t> {
   using string_annotation<format_t>::string_annotation;
 }; // struct format_t
 
@@ -97,14 +93,11 @@ inline constexpr auto format = format_t{};
  * @brief A numeric annotation holding one value, the shared shape of reflection::min, reflection::max and reflection::step.
  *
  * @tparam Type The annotation type deriving from it.
- * @tparam Representation The type of the value stored.
  */
-template<typename Type, typename Representation = std::float_t>
+template<typename Type>
 struct number_annotation {
 
-  using representation_type = Representation;
-
-  representation_type value;
+  std::float_t value;
 
   consteval number_annotation()
   : value{0.0f} { }
@@ -114,7 +107,7 @@ struct number_annotation {
    *
    * @param value The value to store.
    */
-  consteval number_annotation(representation_type value)
+  consteval number_annotation(std::float_t value)
   : value{value} { }
 
   /**
@@ -124,21 +117,21 @@ struct number_annotation {
    *
    * @return The constructed annotation value.
    */
-  consteval auto operator()(representation_type value) const -> Type {
+  consteval auto operator()(std::float_t value) const -> Type {
     return Type{value};
   }
 
 }; // struct number_annotation
 
 /** @brief The lowest value an editor inspector accepts for a member, e.g. `[[=reflection::min(0.0f)]]`; overrides reflection::range's lower bound. */
-struct min_t : number_annotation<min_t, std::float_t> {
+struct min_t : number_annotation<min_t> {
   using number_annotation<min_t>::number_annotation;
 }; // struct min_t
 
 inline constexpr auto min = min_t{};
 
 /** @brief The highest value an editor inspector accepts for a member, e.g. `[[=reflection::max(1.0f)]]`; overrides reflection::range's upper bound. */
-struct max_t : number_annotation<max_t, std::float_t> {
+struct max_t : number_annotation<max_t> {
   using number_annotation<max_t>::number_annotation;
 }; // struct max_t
 
@@ -150,7 +143,7 @@ inline constexpr auto max = max_t{};
  * It also sets the decimals shown.
  * Without it, the drag speed follows the bounds.
  */
-struct step_t : number_annotation<step_t, std::float_t> {
+struct step_t : number_annotation<step_t> {
   using number_annotation<step_t>::number_annotation;
 }; // struct step_t
 

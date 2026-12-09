@@ -253,6 +253,50 @@ auto project_settings_panel::_draw_rendering_tab() -> void {
   }
 
   ImGui::TextDisabled("Skips meshes hidden behind what the camera drew last frame.");
+
+  ImGui::SeparatorText("Volumetric Fog");
+
+  constexpr auto min_volume_size = static_cast<std::int32_t>(sbx::core::project::min_volumetric_fog_volume_size);
+  constexpr auto max_volume_size = static_cast<std::int32_t>(sbx::core::project::max_volumetric_fog_volume_size);
+
+  auto volume_size = static_cast<std::int32_t>(project.volumetric_fog_volume_size());
+
+  if (ImGui::SliderInt("Volume Size", &volume_size, min_volume_size, max_volume_size)) {
+    project.set_volumetric_fog_volume_size(static_cast<std::uint32_t>(volume_size));
+  }
+
+  if (ImGui::IsItemDeactivatedAfterEdit()) {
+    project.save();
+  }
+
+  if (ImGui::IsItemHovered()) {
+    ImGui::SetTooltip("Froxels across the screen, horizontally and vertically.\nMore is sharper and slower.");
+  }
+
+  auto volume_depth = static_cast<std::int32_t>(project.volumetric_fog_volume_depth());
+
+  if (ImGui::SliderInt("Volume Depth", &volume_depth, min_volume_size, max_volume_size)) {
+    project.set_volumetric_fog_volume_depth(static_cast<std::uint32_t>(volume_depth));
+  }
+
+  if (ImGui::IsItemDeactivatedAfterEdit()) {
+    project.save();
+  }
+
+  if (ImGui::IsItemHovered()) {
+    ImGui::SetTooltip("Froxel slices along the view, out to the fog's length.\nMore is sharper and slower.");
+  }
+
+  auto use_filter = project.volumetric_fog_use_filter();
+
+  if (ImGui::Checkbox("Use Filter", &use_filter)) {
+    project.set_volumetric_fog_use_filter(use_filter);
+    project.save();
+  }
+
+  if (ImGui::IsItemHovered()) {
+    ImGui::SetTooltip("Blurs the lit fog over neighboring froxels, smoothing blocky edges at some cost.");
+  }
 }
 
 // Whether @p ancestor is @p candidate or one of its parents, so a drop can't create a cycle.

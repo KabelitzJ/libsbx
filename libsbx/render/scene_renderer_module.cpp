@@ -449,6 +449,7 @@ auto scene_renderer_module::_build_packet() -> render_packet {
   _extract_skinned(scene, packet);
   _extract_lights(scene, packet);
   _gather_decals(packet);
+  _gather_fog_volumes(packet);
   _gather_reflection_probes(packet);
   _extract_particles(scene, packet);
   _layout_cull_views(packet);
@@ -1593,6 +1594,7 @@ auto scene_renderer_module::_ensure_resources() -> void {
   create_slotted_buffer(_transform_buffer, _transform_addresses, sizeof(transform_data), _transform_slot_capacity, graphics::buffer_usage::device_address | graphics::buffer_usage::storage, graphics::memory_usage::host_write, "Instance Transforms");
   create_slotted_buffer(_local_shadow_view_buffer, _local_shadow_view_addresses, sizeof(local_shadow_view), _local_shadow_view_slot_capacity, graphics::buffer_usage::device_address | graphics::buffer_usage::storage, graphics::memory_usage::host_write, "Local Shadow Views");
   create_slotted_buffer(_decal_buffer, _decal_addresses, sizeof(decal_data), _decal_slot_capacity, graphics::buffer_usage::device_address | graphics::buffer_usage::storage, graphics::memory_usage::host_write, "Decals");
+  create_slotted_buffer(_fog_volume_buffer, _fog_volume_addresses, sizeof(fog_volume_data), max_fog_volumes, graphics::buffer_usage::device_address | graphics::buffer_usage::storage, graphics::memory_usage::host_write, "Fog Volumes");
   create_slotted_buffer(_probe_buffer, _probe_addresses, sizeof(probe_data), _probe_slot_capacity, graphics::buffer_usage::device_address | graphics::buffer_usage::storage, graphics::memory_usage::host_write, "Reflection Probes");
 
   _joint_palette_buffer = registry.emplace<graphics::buffer>(graphics::buffer::create_info{
@@ -2122,6 +2124,51 @@ auto scene_renderer_module::_gather_decals(render_packet& packet) -> void {
   }
 }
 
+auto scene_renderer_module::_gather_fog_volumes(render_packet& packet) -> void {
+  auto& scene = core::engine::get_module<scenes::scenes_module>().active_scene();
+
+  constexpr auto infinity = std::numeric_limits<std::float_t>::max();
+
+  auto query = scene.query<scenes::world_transform, scenes::fog_volume, scenes::layer>(ecs::exclude<scenes::inactive>);
+
+  for (auto&& [entity, transform, volume, node_layer] : query.each()) {
+    if (packet.fog_volumes.size() == max_fog_volumes) {
+      break;
+    }
+
+    auto data = fog_volume_data{};
+    data.albedo = math::vector4{volume.albedo.r(), volume.albedo.g(), volume.albedo.b(), std::clamp(volume.edge_fade, 0.0f, 1.0f)};
+    data.emission = math::vector4{volume.emission.r(), volume.emission.g(), volume.emission.b(), transform.matrix[3].y()};
+    data.shape = static_cast<std::uint32_t>(volume.shape);
+    data.layer = node_layer.index;
+
+    if (volume.shape == scenes::fog_volume_shape::world) {
+      data.bounds_min = math::vector4{math::vector3{-infinity, -infinity, -infinity}, volume.density};
+      data.bounds_max = math::vector4{math::vector3{infinity, infinity, infinity}, std::max(volume.height_falloff, 0.0f)};
+    } else {
+      const auto half_size = math::vector3{std::max(volume.size.x(), 0.001f), std::max(volume.size.y(), 0.001f), std::max(volume.size.z(), 0.001f)} * 0.5f;
+      const auto volume_to_world = math::matrix4x4::scaled(transform.matrix, half_size);
+
+      auto bounds_min = math::vector3{infinity, infinity, infinity};
+      auto bounds_max = math::vector3{-infinity, -infinity, -infinity};
+
+      for (auto corner = 0u; corner < 8u; ++corner) {
+        const auto local = math::vector4{(corner & 1u) != 0u ? 1.0f : -1.0f, (corner & 2u) != 0u ? 1.0f : -1.0f, (corner & 4u) != 0u ? 1.0f : -1.0f, 1.0f};
+        const auto world = math::vector3{volume_to_world * local};
+
+        bounds_min = math::vector3::min(bounds_min, world);
+        bounds_max = math::vector3::max(bounds_max, world);
+      }
+
+      data.world_to_volume = math::matrix4x4::inverted(volume_to_world);
+      data.bounds_min = math::vector4{bounds_min, volume.density};
+      data.bounds_max = math::vector4{bounds_max, std::max(volume.height_falloff, 0.0f)};
+    }
+
+    packet.fog_volumes.push_back(data);
+  }
+}
+
 auto scene_renderer_module::_gather_reflection_probes(render_packet& packet) -> void {
   auto& scene = core::engine::get_module<scenes::scenes_module>().active_scene();
   auto& assets_module = core::engine::get_module<assets::assets_module>();
@@ -2253,6 +2300,14 @@ auto scene_renderer_module::_upload_scene(render_context& context) -> scene_fram
     decal_buffer.write(decals.data(), decals.size() * sizeof(decal_data), context.slot * _decal_slot_capacity * sizeof(decal_data));
   }
 
+  const auto& fog_volumes = packet.fog_volumes;
+
+  if (!fog_volumes.empty()) {
+    auto& fog_volume_buffer = registry.get<graphics::buffer>(_fog_volume_buffer);
+
+    fog_volume_buffer.write(fog_volumes.data(), fog_volumes.size() * sizeof(fog_volume_data), context.slot * max_fog_volumes * sizeof(fog_volume_data));
+  }
+
   const auto& probes = packet.probes;
 
   if (!probes.empty()) {
@@ -2299,6 +2354,8 @@ auto scene_renderer_module::_upload_scene(render_context& context) -> scene_fram
     .local_shadow_atlas_index = _local_shadow_atlas_index,
     .decal_address = _decal_addresses[context.slot],
     .decal_count = static_cast<std::uint32_t>(decals.size()),
+    .fog_volume_address = _fog_volume_addresses[context.slot],
+    .fog_volume_count = static_cast<std::uint32_t>(fog_volumes.size()),
     .probe_address = _probe_addresses[context.slot],
     .probe_count = static_cast<std::uint32_t>(probes.size()),
     .shadow_sampler_index = _shadow_sampler_index,

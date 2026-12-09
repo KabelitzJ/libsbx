@@ -556,6 +556,31 @@ struct decal {
   std::int32_t sort_order{0}; // higher draws over lower
 }; // struct decal
 
+/** @brief The shape a fog_volume fills, fitted inside its size. */
+enum class [[=reflection::named]] fog_volume_shape : std::uint8_t {
+  ellipsoid,
+  cone, // tip at +Y, base at -Y
+  cylinder, // along Y
+  box,
+  world // the whole volumetric fog range; size and edge fade are ignored
+}; // enum class fog_volume_shape
+
+/**
+ * @brief Adds fog inside a shape, or removes it with a negative density.
+ *
+ * Needs the world environment's volumetric fog, whose density may be 0 to have fog only inside volumes.
+ * The shape fits inside size, centered on the node and scaled and turned with it.
+ */
+struct fog_volume {
+  fog_volume_shape shape{fog_volume_shape::box};
+  [[=reflection::min(0.0f)]] math::vector3 size{2.0f, 2.0f, 2.0f};
+  [[=reflection::step(0.01f)]] std::float_t density{1.0f}; // added to the fog's extinction per world unit; negative removes fog
+  math::color albedo{1.0f, 1.0f, 1.0f, 1.0f};
+  math::color emission{0.0f, 0.0f, 0.0f, 1.0f}; // light given off per unit of density
+  [[=reflection::min(0.0f), =reflection::step(0.01f)]] std::float_t height_falloff{0.0f}; // thins by e per 1 / height_falloff world units above the node
+  [[=reflection::range(0.0f, 1.0f), =reflection::step(0.01f)]] std::float_t edge_fade{0.1f}; // fraction of the shape, from its surface inward, over which the density fades in
+}; // struct fog_volume
+
 /**
  * @brief Captures the scene around it into an environment map that surfaces inside its box reflect instead of the sky.
  *
@@ -580,6 +605,12 @@ enum class [[=reflection::named]] environment_background : std::uint8_t {
   color
 }; // enum class environment_background
 
+/** @brief What draws a world_environment's sky. */
+enum class [[=reflection::named]] sky_mode : std::uint8_t {
+  panorama,
+  physical
+}; // enum class sky_mode
+
 /** @brief Where the ambient light on every surface comes from. */
 enum class [[=reflection::named]] environment_ambient_source : std::uint8_t {
   sky,
@@ -601,8 +632,34 @@ enum class [[=reflection::named]] environment_reflection_source : std::uint8_t {
 struct world_environment {
   /** @brief The sky shown as background and used for ambient light and reflections. */
   struct sky_settings {
-    assets::environment_map_handle environment{};
+    /**
+     * @brief A physically based atmosphere lit by the scene's sun: the shadow-casting directional light, else the first one.
+     *
+     * Scattering and absorption coefficients are per megameter (1e-3 per km); heights and radii are in km.
+     * The defaults are Earth's.
+     */
+    struct atmosphere_settings {
+      math::color ground_color{0.1f, 0.07f, 0.034f, 1.0f}; // below the horizon, and the light the ground bounces back up
+      [[=reflection::range(0.0f, 0.99f), =reflection::step(0.01f)]] std::float_t mie_eccentricity{0.8f}; // how strongly haze scatters forward, around the sun
+      [[=reflection::min(0.0f), =reflection::step(0.01f)]] std::float_t sun_disk_scale{1.0f}; // times the light's angular diameter
+      [[=reflection::min(0.0f), =reflection::step(0.01f)]] std::float_t energy_multiplier{1.0f};
+      assets::texture2d_handle night_sky{}; // an equirectangular panorama behind the atmosphere, seen where the sky is dark
+      bool use_debanding{true};
+      bool tint_sun{true}; // the sun's light reaching the scene takes the atmosphere's color, red at sunset
+      [[=reflection::min(1.0f), =reflection::step(1.0f)]] std::float_t planet_radius{6360.0f};
+      [[=reflection::min(0.1f), =reflection::step(0.1f)]] std::float_t atmosphere_height{100.0f};
+      [[=reflection::min(0.0f), =reflection::step(0.001f)]] math::vector3 rayleigh_scattering{5.802f, 13.558f, 33.1f};
+      [[=reflection::min(0.01f), =reflection::step(0.01f)]] std::float_t rayleigh_scale_height{8.0f};
+      [[=reflection::min(0.0f), =reflection::step(0.001f)]] std::float_t mie_scattering{3.996f};
+      [[=reflection::min(0.0f), =reflection::step(0.001f)]] std::float_t mie_absorption{4.4f};
+      [[=reflection::min(0.01f), =reflection::step(0.01f)]] std::float_t mie_scale_height{1.2f};
+      [[=reflection::min(0.0f), =reflection::step(0.001f)]] math::vector3 ozone_absorption{0.65f, 1.881f, 0.085f};
+    }; // struct atmosphere_settings
+
+    sky_mode mode{sky_mode::panorama};
+    assets::environment_map_handle environment{}; // the panorama
     [[=reflection::range(0.0f, 16.0f), =reflection::step(0.01f)]] std::float_t intensity{1.0f}; // the visible background's brightness only
+    atmosphere_settings atmosphere{};
   }; // struct sky_settings
 
   /**
@@ -624,6 +681,26 @@ struct world_environment {
     bool affects_sky{false};
   }; // struct fog_settings
 
+  /**
+   * @brief Fog that fills the view frustum and is lit by the scene's lights and their shadows, giving light shafts.
+   *
+   * It covers length world units in front of the camera; beyond that, surfaces get the fog of the last slice.
+   */
+  struct volumetric_fog_settings {
+    bool enabled{false};
+    [[=reflection::min(0.0f), =reflection::step(0.001f)]] std::float_t density{0.05f}; // extinction per world unit
+    math::color albedo{1.0f, 1.0f, 1.0f, 1.0f}; // the share of light the fog scatters rather than absorbs
+    math::color emission{0.0f, 0.0f, 0.0f, 1.0f}; // light the fog gives off itself, without lighting anything else
+    [[=reflection::min(0.0f), =reflection::step(0.01f)]] std::float_t emission_energy{1.0f};
+    [[=reflection::range(-0.9f, 0.9f), =reflection::step(0.01f)]] std::float_t anisotropy{0.2f}; // above 0 scatters forward, toward a camera looking at the light
+    [[=reflection::min(0.1f), =reflection::step(0.1f)]] std::float_t length{64.0f};
+    [[=reflection::range(0.1f, 8.0f), =reflection::step(0.01f)]] std::float_t detail_spread{2.0f}; // above 1 puts more slices near the camera
+    [[=reflection::min(0.0f), =reflection::step(0.01f)]] std::float_t ambient_inject{0.0f}; // how much ambient light the fog scatters
+    [[=reflection::range(0.0f, 1.0f), =reflection::step(0.01f)]] std::float_t sky_affect{1.0f}; // how much the fog covers the sky
+    bool temporal_reprojection_enabled{true};
+    [[=reflection::range(0.5f, 0.99f), =reflection::step(0.01f)]] std::float_t temporal_reprojection_amount{0.9f}; // more is smoother but slower to react
+  }; // struct volumetric_fog_settings
+
   environment_background background{environment_background::sky};
   math::color background_color{0.05f, 0.05f, 0.08f, 1.0f}; // with background color, or a sky without an environment map
   sky_settings sky{};
@@ -632,6 +709,7 @@ struct world_environment {
   [[=reflection::range(0.0f, 16.0f), =reflection::step(0.01f)]] std::float_t ambient_intensity{1.0f}; // scales ambient light and sky reflections
   environment_reflection_source reflection_source{environment_reflection_source::sky};
   fog_settings fog{};
+  volumetric_fog_settings volumetric_fog{};
 }; // struct world_environment
 
 enum class [[=reflection::named]] audio_playback_state : std::uint8_t {

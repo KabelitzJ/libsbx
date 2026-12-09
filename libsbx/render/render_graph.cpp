@@ -602,7 +602,9 @@ auto render_graph::execute(render_context& context) -> void {
   auto raw_timestamps = std::vector<std::uint64_t>{};
 
   for (auto pass_index = std::size_t{0u}; pass_index < _pass_timings.size(); ++pass_index) {
+    // This slot's previous frame has finished, so unavailable queries mean the pass was skipped then and took no GPU time.
     if (!_timestamp_pool->try_read_results(timestamp_base + static_cast<std::uint32_t>(pass_index) * 2u, 2u, raw_timestamps)) {
+      _pass_timings[pass_index].milliseconds = 0.0f;
       continue;
     }
 

@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -86,6 +87,7 @@ auto statistics_panel::draw(editor_state& state) -> void {
   static_cast<void>(state);
 
   _sample_memory();
+  _sample_frame();
 
   ImGui::Begin(window_name);
 
@@ -266,49 +268,10 @@ auto statistics_panel::_draw_performance_tab() -> void {
     ImGui::EndTable();
   }
 
-  ImGui::SeparatorText("CPU scopes (previous frame)");
+  ImGui::SeparatorText("Frame history");
 
-  auto entries = std::vector<std::pair<std::string, sbx::utility::scope_stat>>{};
-
-  for (const auto& [name, stat] : sbx::utility::scope_stats()) {
-    entries.emplace_back(name, stat);
-  }
-
-  if (ImGui::BeginTable("##cpu_scopes_table", 3, table_flags | ImGuiTableFlags_Sortable)) {
-    ImGui::TableSetupColumn("Scope", ImGuiTableColumnFlags_DefaultSort);
-    ImGui::TableSetupColumn("Time");
-    ImGui::TableSetupColumn("Samples");
-    ImGui::TableHeadersRow();
-
-    if (auto* sort_specs = ImGui::TableGetSortSpecs(); sort_specs && sort_specs->SpecsCount > 0) {
-      const auto& spec = sort_specs->Specs[0];
-      const auto ascending = spec.SortDirection == ImGuiSortDirection_Ascending;
-
-      switch (spec.ColumnIndex) {
-        case 0: {
-          std::ranges::sort(entries, [ascending](const auto& lhs, const auto& rhs) { return ascending ? lhs.first < rhs.first : lhs.first > rhs.first; });
-          break;
-        }
-        case 1: {
-          std::ranges::sort(entries, [ascending](const auto& lhs, const auto& rhs) { return ascending ? lhs.second.last_milliseconds < rhs.second.last_milliseconds : lhs.second.last_milliseconds > rhs.second.last_milliseconds; });
-          break;
-        }
-        case 2: {
-          std::ranges::sort(entries, [ascending](const auto& lhs, const auto& rhs) { return ascending ? lhs.second.sample_count < rhs.second.sample_count : lhs.second.sample_count > rhs.second.sample_count; });
-          break;
-        }
-        default: {
-          break;
-        }
-      }
-    }
-
-    for (const auto& [name, stat] : entries) {
-      _table_row({name, fmt::format("{:.3f} ms", stat.last_milliseconds), fmt::format("{}", stat.sample_count)});
-    }
-
-    ImGui::EndTable();
-  }
+  _draw_frame_graph();
+  _draw_frame_breakdown();
 
   ImGui::SeparatorText("Resident assets");
 
@@ -427,6 +390,177 @@ auto statistics_panel::_draw_memory_graph() -> void {
   }
 
   ImPlot::EndPlot();
+}
+
+auto statistics_panel::_sample_frame() -> void {
+  if (_selected_frame) {
+    return;
+  }
+
+  auto& scene_renderer_module = sbx::core::engine::get_module<sbx::render::scene_renderer_module>();
+
+  auto& record = _frames[(_frame_first + _frame_count) % frame_history_size];
+
+  if (_frame_count < frame_history_size) {
+    ++_frame_count;
+  } else {
+    _frame_first = (_frame_first + 1u) % frame_history_size;
+  }
+
+  const auto scopes = sbx::utility::scope_stats();
+  const auto passes = scene_renderer_module.pass_timings();
+
+  record.number = _next_frame_number++;
+  record.cpu_milliseconds = sbx::units::milliseconds{sbx::core::engine::delta_time()}.value();
+  record.gpu_milliseconds = scene_renderer_module.total_gpu_time_ms();
+
+  // Resized and assigned in place, so a reused record keeps its strings' storage.
+  record.entries.resize(scopes.size() + passes.size());
+
+  auto entry = record.entries.begin();
+
+  for (const auto& [name, stat] : scopes) {
+    entry->name = name;
+    entry->is_gpu = false;
+    entry->milliseconds = stat.last_milliseconds;
+    entry->sample_count = stat.sample_count;
+    ++entry;
+  }
+
+  for (const auto& timing : passes) {
+    entry->name = timing.name;
+    entry->is_gpu = true;
+    entry->milliseconds = timing.milliseconds;
+    entry->sample_count = 1u;
+    ++entry;
+  }
+}
+
+auto statistics_panel::_draw_frame_graph() -> void {
+  if (_frame_count == 0u) {
+    return;
+  }
+
+  const auto count = static_cast<int>(_frame_count);
+  const auto first_number = _frames[_frame_first].number;
+
+  if (_selected_frame) {
+    ImGui::Text("Paused at frame %llu", static_cast<unsigned long long>(*_selected_frame));
+    ImGui::SameLine();
+
+    if (ImGui::SmallButton("Resume")) {
+      _selected_frame.reset();
+    }
+  } else {
+    ImGui::TextDisabled("Click a frame to pause and inspect it. GPU times lag by the frames in flight.");
+  }
+
+  // ImPlot wants contiguous arrays, so the ring is unrolled oldest-first; x is frames before the newest.
+  auto frames_ago = std::vector<float>(_frame_count);
+  auto cpu_milliseconds = std::vector<float>(_frame_count);
+  auto gpu_milliseconds = std::vector<float>(_frame_count);
+
+  for (auto index = std::size_t{0u}; index < _frame_count; ++index) {
+    const auto& record = _frames[(_frame_first + index) % frame_history_size];
+
+    frames_ago[index] = static_cast<float>(index) - static_cast<float>(_frame_count - 1u);
+    cpu_milliseconds[index] = record.cpu_milliseconds;
+    gpu_milliseconds[index] = record.gpu_milliseconds;
+  }
+
+  if (!ImPlot::BeginPlot("##frame_history", ImVec2{-1.0f, 180.0f}, ImPlotFlags_NoMenus | ImPlotFlags_NoBoxSelect)) {
+    return;
+  }
+
+  // 15% headroom above the peak, and never less than the 60 fps budget.
+  const auto peak = std::max(std::ranges::max(cpu_milliseconds), std::ranges::max(gpu_milliseconds));
+
+  ImPlot::SetupAxes(nullptr, "ms");
+  ImPlot::SetupAxisLimits(ImAxis_X1, -static_cast<double>(frame_history_size - 1u), 0.0, ImPlotCond_Always);
+  ImPlot::SetupAxisLimits(ImAxis_Y1, 0.0, std::max(peak, 1000.0f / 60.0f) * 1.15, ImPlotCond_Always);
+  ImPlot::SetupLegend(ImPlotLocation_NorthWest);
+
+  // The 60 and 30 fps budgets.
+  constexpr auto budgets = std::array{1000.0 / 60.0, 1000.0 / 30.0};
+
+  ImPlot::SetNextLineStyle(ImVec4{1.0f, 1.0f, 1.0f, 0.25f});
+  ImPlot::PlotInfLines("##budgets", budgets.data(), static_cast<int>(budgets.size()), ImPlotInfLinesFlags_Horizontal);
+
+  ImPlot::PlotLine("CPU frame", frames_ago.data(), cpu_milliseconds.data(), count);
+  ImPlot::PlotLine("GPU", frames_ago.data(), gpu_milliseconds.data(), count);
+
+  if (ImPlot::IsPlotHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+    const auto mouse = ImPlot::GetPlotMousePos();
+    const auto index = std::clamp(std::lround(mouse.x) + static_cast<long>(count - 1), 0l, static_cast<long>(count - 1));
+
+    _selected_frame = first_number + static_cast<std::uint64_t>(index);
+  }
+
+  if (_selected_frame) {
+    const auto selected = std::array{static_cast<double>(*_selected_frame - first_number) - static_cast<double>(count - 1)};
+
+    ImPlot::SetNextLineStyle(ImVec4{1.0f, 0.8f, 0.2f, 1.0f});
+    ImPlot::PlotInfLines("##selected", selected.data(), 1);
+  }
+
+  ImPlot::EndPlot();
+}
+
+auto statistics_panel::_draw_frame_breakdown() -> void {
+  if (_frame_count == 0u) {
+    return;
+  }
+
+  const auto newest = (_frame_first + _frame_count - 1u) % frame_history_size;
+  const auto index = _selected_frame ? (_frame_first + static_cast<std::size_t>(*_selected_frame - _frames[_frame_first].number)) % frame_history_size : newest;
+  const auto& record = _frames[index];
+
+  auto entries = record.entries;
+
+  if (ImGui::BeginTable("##frame_breakdown_table", 4, table_flags | ImGuiTableFlags_Sortable)) {
+    ImGui::TableSetupColumn("Scope", ImGuiTableColumnFlags_DefaultSort);
+    ImGui::TableSetupColumn("Where");
+    ImGui::TableSetupColumn("Time");
+    ImGui::TableSetupColumn("Samples");
+    ImGui::TableHeadersRow();
+
+    if (auto* sort_specs = ImGui::TableGetSortSpecs(); sort_specs && sort_specs->SpecsCount > 0) {
+      const auto& spec = sort_specs->Specs[0];
+      const auto ascending = spec.SortDirection == ImGuiSortDirection_Ascending;
+
+      const auto sort_by = [&](auto key) {
+        std::ranges::sort(entries, [&](const frame_entry& lhs, const frame_entry& rhs) { return ascending ? key(lhs) < key(rhs) : key(rhs) < key(lhs); });
+      };
+
+      switch (spec.ColumnIndex) {
+        case 0: {
+          sort_by([](const frame_entry& entry) -> const std::string& { return entry.name; });
+          break;
+        }
+        case 1: {
+          sort_by([](const frame_entry& entry) { return entry.is_gpu; });
+          break;
+        }
+        case 2: {
+          sort_by([](const frame_entry& entry) { return entry.milliseconds; });
+          break;
+        }
+        case 3: {
+          sort_by([](const frame_entry& entry) { return entry.sample_count; });
+          break;
+        }
+        default: {
+          break;
+        }
+      }
+    }
+
+    for (const auto& entry : entries) {
+      _table_row({entry.name, entry.is_gpu ? "GPU" : "CPU", fmt::format("{:.3f} ms", entry.milliseconds), fmt::format("{}", entry.sample_count)});
+    }
+
+    ImGui::EndTable();
+  }
 }
 
 auto statistics_panel::_draw_memory_tab() -> void {

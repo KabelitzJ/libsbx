@@ -373,7 +373,7 @@ auto draw_fog_volume_gizmo(const sbx::math::matrix4x4& world, const sbx::scenes:
       draw_fog_volume_ring(volume_to_world, sbx::math::vector3::up, sbx::math::vector3::right, sbx::math::vector3::backward, color);
       draw_fog_volume_ring(volume_to_world, sbx::math::vector3::down, sbx::math::vector3::right, sbx::math::vector3::backward, color);
 
-      for (const auto [x, z] : silhouette_points) {
+      for (const auto& [x, z] : silhouette_points) {
         debug_draw.add_line(to_world(x, 1.0f, z), to_world(x, -1.0f, z), color);
       }
 
@@ -382,7 +382,7 @@ auto draw_fog_volume_gizmo(const sbx::math::matrix4x4& world, const sbx::scenes:
     case sbx::scenes::fog_volume_shape::cone: {
       draw_fog_volume_ring(volume_to_world, sbx::math::vector3::down, sbx::math::vector3::right, sbx::math::vector3::backward, color);
 
-      for (const auto [x, z] : silhouette_points) {
+      for (const auto& [x, z] : silhouette_points) {
         debug_draw.add_line(to_world(0.0f, 1.0f, 0.0f), to_world(x, -1.0f, z), color);
       }
 

@@ -303,9 +303,8 @@ struct view_packet {
   // The editor's view or the active camera's: draws the grid, the selection outline and debug lines.
   bool draws_overlays{false};
 
-  assets::environment_map_handle environment{};
-  std::float_t environment_intensity{1.0f};
-  std::float_t ambient_intensity{1.0f};
+  // The camera's override or the scene's active environment, else the defaults.
+  scenes::world_environment environment{};
 }; // struct view_packet
 
 /** @brief Everything the frame draws, extracted once and shared by every view. */

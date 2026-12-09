@@ -486,12 +486,10 @@ auto editor_ui_layer::_new_scene() -> void {
   scenes_module.new_scene();
   scenes_module.apply_pending_operations();
 
-  // The same default content as application.cpp's startup fallback: a play camera with a sky.
-  auto camera = scenes_module.active_scene().active_camera();
-
-  auto& skybox = camera.add_component<sbx::scenes::skybox>();
-  skybox.environment = assets_module.load_environment_map("environments/sky.hdr");
-  skybox.intensity = 1.0f;
+  // The same default content as application.cpp's startup fallback: a play camera and a sky.
+  auto environment_node = scenes_module.active_scene().create_node("World Environment");
+  auto& environment = environment_node.add_component<sbx::scenes::world_environment>();
+  environment.sky.environment = assets_module.load_environment_map("environments/sky.hdr");
 
   _state.clear_selection();
   _state.clear_command_stack();

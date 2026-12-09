@@ -249,6 +249,10 @@ scripting_module::scripting_module() {
   register_internal_call<"RenderSettings_GetOcclusionCulling", &interop::render_settings_get_occlusion_culling>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"RenderSettings_SetOcclusionCulling", &interop::render_settings_set_occlusion_culling>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Camera_GetPostProcess", &interop::camera_get_post_process>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"WorldEnvironment_Get", &interop::world_environment_get>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"WorldEnvironment_Set", &interop::world_environment_set>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"Camera_GetEnvironment", &interop::camera_get_environment>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"Camera_SetEnvironment", &interop::camera_set_environment>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Decal_Get", &interop::decal_get>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Decal_Set", &interop::decal_set>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"ReflectionProbe_Get", &interop::reflection_probe_get>(_core_assembly, "Sbx.Core.InternalCalls");
@@ -1164,6 +1168,7 @@ auto scripting_module::_register_managed_components() -> void {
   interop::register_managed_component<scenes::audio_listener>("Sbx.Core.Components.AudioListener", _core_assembly);
   interop::register_managed_component<scenes::camera>("Sbx.Core.Camera", _core_assembly);
   interop::register_managed_component<scenes::decal>("Sbx.Core.Components.Decal", _core_assembly);
+  interop::register_managed_component<scenes::world_environment>("Sbx.Core.Components.WorldEnvironment", _core_assembly);
   interop::register_managed_component<scenes::reflection_probe>("Sbx.Core.Components.ReflectionProbe", _core_assembly);
   interop::register_managed_component<physics::rigidbody>("Sbx.Core.Physics.Rigidbody", _core_assembly);
   interop::register_managed_component<physics::nav_agent>("Sbx.Core.Physics.NavAgent", _core_assembly);

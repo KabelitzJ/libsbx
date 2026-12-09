@@ -461,16 +461,27 @@ auto scene_renderer_module::_build_packet() -> render_packet {
   return packet;
 }
 
-auto apply_skybox(scenes::node camera_node, view_packet& view) -> void {
-  if (!camera_node.is_valid() || !camera_node.has_component<scenes::skybox>()) {
-    return;
+auto apply_environment(scenes::node camera_node, view_packet& view) -> void {
+  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+  auto& scene = scenes_module.active_scene();
+
+  const auto camera = camera_node.is_valid() ? camera_node.try_get_component<scenes::camera>() : memory::observer_ptr<scenes::camera>{};
+
+  if (camera && camera->environment != math::uuid::nil()) {
+    auto environment_node = scene.find(camera->environment);
+
+    if (environment_node.is_valid()) {
+      if (const auto environment = environment_node.try_get_component<scenes::world_environment>()) {
+        view.environment = *environment;
+        return;
+      }
+    }
   }
 
-  const auto& sky = camera_node.get_component<scenes::skybox>();
-
-  view.environment = sky.environment;
-  view.environment_intensity = sky.intensity;
-  view.ambient_intensity = sky.ambient_intensity;
+  for (auto&& [entity, environment] : scene.query<scenes::world_environment>(ecs::exclude<scenes::inactive>).each()) {
+    view.environment = environment;
+    return;
+  }
 }
 
 auto scene_renderer_module::_extract_views(scenes::scene& scene, render_packet& packet) -> void {
@@ -504,7 +515,7 @@ auto scene_renderer_module::_extract_views(scenes::scene& scene, render_packet& 
     entry.packet.camera.is_active = true;
     entry.packet.rect = scenes::pixel_rect{math::vector2u{0u, 0u}, math::vector2u{job.resolution, job.resolution}};
 
-    apply_skybox(active_camera, entry.packet);
+    apply_environment(active_camera, entry.packet);
   } else if (scene_view.camera_override) {
     _extract_texture_views();
 
@@ -515,7 +526,7 @@ auto scene_renderer_module::_extract_views(scenes::scene& scene, render_packet& 
     entry.packet.rect = scenes::pixel_rect{math::vector2u{0u, 0u}, output_extent};
     entry.packet.draws_overlays = true;
 
-    apply_skybox(active_camera, entry.packet);
+    apply_environment(active_camera, entry.packet);
 
     // The editor camera still uses the scene camera's post processing, so the viewport looks like the game.
     if (active_camera.is_valid()) {
@@ -564,7 +575,7 @@ auto scene_renderer_module::_add_camera_view(scenes::node camera_node, const sce
   entry.packet.rect = rect;
   entry.packet.camera_key = scenes::camera_key(id);
 
-  apply_skybox(camera_node, entry.packet);
+  apply_environment(camera_node, entry.packet);
 
   return entry;
 }

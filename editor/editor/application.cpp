@@ -64,10 +64,13 @@ application::application()
     scene.set_active_camera(play_camera);
   }
 
-  if (!play_camera.has_component<sbx::scenes::skybox>()) {
-    auto& skybox = play_camera.add_component<sbx::scenes::skybox>();
-    skybox.environment = assets_module.load_environment_map("environments/sky.hdr");
-    skybox.intensity = 1.0f;
+  // A default sky for scenes without an environment.
+  auto environments = scene.query<sbx::scenes::world_environment>();
+
+  if (environments.begin() == environments.end()) {
+    auto environment_node = scene.create_node("World Environment");
+    auto& environment = environment_node.add_component<sbx::scenes::world_environment>();
+    environment.sky.environment = assets_module.load_environment_map("environments/sky.hdr");
   }
 }
 

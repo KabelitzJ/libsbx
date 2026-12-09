@@ -112,8 +112,8 @@ auto component_entries() -> const std::vector<component_entry>& {
     make_entry<sbx::scenes::reflection_probe>(ICON_MDI_MIRROR, "Reflection Probe", "3D", 0,
       [](const component_entry&, editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n) { draw_reflection_probe_section(s, t, n); }),
 
-    make_entry<sbx::scenes::skybox>(ICON_MDI_EARTH, "Skybox", "3D", 0,
-      [](const component_entry&, editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n) { draw_skybox_section(s, t, n); }),
+    make_entry<sbx::scenes::world_environment>(ICON_MDI_EARTH, "World Environment", "3D", 0,
+      [](const component_entry&, editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n) { draw_world_environment_section(s, t, n); }),
 
     make_entry<sbx::particles::particle_effect>(ICON_MDI_FIREWORK, "Particle Effect", "3D", 0,
       [](const component_entry&, editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n) { draw_particle_effect_instance_section(s, t, n); }),

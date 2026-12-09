@@ -24,7 +24,7 @@ enum class [[=reflection::named]] post_anti_aliasing : std::uint8_t {
 
 /**
  * @brief Everything the renderer does to a camera's lit image before the UI, one section per
- * effect. New effects (depth of field, colour grading, fog, ambient occlusion) each get their own
+ * effect. New effects (depth of field, colour grading, ambient occlusion) each get their own
  * section here, off or neutral by default, so a scene only ever gets what it asks for -- a game's
  * look is data (this struct, and whatever script drives it), never baked into the engine.
  *
@@ -75,23 +75,6 @@ struct post_process_settings {
   }; // struct color_grading_settings
 
   /**
-   * @brief Exponential height fog, applied in tonemap_pass from the depth buffer: density per world
-   * unit at base_height, thinning by e per 1 / height_falloff units above it (0 = the same at every
-   * height), starting start units from the camera, never more opaque than max_opacity. color is
-   * linear. The sky (nothing in the depth buffer) only gets it with affects_sky.
-   */
-  struct fog_settings {
-    bool enabled{false};
-    math::color color{0.6f, 0.7f, 0.8f, 1.0f};
-    std::float_t density{0.01f};
-    std::float_t start{0.0f};
-    std::float_t height_falloff{0.0f};
-    std::float_t base_height{0.0f};
-    std::float_t max_opacity{1.0f};
-    bool affects_sky{false};
-  }; // struct fog_settings
-
-  /**
    * @brief Screen-space ambient occlusion (ambient_occlusion_pass, from the depth buffer at half
    * resolution): darkens ambient and environment light where nearby geometry blocks it -- creases,
    * contact, under trees. radius is the reach in world units; intensity scales the darkening.
@@ -108,7 +91,6 @@ struct post_process_settings {
   post_anti_aliasing anti_aliasing{post_anti_aliasing::none};
   bloom_settings bloom{};
   ambient_occlusion_settings ambient_occlusion{};
-  fog_settings fog{};
   depth_of_field_settings depth_of_field{};
   color_grading_settings color_grading{};
 }; // struct post_process_settings

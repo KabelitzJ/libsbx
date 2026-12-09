@@ -120,6 +120,7 @@ struct frame_data {
   graphics::buffer::address_type probe_address;
   std::uint32_t probe_count;
   std::uint32_t probe_padding;
+  math::vector4 ambient_color;
 }; // struct frame_data
 
 // A detail level is used while its simplification error stays under this many pixels on screen, times the project's LOD bias.
@@ -455,15 +456,27 @@ auto render_view::record(render_context& context, const scene_frame& scene) -> v
   context.prefiltered_index = 0xFFFFFFFFu;
   context.prefiltered_mip_count = 0u;
 
-  if (view.environment.is_valid() && assets_module.is_resident(view.environment)) {
-    context.environment_index = view.environment->radiance_index();
-    context.irradiance_index = view.environment->irradiance_index();
-    context.prefiltered_index = view.environment->prefiltered_index();
-    context.prefiltered_mip_count = view.environment->prefiltered_mip_count();
+  const auto& environment = view.environment;
+  const auto& sky = environment.sky.environment;
+
+  if (sky.is_valid() && assets_module.is_resident(sky)) {
+    context.environment_index = sky->radiance_index();
+
+    if (environment.ambient_source == scenes::environment_ambient_source::sky) {
+      context.irradiance_index = sky->irradiance_index();
+    }
+
+    if (environment.reflection_source == scenes::environment_reflection_source::sky) {
+      context.prefiltered_index = sky->prefiltered_index();
+      context.prefiltered_mip_count = sky->prefiltered_mip_count();
+    }
   }
 
-  context.environment_intensity = view.environment_intensity;
-  context.ambient_intensity = view.ambient_intensity;
+  const auto has_ambient = environment.ambient_source != scenes::environment_ambient_source::disabled;
+
+  context.ambient_color = has_ambient ? environment.ambient_color : math::color{0.0f, 0.0f, 0.0f, 1.0f};
+  context.environment_intensity = environment.sky.intensity;
+  context.ambient_intensity = environment.ambient_intensity;
   context.extent = _target_extent;
   context.depth = _depth_image;
   context.scene_depth = _scene_depth_image;
@@ -1032,6 +1045,7 @@ auto render_view::_prepare_frame(render_context& context, const scene_frame& sce
   data.prefiltered_mip_count = context.prefiltered_mip_count;
   data.environment_intensity = context.environment_intensity;
   data.ambient_intensity = context.ambient_intensity;
+  data.ambient_color = math::vector4{context.ambient_color.r(), context.ambient_color.g(), context.ambient_color.b(), 1.0f};
   data.directional_light_count = directional_light_count;
   data.cluster_scale = cluster_scale;
   data.cluster_range_address = _cluster_range_addresses[context.slot];

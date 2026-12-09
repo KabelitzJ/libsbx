@@ -99,10 +99,18 @@ auto skybox_pass::execute(render_context& context, std::uint32_t /*group*/) -> v
   context.command_buffer->bind_pipeline(*_pipeline);
 
   const auto& camera = context.view->camera;
+  const auto& environment = context.view->environment;
+
+  const auto shows_environment = camera.clear_mode == scenes::camera_clear_mode::environment;
 
   // Drawn behind everything at the far plane, so it fills exactly what a clear to this background would.
-  const auto uses_environment = camera.clear_mode == scenes::camera_clear_mode::skybox && context.environment_index != 0xFFFFFFFFu;
-  const auto background = camera.clear_mode == scenes::camera_clear_mode::transparent ? math::color{0.0f, 0.0f, 0.0f, 0.0f} : camera.background_color;
+  const auto uses_environment = shows_environment && environment.background == scenes::environment_background::sky && context.environment_index != 0xFFFFFFFFu;
+
+  auto background = shows_environment ? environment.background_color : camera.background_color;
+
+  if (camera.clear_mode == scenes::camera_clear_mode::transparent) {
+    background = math::color{0.0f, 0.0f, 0.0f, 0.0f};
+  }
 
   auto values = skybox_push{context.inverse_view_projection, math::vector4{camera.position, 1.0f}, context.environment_index, context.sampler_index, context.environment_intensity, uses_environment ? 1u : 0u, background};
 

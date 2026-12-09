@@ -371,7 +371,7 @@ private:
   [[nodiscard]] auto _build_packet() -> render_packet;
 
   /**
-   * @brief Lists this frame's views (a cubemap capture face, the editor's camera, or every screen camera, each with its rectangle and skybox), and fills the debug draw and canvas lists and the frame times.
+   * @brief Lists this frame's views (a cubemap capture face, the editor's camera, or every screen camera, each with its rectangle and environment), and fills the debug draw and canvas lists and the frame times.
    *
    * @param scene The active scene.
    * @param packet The packet being built.

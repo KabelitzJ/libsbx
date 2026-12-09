@@ -32,7 +32,7 @@ struct camera_data {
   std::float_t far_plane{1000.0f};
   layer_mask culling_mask{};
   bool render_shadows{true};
-  camera_clear_mode clear_mode{camera_clear_mode::skybox};
+  camera_clear_mode clear_mode{camera_clear_mode::environment};
   math::color background_color{0.05f, 0.05f, 0.08f, 1.0f};
   math::vector4 viewport{0.0f, 0.0f, 1.0f, 1.0f};
   post_process_settings post_process{};
@@ -159,7 +159,7 @@ struct view_state {
   math::vector2u viewport_extent{0u, 0u}; // the editor's Viewport panel size, or {0, 0} for the swapchain extent
   math::vector2 viewport_offset{0.0f, 0.0f}; // the viewport's top-left corner in window space; mouse input is window space, UI is viewport space
   math::vector2u target_extent{0u, 0u}; // the screen extent the last prepared frame renders at, which camera viewports divide; {0, 0} before the first frame
-  std::optional<camera_data> camera_override{}; // e.g. the editor's fly camera; the environment and skybox still come from the scene's active camera
+  std::optional<camera_data> camera_override{}; // e.g. the editor's fly camera; the environment and post processing still come from the scene's active camera
   math::uuid inset_camera{math::uuid::nil()}; // a scene camera also rendered off screen beside the override, e.g. the editor's camera inset; nil for none
   math::vector2u inset_extent{0u, 0u}; // the size inset_camera renders at
 }; // struct view_state

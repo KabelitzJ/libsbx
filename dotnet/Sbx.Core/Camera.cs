@@ -16,7 +16,9 @@ namespace Sbx.Core
   /** Declaration order matches scenes::camera_clear_mode. */
   public enum CameraClearMode
   {
-    Skybox = 0,
+    /** The environment's sky or background color. */
+    Environment = 0,
+    /** BackgroundColor, still lit by the environment. */
     Color = 1,
     Transparent = 2,
   }
@@ -159,6 +161,13 @@ namespace Sbx.Core
     {
       get => (CameraClearMode)Settings.ClearMode;
       set { var settings = Settings; settings.ClearMode = (uint)value; Settings = settings; }
+    }
+
+    /** The node whose WorldEnvironment this camera uses instead of the scene's, or null for the scene's. */
+    public Node? Environment
+    {
+      get { unsafe { return Node.Get(InternalCalls.Camera_GetEnvironment(UUID)); } }
+      set { unsafe { InternalCalls.Camera_SetEnvironment(UUID, value?.UUID ?? 0); } }
     }
 
     public Color BackgroundColor

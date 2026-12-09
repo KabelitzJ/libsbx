@@ -210,6 +210,7 @@ struct frame_data {
   probe_data* probes;              // most important first
   uint probe_count;
   uint probe_padding;
+  float4 ambient_color;            // rgb: the ambient light where irradiance_index is unset (the environment's ambient color, or 0 with ambient disabled)
 }; // struct frame_data
 
 // Whether the camera draws nodes on layer.

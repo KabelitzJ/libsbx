@@ -913,6 +913,98 @@ auto interop::debug_draw_wire_circle(math::vector3* center, math::vector3* norma
   debug_draw.add_wire_circle(*center, *normal, radius, *color);
 }
 
+auto interop::world_environment_get(std::uint64_t uuid, world_environment_data* out_value) -> void {
+  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+  auto& scene = scenes_module.active_scene();
+
+  auto node = scene.find(math::uuid::from_value(uuid));
+
+  if (!node.is_valid() || !out_value || !node.has_component<scenes::world_environment>()) {
+    utility::logger<"scripting">::error("WorldEnvironment: node {} has no world environment", uuid);
+    return;
+  }
+
+  const auto& environment = node.get_component<scenes::world_environment>();
+  const auto& fog = environment.fog;
+
+  *out_value = world_environment_data{
+    .background = static_cast<std::uint32_t>(environment.background),
+    .background_color = environment.background_color,
+    .sky_intensity = environment.sky.intensity,
+    .ambient_source = static_cast<std::uint32_t>(environment.ambient_source),
+    .ambient_color = environment.ambient_color,
+    .ambient_intensity = environment.ambient_intensity,
+    .reflection_source = static_cast<std::uint32_t>(environment.reflection_source),
+    .fog_enabled = fog.enabled ? 1u : 0u,
+    .fog_color = fog.color,
+    .fog_density = fog.density,
+    .fog_start = fog.start,
+    .fog_height_falloff = fog.height_falloff,
+    .fog_base_height = fog.base_height,
+    .fog_max_opacity = fog.max_opacity,
+    .fog_affects_sky = fog.affects_sky ? 1u : 0u
+  };
+}
+
+auto interop::world_environment_set(std::uint64_t uuid, const world_environment_data* value) -> void {
+  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+  auto& scene = scenes_module.active_scene();
+
+  auto node = scene.find(math::uuid::from_value(uuid));
+
+  if (!node.is_valid() || !value || !node.has_component<scenes::world_environment>()) {
+    utility::logger<"scripting">::error("WorldEnvironment: node {} has no world environment", uuid);
+    return;
+  }
+
+  auto& environment = node.get_component<scenes::world_environment>();
+  auto& fog = environment.fog;
+
+  environment.background = value->background == 1u ? scenes::environment_background::color : scenes::environment_background::sky;
+  environment.background_color = value->background_color;
+  environment.sky.intensity = std::max(value->sky_intensity, 0.0f);
+  environment.ambient_source = static_cast<scenes::environment_ambient_source>(std::min(value->ambient_source, 2u));
+  environment.ambient_color = value->ambient_color;
+  environment.ambient_intensity = std::max(value->ambient_intensity, 0.0f);
+  environment.reflection_source = value->reflection_source == 1u ? scenes::environment_reflection_source::disabled : scenes::environment_reflection_source::sky;
+  fog.enabled = value->fog_enabled != 0u;
+  fog.color = value->fog_color;
+  fog.density = std::max(value->fog_density, 0.0f);
+  fog.start = value->fog_start;
+  fog.height_falloff = std::max(value->fog_height_falloff, 0.0f);
+  fog.base_height = value->fog_base_height;
+  fog.max_opacity = std::clamp(value->fog_max_opacity, 0.0f, 1.0f);
+  fog.affects_sky = value->fog_affects_sky != 0u;
+}
+
+auto interop::camera_get_environment(std::uint64_t uuid) -> std::uint64_t {
+  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+  auto& scene = scenes_module.active_scene();
+
+  auto node = scene.find(math::uuid::from_value(uuid));
+
+  if (!node.is_valid() || !node.has_component<scenes::camera>()) {
+    utility::logger<"scripting">::error("Camera: node {} has no camera", uuid);
+    return 0u;
+  }
+
+  return node.get_component<scenes::camera>().environment.value();
+}
+
+auto interop::camera_set_environment(std::uint64_t uuid, std::uint64_t environment) -> void {
+  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+  auto& scene = scenes_module.active_scene();
+
+  auto node = scene.find(math::uuid::from_value(uuid));
+
+  if (!node.is_valid() || !node.has_component<scenes::camera>()) {
+    utility::logger<"scripting">::error("Camera: node {} has no camera", uuid);
+    return;
+  }
+
+  node.get_component<scenes::camera>().environment = math::uuid::from_value(environment);
+}
+
 auto interop::decal_get(std::uint64_t uuid, decal_component_data* out_value) -> void {
   auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
 

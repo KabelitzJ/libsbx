@@ -135,7 +135,7 @@ auto tonemap_pass::execute(render_context& context, std::uint32_t /*group*/) -> 
   const auto& grading = post.color_grading;
   const auto band = dof.mode == scenes::post_process_settings::depth_of_field_settings::focus_mode::screen_band;
 
-  const auto& fog = post.fog;
+  const auto& fog = context.view->environment.fog;
 
   auto values = tonemap_push{
     .frame_address = context.frame_address,

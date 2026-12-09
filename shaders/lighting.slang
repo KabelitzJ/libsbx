@@ -356,7 +356,7 @@ lighting_output evaluate_lit_surface<let ReceivesShadows : bool>(lighting_input 
 
   probe_lighting probes = sample_reflection_probes(input, cluster, n, reflection, s.roughness);
 
-  float3 irradiance = (input.frame_data.irradiance_index != 0xFFFFFFFF) ? cubes[input.frame_data.irradiance_index].Sample(sampler, n).rgb : float3(0.03);
+  float3 irradiance = (input.frame_data.irradiance_index != 0xFFFFFFFF) ? cubes[input.frame_data.irradiance_index].Sample(sampler, n).rgb : input.frame_data.ambient_color.rgb;
   irradiance = probes.irradiance + (1.0 - probes.weight) * irradiance;
 
   float3 diffuse = irradiance * s.albedo / pi;

@@ -702,6 +702,7 @@ target_compile_definitions(
     $<$<BOOL:${SBX_ENABLE_PROFILING}>:SBX_ENABLE_PROFILING>
     $<$<BOOL:${SBX_TRACK_MEMORY}>:SBX_TRACK_MEMORY>
     $<$<BOOL:${SBX_PREFER_CPU_DEVICE}>:SBX_PREFER_CPU_DEVICE>
+    $<$<PLATFORM_ID:Windows>:NOMINMAX>
 )
 
 target_compile_options(libsbx PUBLIC $<$<COMPILE_LANG_AND_ID:CXX,GNU>:-freflection>)

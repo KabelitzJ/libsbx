@@ -57,19 +57,6 @@ namespace Sbx.Core
     public float Contrast;
     public float Saturation;
 
-    private uint _fogEnabled;
-    /** Linear. */
-    public Color FogColor;
-    /** Per world unit, at FogBaseHeight. */
-    public float FogDensity;
-    /** World units from the camera before the fog begins. */
-    public float FogStart;
-    /** Thins by e per 1 / FogHeightFalloff units above FogBaseHeight; 0 = the same at every height. */
-    public float FogHeightFalloff;
-    public float FogBaseHeight;
-    public float FogMaxOpacity;
-    private uint _fogAffectsSky;
-
     private uint _ambientOcclusionEnabled;
     /** World units: how far away geometry still darkens a point. */
     public float AmbientOcclusionRadius;
@@ -89,18 +76,6 @@ namespace Sbx.Core
     {
       get => _ambientOcclusionEnabled != 0;
       set => _ambientOcclusionEnabled = value ? 1u : 0u;
-    }
-
-    public bool FogEnabled
-    {
-      get => _fogEnabled != 0;
-      set => _fogEnabled = value ? 1u : 0u;
-    }
-
-    public bool FogAffectsSky
-    {
-      get => _fogAffectsSky != 0;
-      set => _fogAffectsSky = value ? 1u : 0u;
     }
 
     public bool BloomEnabled

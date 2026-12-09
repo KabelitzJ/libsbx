@@ -111,7 +111,7 @@ auto draw_camera_section(editor_state& state, sbx::scenes::scene& target, sbx::s
     ImGui::SetTooltip("Whether this camera shows the sun's shadows. Point and spot light shadows always show.");
   }
 
-  static constexpr auto clear_mode_labels = std::array<const char*, 3u>{"Skybox", "Color", "Transparent"};
+  static constexpr auto clear_mode_labels = std::array<const char*, 3u>{"Environment", "Color", "Transparent"};
 
   auto clear_mode_index = static_cast<int>(camera.clear_mode);
 
@@ -122,13 +122,48 @@ auto draw_camera_section(editor_state& state, sbx::scenes::scene& target, sbx::s
   bracket_edit(state, target, node, camera, pending, "Edit Camera");
 
   if (ImGui::IsItemHovered()) {
-    ImGui::SetTooltip("What the camera shows where nothing is drawn. Skybox uses the camera's Skybox component, or the background color without one. Transparent shows the cameras below it.");
+    ImGui::SetTooltip("What the camera shows where nothing is drawn. Environment shows the environment's sky or background color. Color shows the background color below, still lit by the environment. Transparent shows the cameras below it.");
   }
 
-  ImGui::BeginDisabled(camera.clear_mode == sbx::scenes::camera_clear_mode::transparent);
+  ImGui::BeginDisabled(camera.clear_mode != sbx::scenes::camera_clear_mode::color);
   draw_color_field("Background", camera.background_color);
   bracket_edit(state, target, node, camera, pending, "Edit Camera");
   ImGui::EndDisabled();
+
+  {
+    auto current_label = std::string{"(Scene)"};
+
+    if (camera.environment != sbx::math::uuid::nil()) {
+      auto environment_node = target.find(camera.environment);
+
+      current_label = environment_node.is_valid() ? environment_node.name().str() : std::string{"(Missing)"};
+    }
+
+    if (ImGui::BeginCombo("Environment", current_label.c_str())) {
+      if (ImGui::Selectable("(Scene)", camera.environment == sbx::math::uuid::nil())) {
+        const auto before = camera;
+        camera.environment = sbx::math::uuid::nil();
+        state.push_command(target, std::make_unique<modify_component_command<sbx::scenes::camera>>(node.id(), before, camera, "Edit Camera"));
+      }
+
+      for (auto&& [entity, environment] : target.query<sbx::scenes::world_environment>().each()) {
+        auto environment_node = target.node_of(entity);
+        const auto label = environment_node.name().str();
+
+        if (ImGui::Selectable(label.c_str(), environment_node.id() == camera.environment)) {
+          const auto before = camera;
+          camera.environment = environment_node.id();
+          state.push_command(target, std::make_unique<modify_component_command<sbx::scenes::camera>>(node.id(), before, camera, "Edit Camera"));
+        }
+      }
+
+      ImGui::EndCombo();
+    }
+
+    if (ImGui::IsItemHovered()) {
+      ImGui::SetTooltip("The World Environment this camera uses instead of the scene's.");
+    }
+  }
 
   ImGui::DragInt("Priority", &camera.priority, 0.1f);
   bracket_edit(state, target, node, camera, pending, "Edit Camera");
@@ -231,28 +266,6 @@ auto draw_camera_section(editor_state& state, sbx::scenes::scene& target, sbx::s
   if (ImGui::SliderInt("AO Samples", &ao_samples, 1, 32)) {
     ao.samples = static_cast<std::uint32_t>(ao_samples);
   }
-  bracket_edit(state, target, node, camera, pending, "Edit Camera");
-  ImGui::EndDisabled();
-
-  auto& fog = post.fog;
-
-  ImGui::Checkbox("Fog", &fog.enabled);
-  bracket_edit(state, target, node, camera, pending, "Edit Camera");
-
-  ImGui::BeginDisabled(!fog.enabled);
-  draw_color_field("Fog Color", fog.color);
-  bracket_edit(state, target, node, camera, pending, "Edit Camera");
-  ImGui::DragFloat("Fog Density", &fog.density, 0.0005f, 0.0f, 1.0f, "%.4f");
-  bracket_edit(state, target, node, camera, pending, "Edit Camera");
-  ImGui::DragFloat("Fog Start", &fog.start, 0.1f, 0.0f, 100000.0f);
-  bracket_edit(state, target, node, camera, pending, "Edit Camera");
-  ImGui::DragFloat("Fog Height Falloff", &fog.height_falloff, 0.001f, 0.0f, 10.0f, "%.3f");
-  bracket_edit(state, target, node, camera, pending, "Edit Camera");
-  ImGui::DragFloat("Fog Base Height", &fog.base_height, 0.1f, -100000.0f, 100000.0f);
-  bracket_edit(state, target, node, camera, pending, "Edit Camera");
-  ImGui::DragFloat("Fog Max Opacity", &fog.max_opacity, 0.01f, 0.0f, 1.0f);
-  bracket_edit(state, target, node, camera, pending, "Edit Camera");
-  ImGui::Checkbox("Fog Affects Sky", &fog.affects_sky);
   bracket_edit(state, target, node, camera, pending, "Edit Camera");
   ImGui::EndDisabled();
 
@@ -1368,32 +1381,18 @@ auto draw_reflection_probe_section(editor_state& state, sbx::scenes::scene& targ
   }
 }
 
-auto draw_skybox_section(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node) -> void {
-  if (!draw_component_header<sbx::scenes::skybox>(state, target, node, ICON_MDI_EARTH, "Skybox")) {
-    return;
+auto draw_world_environment_section(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node) -> void {
+  draw_reflected_section<sbx::scenes::world_environment>(state, target, node, ICON_MDI_EARTH, "World Environment");
+
+  auto active_count = 0;
+
+  for (auto&& [entity, environment] : target.query<sbx::scenes::world_environment>(sbx::ecs::exclude<sbx::scenes::inactive>).each()) {
+    ++active_count;
   }
 
-  auto& sky = node.get_component<sbx::scenes::skybox>();
-  static auto pending = std::optional<sbx::scenes::skybox>{};
-
-  {
-    const auto before = sky;
-
-    if (draw_property_row("Environment", [&] { return draw_environment_map_picker(state, "##skybox_environment_picker", sky.environment); })) {
-      state.push_command(target, std::make_unique<modify_component_command<sbx::scenes::skybox>>(node.id(), before, sky, "Edit Skybox"));
-    }
+  if (active_count > 1) {
+    ImGui::TextColored(ImVec4{1.0f, 0.6f, 0.2f, 1.0f}, ICON_MDI_ALERT " %d active World Environments: the scene uses the first. A camera can pick one with its Environment field.", active_count);
   }
-
-  if (sky.environment.is_valid()) {
-    const auto* environment = sky.environment.get();
-    const auto is_baked = environment->radiance_index() != sbx::assets::environment_map::invalid_index && environment->irradiance_index() != sbx::assets::environment_map::invalid_index && environment->prefiltered_index() != sbx::assets::environment_map::invalid_index;
-    ImGui::LabelText("Baked", "%s", is_baked ? "Yes" : "No");
-  }
-
-  ImGui::DragFloat("Background Intensity", &sky.intensity, 0.05f, 0.0f, 100.0f);
-  bracket_edit(state, target, node, sky, pending, "Edit Skybox");
-  ImGui::DragFloat("Ambient Intensity", &sky.ambient_intensity, 0.05f, 0.0f, 100.0f);
-  bracket_edit(state, target, node, sky, pending, "Edit Skybox");
 }
 
 auto draw_particle_effect_instance_section(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node) -> void {

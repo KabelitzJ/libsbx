@@ -245,10 +245,11 @@ enum class [[=reflection::named]] camera_projection : std::uint8_t {
   orthographic
 }; // enum class camera_projection
 
+/** @brief What a camera draws behind the scene. */
 enum class [[=reflection::named]] camera_clear_mode : std::uint8_t {
-  skybox,
-  color,
-  transparent
+  environment, // the environment's background: its sky, or its background color
+  color, // the camera's background_color, lit by the same environment
+  transparent // nothing, so lower cameras show through
 }; // enum class camera_clear_mode
 
 enum class [[=reflection::named]] camera_render_mode : std::uint8_t {
@@ -264,8 +265,9 @@ struct camera {
   std::float_t far_plane{1000.0f};
   layer_mask culling_mask{}; // the layers whose nodes this camera draws and takes sun shadows from; lights, and point and spot light shadows, ignore it
   bool render_shadows{true}; // whether this camera renders the sun's shadow cascades
-  camera_clear_mode clear_mode{camera_clear_mode::skybox}; // skybox shows background_color where no skybox is set; transparent lets lower cameras show through
-  math::color background_color{0.05f, 0.05f, 0.08f, 1.0f};
+  camera_clear_mode clear_mode{camera_clear_mode::environment};
+  math::color background_color{0.05f, 0.05f, 0.08f, 1.0f}; // the background with clear_mode color
+  [[=node_reference]] math::uuid environment{}; // a node whose world_environment this camera uses instead of the scene's; nil for the scene's
   std::int32_t priority{0}; // cameras draw to the screen in ascending priority, so a higher one lands on top
   math::vector4 viewport{0.0f, 0.0f, 1.0f, 1.0f}; // the normalized screen rectangle drawn to: x, y from the top left, then width and height
   assets::texture2d_handle target{}; // a render texture drawn into instead of the screen, at its own size; viewport is then ignored
@@ -572,11 +574,65 @@ struct reflection_probe {
   assets::environment_map_handle baked{};
 }; // struct reflection_probe
 
-struct skybox {
-  assets::environment_map_handle environment{};
-  std::float_t intensity{1.0f}; // Visible sky background brightness only.
-  std::float_t ambient_intensity{1.0f}; // Scales the IBL diffuse+specular ambient term added to every surface, independent of the background's own brightness.
-}; // struct skybox
+/** @brief What a world_environment shows behind the scene. */
+enum class [[=reflection::named]] environment_background : std::uint8_t {
+  sky,
+  color
+}; // enum class environment_background
+
+/** @brief Where the ambient light on every surface comes from. */
+enum class [[=reflection::named]] environment_ambient_source : std::uint8_t {
+  sky,
+  color,
+  disabled
+}; // enum class environment_ambient_source
+
+/** @brief Where the reflections on every surface come from, outside reflection probes. */
+enum class [[=reflection::named]] environment_reflection_source : std::uint8_t {
+  sky,
+  disabled
+}; // enum class environment_reflection_source
+
+/**
+ * @brief How the world around the scene looks and lights it: background, sky, ambient light, reflections and fog.
+ *
+ * A scene uses the first active one it has; a camera can name another in camera::environment.
+ */
+struct world_environment {
+  /** @brief The sky shown as background and used for ambient light and reflections. */
+  struct sky_settings {
+    assets::environment_map_handle environment{};
+    [[=reflection::range(0.0f, 16.0f), =reflection::step(0.01f)]] std::float_t intensity{1.0f}; // the visible background's brightness only
+  }; // struct sky_settings
+
+  /**
+   * @brief Exponential height fog, applied in tonemap_pass from the depth buffer.
+   *
+   * Density is per world unit at base_height, thinning by e per 1 / height_falloff units above it (0 is the same at every height).
+   * It starts start units from the camera and is never more opaque than max_opacity.
+   * color is linear.
+   * The sky (nothing in the depth buffer) only gets it with affects_sky.
+   */
+  struct fog_settings {
+    bool enabled{false};
+    math::color color{0.6f, 0.7f, 0.8f, 1.0f};
+    [[=reflection::range(0.0f, 1.0f), =reflection::step(0.0001f)]] std::float_t density{0.01f};
+    [[=reflection::min(0.0f), =reflection::step(0.1f)]] std::float_t start{0.0f};
+    [[=reflection::range(0.0f, 10.0f), =reflection::step(0.001f)]] std::float_t height_falloff{0.0f};
+    [[=reflection::step(0.1f)]] std::float_t base_height{0.0f};
+    [[=reflection::range(0.0f, 1.0f), =reflection::step(0.01f)]] std::float_t max_opacity{1.0f};
+    bool affects_sky{false};
+  }; // struct fog_settings
+
+  environment_background background{environment_background::sky};
+  math::color background_color{0.05f, 0.05f, 0.08f, 1.0f}; // with background color, or a sky without an environment map
+  sky_settings sky{};
+  environment_ambient_source ambient_source{environment_ambient_source::sky};
+  math::color ambient_color{0.03f, 0.03f, 0.03f, 1.0f}; // with ambient_source color, or sky without an environment map
+  [[=reflection::range(0.0f, 16.0f), =reflection::step(0.01f)]] std::float_t ambient_intensity{1.0f}; // scales ambient light and sky reflections
+  environment_reflection_source reflection_source{environment_reflection_source::sky};
+  fog_settings fog{};
+}; // struct world_environment
 
 enum class [[=reflection::named]] audio_playback_state : std::uint8_t {
   stopped,

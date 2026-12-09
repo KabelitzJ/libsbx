@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <meta>
 #include <optional>
@@ -146,17 +147,131 @@ struct reflected_edit {
   std::string label;
 }; // struct reflected_edit
 
+/** @brief A member's inspector bounds and step, from its reflection::range, reflection::min, reflection::max and reflection::step annotations. */
+struct reflected_limits {
+  std::optional<std::float_t> min;
+  std::optional<std::float_t> max;
+  std::optional<std::float_t> step;
+}; // struct reflected_limits
+
 /**
- * @brief The member's reflection::range annotation, if it has one.
+ * @brief The member's first annotation of type @p Annotation, if it has one.
+ *
+ * @tparam Annotation The annotation type.
  *
  * @param member The member.
  *
- * @return The range, if annotated.
+ * @return The annotation, if present.
  */
-consteval auto reflected_range_of(std::meta::info member) -> std::optional<sbx::reflection::range_t> {
-  const auto ranges = std::meta::annotations_of_with_type(member, ^^sbx::reflection::range_t);
+template<typename Annotation>
+consteval auto reflected_annotation_of(std::meta::info member) -> std::optional<Annotation> {
+  const auto annotations = std::meta::annotations_of_with_type(member, ^^Annotation);
 
-  return ranges.empty() ? std::nullopt : std::optional{std::meta::extract<sbx::reflection::range_t>(ranges.front())};
+  return annotations.empty() ? std::nullopt : std::optional{std::meta::extract<Annotation>(annotations.front())};
+}
+
+/**
+ * @brief The member's bounds and step; reflection::min and reflection::max override either side of reflection::range.
+ *
+ * @param member The member.
+ *
+ * @return The limits, each side empty when not annotated.
+ */
+consteval auto reflected_limits_of(std::meta::info member) -> reflected_limits {
+  auto result = reflected_limits{};
+
+  if (const auto range = reflected_annotation_of<sbx::reflection::range_t>(member)) {
+    result.min = range->min;
+    result.max = range->max;
+  }
+
+  if (const auto min = reflected_annotation_of<sbx::reflection::min_t>(member)) {
+    result.min = min->value;
+  }
+
+  if (const auto max = reflected_annotation_of<sbx::reflection::max_t>(member)) {
+    result.max = max->value;
+  }
+
+  if (const auto step = reflected_annotation_of<sbx::reflection::step_t>(member)) {
+    result.step = step->value;
+  }
+
+  return result;
+}
+
+/**
+ * @brief Rounds @p value to the nearest multiple of the step, counted from the lower bound (or 0), then clamps it to the bounds and to what @p Type can hold.
+ *
+ * Computes in double, which holds every float and every 32-bit integer exactly.
+ *
+ * @tparam Type The field's numeric type.
+ *
+ * @param value The value.
+ * @param limits The member's limits; without a positive step the value is only clamped.
+ *
+ * @return The snapped value.
+ */
+template<typename Type>
+requires (std::integral<Type> || std::floating_point<Type>)
+auto snap_to_limits(Type value, const reflected_limits& limits) -> Type {
+  auto result = static_cast<std::double_t>(value);
+
+  if (limits.step && *limits.step > 0.0f) {
+    const auto origin = static_cast<std::double_t>(limits.min.value_or(0.0f));
+    const auto step = static_cast<std::double_t>(*limits.step);
+
+    result = origin + std::round((result - origin) / step) * step;
+  }
+
+  if (limits.min) {
+    result = std::max(result, static_cast<std::double_t>(*limits.min));
+  }
+
+  if (limits.max) {
+    result = std::min(result, static_cast<std::double_t>(*limits.max));
+  }
+
+  return static_cast<Type>(std::clamp(result, static_cast<std::double_t>(std::numeric_limits<Type>::lowest()), static_cast<std::double_t>(std::numeric_limits<Type>::max())));
+}
+
+/**
+ * @brief Snaps every component of a float vector with snap_to_limits.
+ *
+ * @tparam Size The component count.
+ *
+ * @param values The components, snapped in place.
+ * @param limits The member's limits.
+ */
+template<std::size_t Size>
+auto snap_to_limits(std::array<std::float_t, Size>& values, const reflected_limits& limits) -> void {
+  for (auto& component : values) {
+    component = snap_to_limits(component, limits);
+  }
+}
+
+/**
+ * @brief The printf format showing a float with as many decimals as its step has, at most 6; "%.3f" without a step.
+ *
+ * @param step The member's step, if annotated.
+ *
+ * @return The format string.
+ */
+inline auto step_format(std::optional<std::float_t> step) -> std::string {
+  if (!step || *step <= 0.0f) {
+    return "%.3f";
+  }
+
+  auto decimals = 0;
+  auto scaled = static_cast<double>(*step);
+
+  // Shift the decimal point until the step is a whole number, with a tolerance relative to the step so float noise doesn't add digits.
+  while (decimals < 6 && (std::round(scaled) == 0.0 || std::abs(scaled - std::round(scaled)) > 1e-3 * std::abs(scaled))) {
+    scaled *= 10.0;
+    ++decimals;
+  }
+
+  return fmt::format("%.{}f", decimals);
 }
 
 /**
@@ -204,14 +319,16 @@ auto draw_reflected_members(reflected_edit<Component>& edit, Struct& value, cons
  * @param edit The edit target.
  * @param label The field label.
  * @param value The field.
- * @param range The field's bounds, if annotated.
+ * @param limits The field's bounds and step, each empty when not annotated.
  * @param texture_format The format a texture field is loaded in.
  */
 template<typename Component, typename Type>
-auto draw_reflected_value(reflected_edit<Component>& edit, const char* label, Type& value, std::optional<sbx::reflection::range_t> range, sbx::graphics::format texture_format) -> void {
-  const auto min = range ? range->min : 0.0f;
-  const auto max = range ? range->max : 0.0f;
-  const auto speed = range ? std::min(0.05f, (max - min) * 0.005f) : 0.05f;
+auto draw_reflected_value(reflected_edit<Component>& edit, const char* label, Type& value, const reflected_limits& limits, sbx::graphics::format texture_format) -> void {
+  // ImGui treats min >= max as unbounded, so a missing side becomes the float limit when the other side is set.
+  const auto is_bounded = limits.min || limits.max;
+  const auto min = limits.min.value_or(is_bounded ? std::numeric_limits<std::float_t>::lowest() : 0.0f);
+  const auto max = limits.max.value_or(is_bounded ? std::numeric_limits<std::float_t>::max() : 0.0f);
+  const auto speed = limits.step ? *limits.step : (limits.min && limits.max ? std::min(0.05f, (max - min) * 0.005f) : 0.05f);
 
   if constexpr (std::same_as<Type, bool>) {
     const auto before = edit.component;
@@ -220,13 +337,31 @@ auto draw_reflected_value(reflected_edit<Component>& edit, const char* label, Ty
       push_reflected_edit(edit, before);
     }
   } else if constexpr (std::same_as<Type, std::float_t>) {
-    ImGui::DragFloat(label, &value, speed, min, max);
+    const auto format = step_format(limits.step);
+
+    if (ImGui::DragFloat(label, &value, speed, min, max, format.c_str())) {
+      value = snap_to_limits(value, limits);
+    }
+
     bracket_edit(edit.state, edit.target, edit.node, edit.component, edit.pending, edit.label.c_str());
   } else if constexpr (std::same_as<Type, std::int32_t> || std::same_as<Type, std::uint32_t>) {
     constexpr auto data_type = std::same_as<Type, std::int32_t> ? ImGuiDataType_S32 : ImGuiDataType_U32;
-    const auto bounds = std::array<Type, 2u>{static_cast<Type>(min), static_cast<Type>(max)};
 
-    ImGui::DragScalar(label, data_type, &value, 0.1f, range ? &bounds[0] : nullptr, range ? &bounds[1] : nullptr);
+    // Through double, which holds every 32-bit integer, so an out-of-range bound clamps instead of overflowing.
+    const auto to_bound = [](std::optional<std::float_t> bound, Type fallback) -> Type {
+      if (!bound) {
+        return fallback;
+      }
+
+      return static_cast<Type>(std::clamp(static_cast<double>(*bound), static_cast<double>(std::numeric_limits<Type>::lowest()), static_cast<double>(std::numeric_limits<Type>::max())));
+    };
+
+    const auto bounds = std::array<Type, 2u>{to_bound(limits.min, std::numeric_limits<Type>::lowest()), to_bound(limits.max, std::numeric_limits<Type>::max())};
+
+    if (ImGui::DragScalar(label, data_type, &value, limits.step ? *limits.step : 0.1f, is_bounded ? &bounds[0] : nullptr, is_bounded ? &bounds[1] : nullptr) && limits.step) {
+      value = snap_to_limits(value, limits);
+    }
+
     bracket_edit(edit.state, edit.target, edit.node, edit.component, edit.pending, edit.label.c_str());
   } else if constexpr (sbx::reflection::named_enum<Type>) {
     const auto before = edit.component;
@@ -257,6 +392,7 @@ auto draw_reflected_value(reflected_edit<Component>& edit, const char* label, Ty
     }
 
     if (changed) {
+      snap_to_limits(values, limits);
       std::ranges::copy(values, value.data());
     }
 
@@ -266,6 +402,7 @@ auto draw_reflected_value(reflected_edit<Component>& edit, const char* label, Ty
     std::ranges::copy_n(value.data(), 4u, values.begin());
 
     if (draw_vector4_control(label, values, 0.0f, speed, min, max).changed) {
+      snap_to_limits(values, limits);
       std::ranges::copy(values, value.data());
     }
 
@@ -349,13 +486,13 @@ auto draw_reflected_members(reflected_edit<Component>& edit, Struct& value, cons
   template for (constexpr auto member : std::define_static_array(std::meta::nonstatic_data_members_of(^^Struct, std::meta::access_context::current()))) {
     if constexpr (std::meta::annotations_of_with_type(member, ^^sbx::reflection::skip_t).empty()) {
       constexpr auto key = sbx::reflection::detail::display_name_of(member);
-      constexpr auto range = reflected_range_of(member);
+      constexpr auto limits = reflected_limits_of(member);
       constexpr auto texture_format = sbx::scenes::texture_format_of(member);
 
       const auto label = pretty_field_name(key);
 
       ImGui::BeginGroup();
-      draw_reflected_value(edit, label.c_str(), value.[:member:], range, texture_format);
+      draw_reflected_value(edit, label.c_str(), value.[:member:], limits, texture_format);
       ImGui::EndGroup();
 
       if (overrides_field(override_entry, key)) {

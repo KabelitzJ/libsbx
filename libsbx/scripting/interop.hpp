@@ -74,15 +74,6 @@ struct post_process_data {
   std::float_t contrast;
   std::float_t saturation;
 
-  std::uint32_t fog_enabled;
-  math::color fog_color;
-  std::float_t fog_density;
-  std::float_t fog_start;
-  std::float_t fog_height_falloff;
-  std::float_t fog_base_height;
-  std::float_t fog_max_opacity;
-  std::uint32_t fog_affects_sky;
-
   std::uint32_t ao_enabled;
   std::float_t ao_radius;
   std::float_t ao_intensity;
@@ -190,6 +181,25 @@ struct decal_component_data {
   std::float_t edge_fade;
   std::int32_t sort_order;
 }; // struct decal_component_data
+
+/** @brief Mirrors Sbx.Core.Components.WorldEnvironment's WorldEnvironmentData: scenes::world_environment without its sky map, with bools and enums as uint32. */
+struct world_environment_data {
+  std::uint32_t background; // scenes::environment_background
+  math::color background_color;
+  std::float_t sky_intensity;
+  std::uint32_t ambient_source; // scenes::environment_ambient_source
+  math::color ambient_color;
+  std::float_t ambient_intensity;
+  std::uint32_t reflection_source; // scenes::environment_reflection_source
+  std::uint32_t fog_enabled;
+  math::color fog_color;
+  std::float_t fog_density;
+  std::float_t fog_start;
+  std::float_t fog_height_falloff;
+  std::float_t fog_base_height;
+  std::float_t fog_max_opacity;
+  std::uint32_t fog_affects_sky;
+}; // struct world_environment_data
 
 /** @brief Mirrors Sbx.Core.Components.ReflectionProbe's ReflectionProbeData: the runtime-tunable part of scenes::reflection_probe (the bake stays editor-side). */
 struct reflection_probe_component_data {
@@ -687,6 +697,16 @@ struct interop {
   static auto camera_get_post_process(std::uint64_t uuid, post_process_data* out_value) -> void;
 
   static auto camera_set_post_process(std::uint64_t uuid, const post_process_data* value) -> void;
+
+  /** @brief The node's world environment; the managed side edits a copy and writes it back. */
+  static auto world_environment_get(std::uint64_t uuid, world_environment_data* out_value) -> void;
+
+  static auto world_environment_set(std::uint64_t uuid, const world_environment_data* value) -> void;
+
+  /** @brief The node whose world environment the camera uses instead of the scene's, or 0 for the scene's. */
+  static auto camera_get_environment(std::uint64_t uuid) -> std::uint64_t;
+
+  static auto camera_set_environment(std::uint64_t uuid, std::uint64_t environment) -> void;
 
   /** @brief The node's whole decal; the managed side edits a copy and writes it back. */
   static auto decal_get(std::uint64_t uuid, decal_component_data* out_value) -> void;

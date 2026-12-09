@@ -572,14 +572,6 @@ auto interop::camera_get_post_process(std::uint64_t uuid, post_process_data* out
     .lut_contribution = grading.lut_contribution,
     .contrast = grading.contrast,
     .saturation = grading.saturation,
-    .fog_enabled = post.fog.enabled ? 1u : 0u,
-    .fog_color = post.fog.color,
-    .fog_density = post.fog.density,
-    .fog_start = post.fog.start,
-    .fog_height_falloff = post.fog.height_falloff,
-    .fog_base_height = post.fog.base_height,
-    .fog_max_opacity = post.fog.max_opacity,
-    .fog_affects_sky = post.fog.affects_sky ? 1u : 0u,
     .ao_enabled = post.ambient_occlusion.enabled ? 1u : 0u,
     .ao_radius = post.ambient_occlusion.radius,
     .ao_intensity = post.ambient_occlusion.intensity,
@@ -639,16 +631,6 @@ auto interop::camera_set_post_process(std::uint64_t uuid, const post_process_dat
   grading.lut_contribution = value->lut_contribution;
   grading.contrast = value->contrast;
   grading.saturation = value->saturation;
-
-  auto& fog = post.fog;
-  fog.enabled = value->fog_enabled != 0u;
-  fog.color = value->fog_color;
-  fog.density = value->fog_density;
-  fog.start = value->fog_start;
-  fog.height_falloff = value->fog_height_falloff;
-  fog.base_height = value->fog_base_height;
-  fog.max_opacity = value->fog_max_opacity;
-  fog.affects_sky = value->fog_affects_sky != 0u;
 
   auto& ao = post.ambient_occlusion;
   ao.enabled = value->ao_enabled != 0u;

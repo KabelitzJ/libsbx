@@ -447,7 +447,7 @@ auto register_components(component_registry& registry) -> void {
   registry.add<spot_light>("spot_light");
   registry.add<decal>("decal");
   registry.add<reflection_probe>("reflection_probe");
-  registry.add<skybox>("skybox");
+  registry.add<world_environment>("world_environment");
   registry.add<audio_source>("audio_source");
   registry.add<audio_listener>("audio_listener");
   registry.add<instanced_mesh_renderer>("instanced_mesh_renderer", &write_instanced_mesh_renderer, &read_instanced_mesh_renderer);

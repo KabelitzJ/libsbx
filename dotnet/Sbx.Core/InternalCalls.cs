@@ -222,6 +222,10 @@ namespace Sbx.Core
 
     internal static delegate* unmanaged<ulong, PostProcessSettings*, void> Camera_GetPostProcess;
     internal static delegate* unmanaged<ulong, PostProcessSettings*, void> Camera_SetPostProcess;
+    internal static delegate* unmanaged<ulong, Components.WorldEnvironmentData*, void> WorldEnvironment_Get;
+    internal static delegate* unmanaged<ulong, Components.WorldEnvironmentData*, void> WorldEnvironment_Set;
+    internal static delegate* unmanaged<ulong, ulong> Camera_GetEnvironment;
+    internal static delegate* unmanaged<ulong, ulong, void> Camera_SetEnvironment;
     internal static delegate* unmanaged<ulong, Components.DecalData*, void> Decal_Get;
     internal static delegate* unmanaged<ulong, Components.DecalData*, void> Decal_Set;
     internal static delegate* unmanaged<ulong, Components.ReflectionProbeData*, void> ReflectionProbe_Get;

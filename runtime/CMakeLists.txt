@@ -21,6 +21,12 @@ sbx_target_set_compiler_warnings(${PROJECT_NAME})
 # A game runs on machines without our compiler, so the C++ runtime is linked in; the other non-system libraries ship next to it (see cmake/StageRuntimeTemplate.cmake).
 if(MINGW)
   target_link_options(${PROJECT_NAME} PRIVATE -static)
+
+  # GCC 16's <stdexcept> defines logic_error's defaulted copy constructor inline, without gnu_inline, while the static libstdc++ also defines it in cow-stdexcept.o; both are the same, so the PE linker may keep either.
+  # Remove once libstdc++ marks that constructor gnu_inline.
+  if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 16)
+    target_link_options(${PROJECT_NAME} PRIVATE -Wl,--allow-multiple-definition)
+  endif()
 elseif(SBX_COMPILER STREQUAL "GNU" OR SBX_COMPILER STREQUAL "CLANG")
   target_link_options(${PROJECT_NAME} PRIVATE -static-libstdc++ -static-libgcc)
 endif()

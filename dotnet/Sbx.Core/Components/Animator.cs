@@ -72,6 +72,12 @@ namespace Sbx.Core.Components
       unsafe { InternalCalls.Animator_SetIKWeights(UUID, chain, positionWeight, rotationWeight); }
     }
 
+    /** Turns a chain's automatic foot placement (planting the foot on the ground below it) on or off; off for a body that sinks, falls or is carried. */
+    public void SetFootPlacement(string chain, bool enabled)
+    {
+      unsafe { InternalCalls.Animator_SetFootPlacement(UUID, chain, enabled); }
+    }
+
     /** Turns the head (and some spine) toward a world-space point, by weight (0 to 1). */
     public void SetLookAt(Vector3 position, float weight)
     {

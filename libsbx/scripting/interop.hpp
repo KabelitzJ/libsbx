@@ -355,6 +355,9 @@ struct interop {
   /** @brief How far an IK chain follows its goal position and rotation, 0 to 1 each. */
   static auto animator_set_ik_weights(std::uint64_t uuid, managed::string chain, std::float_t position_weight, std::float_t rotation_weight) -> void;
 
+  /** @brief Turns a chain's automatic foot placement on or off, e.g. off for a body sinking into the ground or a ragdoll. */
+  static auto animator_set_foot_placement(std::uint64_t uuid, managed::string chain, managed::bool32 enabled) -> void;
+
   /** @brief The look-at goal (world space) and how much the head turns toward it, 0 to 1. */
   static auto animator_set_look_at(std::uint64_t uuid, math::vector3* position, std::float_t weight) -> void;
 
@@ -786,10 +789,18 @@ struct interop {
 
   static auto reflection_probe_set(std::uint64_t uuid, const reflection_probe_component_data* value) -> void;
 
+  /** @brief Game seconds since the last frame: real frame time scaled by the time scale. */
   static auto time_delta_time(std::float_t* delta_time) -> void;
+
+  /** @brief Real seconds since the last frame, ignoring the time scale. */
+  static auto time_unscaled_delta_time() -> std::float_t;
 
   /** @brief Seconds per fixed_update step. */
   static auto time_fixed_delta_time() -> std::float_t;
+
+  static auto time_get_time_scale() -> std::float_t;
+
+  static auto time_set_time_scale(std::float_t value) -> void;
 
   static auto render_settings_get_msaa_samples() -> std::uint32_t;
 

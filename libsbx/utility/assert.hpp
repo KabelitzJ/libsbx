@@ -4,9 +4,10 @@
 #define LIBSBX_UTILITY_ASSERT_HPP_
 
 #include <concepts>
+#include <cstddef>
+#include <optional>
 #include <string_view>
 #include <source_location>
-#include <iostream>
 #include <ranges>
 #include <functional>
 #include <stdexcept>
@@ -34,21 +35,25 @@ struct assertion_failure : public std::runtime_error {
 
 namespace detail {
 
-[[noreturn]] inline auto fail_assertion(std::string_view message, const std::source_location& source_location) -> void {
-  const auto error = fmt::format("Assertion '{}' at {}:{} in '{}' failed. Terminating.\n", message, source_location.file_name(), source_location.line(), source_location.function_name());
+/**
+ * @brief Prints the failed assertion with its call stack to stderr and throws it.
+ *
+ * @param message The assertion's message.
+ * @param source_location Where the assertion was written.
+ * @param index The failing element, for an assertion over a range.
+ *
+ * @throws assertion_failure Always, carrying the printed text.
+ */
+[[noreturn]] auto fail_assertion(std::string_view message, const std::source_location& source_location, std::optional<std::size_t> index = std::nullopt) -> void;
 
-  std::cerr.write(error.data(), static_cast<std::streamsize>(error.size()));
-  std::cerr.flush();
-
-  throw assertion_failure{error};
-}
-
-inline auto warn_expectation(std::string_view message, const std::source_location& source_location) -> void {
-  const auto warning = fmt::format("Expectation '{}' at {}:{} in '{}' failed.\n", message, source_location.file_name(), source_location.line(), source_location.function_name());
-
-  std::cerr.write(warning.data(), static_cast<std::streamsize>(warning.size()));
-  std::cerr.flush();
-}
+/**
+ * @brief Prints a failed expectation to stderr.
+ *
+ * @param message The expectation's message.
+ * @param source_location Where the expectation was written.
+ * @param index The failing element, for an expectation over a range.
+ */
+auto warn_expectation(std::string_view message, const std::source_location& source_location, std::optional<std::size_t> index = std::nullopt) -> void;
 
 } // namespace detail
 
@@ -135,12 +140,7 @@ inline auto assert_that(Range&& range, Project&& project, std::string_view messa
   if constexpr (is_build_type_debug_v) {
     for (const auto& [index, value] : std::views::enumerate(range)) {
       if (!static_cast<bool>(std::invoke(project, value))) {
-        const auto error = fmt::format("Assertion '{}' at {}:{} in '{}' failed at index {}. Terminating.\n", message, source_location.file_name(), source_location.line(), source_location.function_name(), index);
-
-        std::cerr.write(error.data(), static_cast<std::streamsize>(error.size()));
-        std::cerr.flush();
-
-        throw assertion_failure{error};
+        detail::fail_assertion(message, source_location, static_cast<std::size_t>(index));
       }
     }
 
@@ -202,10 +202,7 @@ inline auto expect_that(Range&& range, Project&& project, std::string_view messa
   if constexpr (is_build_type_debug_v) {
     for (const auto& [index, value] : std::views::enumerate(range)) {
       if (!static_cast<bool>(std::invoke(project, value))) {
-        const auto error = fmt::format("Expectation '{}' at {}:{} in '{}' failed at index {}.\n", message, source_location.file_name(), source_location.line(), source_location.function_name(), index);
-
-        std::cerr.write(error.data(), static_cast<std::streamsize>(error.size()));
-        std::cerr.flush();
+        detail::warn_expectation(message, source_location, static_cast<std::size_t>(index));
       }
     }
 

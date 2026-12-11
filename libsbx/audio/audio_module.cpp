@@ -170,7 +170,8 @@ auto audio_module::late_update() -> void {
 
   const auto simulating = scenes_module.is_simulating();
   const auto delta_time = core::engine::delta_time().value();
-  const auto simulation_delta_time = scenes_module.simulation_delta_time().value();
+  // Real voices play at real speed whatever the time scale (as in Unity), so virtual voices keep the same clock to resume in sync.
+  const auto simulation_delta_time = simulating ? delta_time : 0.0f;
 
   if (simulating != _was_simulating) {
     _set_scene_voices_paused(!simulating);

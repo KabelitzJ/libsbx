@@ -15,7 +15,6 @@
 #include <libsbx/platform/input.hpp>
 
 #if defined(SBX_PLATFORM_WIN32)
-#define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
 #define GLFW_EXPOSE_NATIVE_WIN32
 #elif defined(SBX_PLATFORM_LINUX)

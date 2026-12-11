@@ -93,6 +93,15 @@ public:
   /** @brief Applies queued load operations and clears the debug lines a skipped frame left behind. */
   auto pre_update() -> void;
 
+  /**
+   * @brief Brings world transforms up to date before each fixed step, ahead of physics and particles.
+   *
+   * Scripts move and create nodes in update, after the last late_update recomputed world transforms, so without this a fixed step
+   * reads last frame's world matrices: a node created and placed in OnUpdate still has its identity matrix, and a particle burst on it spawns at the origin.
+   * The walk only recomputes nodes whose local transform or parent changed.
+   */
+  auto fixed_update() -> void;
+
   auto late_update() -> void;
 
   /**
@@ -205,17 +214,17 @@ public:
   }
 
   /**
-   * @brief core::engine::delta_time() while simulating, else zero.
+   * @brief Game time since the last frame: core::engine::delta_time() scaled by core::engine::time_scale() while simulating, else zero.
    *
    * Every time-integrating system should pull dt from here instead of core::engine::delta_time()
-   * directly, so they all freeze together when simulation pauses.
+   * directly, so they all freeze together when simulation pauses and slow down together under hit-stop or slow motion.
    */
   [[nodiscard]] auto simulation_delta_time() const -> units::seconds {
-    return _is_simulating ? core::engine::delta_time() : units::seconds{};
+    return _is_simulating ? core::engine::delta_time() * core::engine::time_scale() : units::seconds{};
   }
 
   /**
-   * @brief Accumulated simulation_delta_time() — core::engine::time() with pauses subtracted out.
+   * @brief Accumulated simulation_delta_time() — core::engine::time() with pauses subtracted out and time scale applied.
    *
    * Stops advancing while simulation is paused, so absolute-time animation (shader scroll,
    * procedural motion, ...) freezes in sync instead of continuing. Updated once per frame in

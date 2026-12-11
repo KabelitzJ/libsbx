@@ -49,6 +49,7 @@ namespace Sbx.Core
     internal static delegate* unmanaged<ulong, NativeString, Vector3*, void> Animator_SetIKHint;
     internal static delegate* unmanaged<ulong, NativeString, void> Animator_ClearIKHint;
     internal static delegate* unmanaged<ulong, NativeString, float, float, void> Animator_SetIKWeights;
+    internal static delegate* unmanaged<ulong, NativeString, bool, void> Animator_SetFootPlacement;
     internal static delegate* unmanaged<ulong, Vector3*, float, void> Animator_SetLookAt;
     internal static delegate* unmanaged<ulong, int> Animator_GetLayerCount;
     internal static delegate* unmanaged<ulong, NativeString, int> Animator_GetLayerIndex;
@@ -245,6 +246,9 @@ namespace Sbx.Core
 
     internal static delegate* unmanaged<float*, void> Time_DeltaTime;
     internal static delegate* unmanaged<float> Time_FixedDeltaTime;
+    internal static delegate* unmanaged<float> Time_UnscaledDeltaTime;
+    internal static delegate* unmanaged<float> Time_GetTimeScale;
+    internal static delegate* unmanaged<float, void> Time_SetTimeScale;
 
     internal static delegate* unmanaged<Ray*, float, uint, ulong*, Vector3*, Vector3*, float*, bool> Physics_Raycast;
     internal static delegate* unmanaged<Vector3*, float, uint, ulong*, uint, uint> Physics_OverlapSphere;

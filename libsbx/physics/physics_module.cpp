@@ -811,8 +811,9 @@ auto physics_module::overlap_shape(scenes::scene& scene, const convex_shape& sha
   // A local cache: queries run off the fixed cadence and must not read stale poses.
   auto cache = pose_cache{};
 
+  // The trees are only synced in fixed_update, so between steps they can still hold a node destroyed since; such leaves are skipped.
   const auto passes_filter = [&](const scenes::node& candidate) {
-    return !is_within_subtree(scene, candidate, ignore) && mask.test(candidate.get_component<scenes::layer>().index) && (include_triggers || !node_has_trigger_collider(candidate));
+    return candidate.is_valid() && !is_within_subtree(scene, candidate, ignore) && mask.test(candidate.get_component<scenes::layer>().index) && (include_triggers || !node_has_trigger_collider(candidate));
   };
 
   const auto core = rounded_core(shape, pose);
@@ -904,8 +905,9 @@ auto physics_module::shape_cast(scenes::scene& scene, const convex_shape& shape,
     }
   };
 
+  // The trees are only synced in fixed_update, so between steps they can still hold a node destroyed since; such leaves are skipped.
   const auto passes_filter = [&](const scenes::node& candidate) {
-    return !is_within_subtree(scene, candidate, ignore) && mask.test(candidate.get_component<scenes::layer>().index) && (include_triggers || !node_has_trigger_collider(candidate));
+    return candidate.is_valid() && !is_within_subtree(scene, candidate, ignore) && mask.test(candidate.get_component<scenes::layer>().index) && (include_triggers || !node_has_trigger_collider(candidate));
   };
 
   const auto visit = [&](const scenes::node& candidate) {
@@ -958,7 +960,7 @@ auto physics_module::raycast(scenes::scene& scene, const math::ray& ray, std::fl
 
   // Heightfields aren't in _static_tree; there are usually 0 or 1.
   for (const auto& node : _heightfield_nodes) {
-    if (!mask.test(node.get_component<scenes::layer>().index)) {
+    if (!node.is_valid() || !mask.test(node.get_component<scenes::layer>().index)) {
       continue;
     }
 
@@ -972,8 +974,9 @@ auto physics_module::raycast(scenes::scene& scene, const math::ray& ray, std::fl
   // A local cache: raycasts run off the fixed cadence and must not read stale poses.
   auto cache = pose_cache{};
 
+  // The trees are only synced in fixed_update, so between steps they can still hold a node destroyed since (a script's Destroy, then foot placement's ground probes in post_update); such leaves are skipped.
   const auto visit = [&](const scenes::node& candidate, [[maybe_unused]] std::float_t entry_t) {
-    if (!mask.test(candidate.get_component<scenes::layer>().index)) {
+    if (!candidate.is_valid() || !mask.test(candidate.get_component<scenes::layer>().index)) {
       return;
     }
 

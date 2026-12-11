@@ -3,6 +3,7 @@
 #ifndef LIBSBX_CORE_ENGINE_HPP_
 #define LIBSBX_CORE_ENGINE_HPP_
 
+#include <cmath>
 #include <deque>
 #include <memory>
 #include <optional>
@@ -34,9 +35,24 @@ class engine : public utility::noncopyable {
 
 public:
 
+  /** @brief Real seconds since the last frame, capped and unaffected by time_scale(); the clock for the editor, UI and other non-game work. */
   [[nodiscard]] static auto delta_time() -> units::seconds;
 
+  /** @brief Seconds per fixed_update tick; constant, time_scale() changes how many ticks run per real second instead. */
   [[nodiscard]] static auto fixed_delta_time() -> units::seconds;
+
+  /** @brief How fast game time runs relative to real time, like Unity's Time.timeScale: 1 is normal, 0 freezes the game. */
+  [[nodiscard]] static auto time_scale() -> std::float_t;
+
+  /**
+   * @brief Sets how fast game time runs: scales the fixed_update rate and scenes_module::simulation_delta_time(), not delta_time().
+   *
+   * @param value The new scale, clamped to [0, max_time_scale]; a non-finite value is ignored.
+   */
+  static auto set_time_scale(std::float_t value) -> void;
+
+  /** @brief The largest time_scale() accepted, as in Unity, which bounds the fixed steps one frame can owe. */
+  static constexpr auto max_time_scale = 100.0f;
 
   [[nodiscard]] static auto time() -> units::seconds;
 
@@ -133,6 +149,8 @@ protected:
 
   units::seconds _delta_time{};
   units::seconds _time{};
+
+  std::float_t _time_scale{1.0f};
 
   bool _is_running{};
 

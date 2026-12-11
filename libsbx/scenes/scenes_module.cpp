@@ -507,6 +507,12 @@ auto scenes_module::_activate_load(const pending_operation& operation, const YAM
   _on_scene_loaded(scene_loaded_event{handle, operation.mode});
 }
 
+auto scenes_module::fixed_update() -> void {
+  SBX_PROFILE_SCOPE("scenes_module::fixed_update");
+
+  _scene.update();
+}
+
 auto scenes_module::late_update() -> void {
   SBX_PROFILE_SCOPE("scenes_module::late_update");
 

@@ -645,6 +645,12 @@ auto interop::animator_set_ik_weights(std::uint64_t uuid, managed::string chain,
   }
 }
 
+auto interop::animator_set_foot_placement(std::uint64_t uuid, managed::string chain, managed::bool32 enabled) -> void {
+  if (auto* found = ik_chain_of(uuid, chain, "SetFootPlacement")) {
+    found->foot_placement = enabled;
+  }
+}
+
 auto interop::animator_set_look_at(std::uint64_t uuid, math::vector3* position, std::float_t weight) -> void {
   if (auto animator = layered_animator_of(uuid, "SetLookAt"); animator != nullptr && position != nullptr) {
     animator->look_at_target = *position;

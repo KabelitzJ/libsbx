@@ -2,6 +2,9 @@
 // Copyright (c) 2026 Jonas Kabelitz
 #include <libsbx/core/engine.hpp>
 
+#include <algorithm>
+#include <cmath>
+
 #include <libsbx/core/executable_directory.hpp>
 #include <libsbx/core/user_data_directory.hpp>
 
@@ -45,6 +48,24 @@ auto engine::delta_time() -> units::seconds {
 auto engine::fixed_delta_time() -> units::seconds {
   // No project in the launcher, which still runs the fixed_update loop.
   return units::seconds{has_project() ? project().fixed_timestep() : core::project::default_fixed_timestep};
+}
+
+auto engine::time_scale() -> std::float_t {
+  utility::assert_that(_instance != nullptr, "Engine instance does not exist");
+
+  return _instance->_time_scale;
+}
+
+auto engine::set_time_scale(std::float_t value) -> void {
+  utility::assert_that(_instance != nullptr, "Engine instance does not exist");
+
+  if (!std::isfinite(value)) {
+    utility::logger<"core">::warn("Ignoring non-finite time scale {}", value);
+
+    return;
+  }
+
+  _instance->_time_scale = std::clamp(value, 0.0f, max_time_scale);
 }
 
 auto engine::time() -> units::seconds {

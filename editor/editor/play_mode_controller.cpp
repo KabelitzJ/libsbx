@@ -44,6 +44,9 @@ auto play_mode_controller::enter_play_mode() -> void {
   sbx::scenes::scene_serializer::save(scenes_module.active_scene(), _snapshot_path());
   _scene_set_snapshot = scenes_module.current_scene_set();
 
+  // Every Play session starts at normal speed, whatever a previous one left behind.
+  sbx::core::engine::set_time_scale(1.0f);
+
   scenes_module.set_simulating(true);
 
   scripting_module.instantiate_scene_scripts(scenes_module.active_scene());
@@ -62,6 +65,9 @@ auto play_mode_controller::exit_play_mode() -> void {
   scripting_module.run_on_destroy(scenes_module.active_scene());
 
   scenes_module.set_simulating(false);
+
+  // A script that stopped mid hit-stop or slow motion must not leave the editor's fixed updates scaled.
+  sbx::core::engine::set_time_scale(1.0f);
 
   sbx::scenes::scene_serializer::load(scenes_module.active_scene(), _snapshot_path());
   scenes_module.restore_scene_set(_scene_set_snapshot);

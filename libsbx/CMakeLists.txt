@@ -234,6 +234,7 @@ target_sources(
 
     "${PROJECT_SOURCE_DIR}/libsbx/terrain/terrain_module.cpp"
 
+    "${PROJECT_SOURCE_DIR}/libsbx/utility/assert.cpp"
     "${PROJECT_SOURCE_DIR}/libsbx/utility/base64.cpp"
     "${PROJECT_SOURCE_DIR}/libsbx/utility/compression.cpp"
     "${PROJECT_SOURCE_DIR}/libsbx/utility/crc32.cpp"
@@ -696,6 +697,9 @@ target_link_libraries(
 if(SBX_ENABLE_PROFILING)
   target_link_libraries(libsbx PUBLIC Tracy::TracyClient)
 endif()
+
+# std::stacktrace, which assert.cpp uses to report where a failed assertion was called from, lives in libstdc++exp with GCC.
+target_link_libraries(libsbx PRIVATE $<$<CXX_COMPILER_ID:GNU>:stdc++exp>)
 
 target_compile_definitions(
   libsbx

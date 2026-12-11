@@ -90,6 +90,7 @@ scripting_module::scripting_module() {
   register_internal_call<"Animator_SetIKHint", &interop::animator_set_ik_hint>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Animator_ClearIKHint", &interop::animator_clear_ik_hint>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Animator_SetIKWeights", &interop::animator_set_ik_weights>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"Animator_SetFootPlacement", &interop::animator_set_foot_placement>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Animator_SetLookAt", &interop::animator_set_look_at>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Animator_GetLayerCount", &interop::animator_get_layer_count>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Animator_GetLayerIndex", &interop::animator_get_layer_index>(_core_assembly, "Sbx.Core.InternalCalls");
@@ -273,6 +274,9 @@ scripting_module::scripting_module() {
 
   register_internal_call<"Time_DeltaTime", &interop::time_delta_time>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Time_FixedDeltaTime", &interop::time_fixed_delta_time>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"Time_UnscaledDeltaTime", &interop::time_unscaled_delta_time>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"Time_GetTimeScale", &interop::time_get_time_scale>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"Time_SetTimeScale", &interop::time_set_time_scale>(_core_assembly, "Sbx.Core.InternalCalls");
 
   register_internal_call<"Physics_Raycast", &interop::physics_raycast>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Physics_OverlapSphere", &interop::physics_overlap_sphere>(_core_assembly, "Sbx.Core.InternalCalls");

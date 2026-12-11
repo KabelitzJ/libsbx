@@ -654,11 +654,23 @@ auto interop::time_delta_time(std::float_t* delta_time) -> void {
     return;
   }
 
-  *delta_time = core::engine::delta_time().value();
+  *delta_time = (core::engine::delta_time() * core::engine::time_scale()).value();
+}
+
+auto interop::time_unscaled_delta_time() -> std::float_t {
+  return core::engine::delta_time().value();
 }
 
 auto interop::time_fixed_delta_time() -> std::float_t {
   return core::engine::fixed_delta_time().value();
+}
+
+auto interop::time_get_time_scale() -> std::float_t {
+  return core::engine::time_scale();
+}
+
+auto interop::time_set_time_scale(std::float_t value) -> void {
+  core::engine::set_time_scale(value);
 }
 
 auto interop::render_settings_get_msaa_samples() -> std::uint32_t {

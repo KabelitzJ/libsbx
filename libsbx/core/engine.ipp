@@ -90,7 +90,8 @@ inline auto basic_engine<module_list<Modules...>>::_loop() -> void {
     _delta_time = units::seconds{std::min(elapsed, max_delta_time)};
     _time += _delta_time;
 
-    fixed_accumulator += _delta_time;
+    // Game time owes fixed steps at time_scale times the real rate, capped like the frame time so a large scale can't start a burst either.
+    fixed_accumulator += units::seconds{std::min(_delta_time.value() * _time_scale, max_delta_time)};
 
     utility::clear_scope_stats();
 

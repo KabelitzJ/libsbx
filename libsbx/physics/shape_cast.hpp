@@ -104,6 +104,40 @@ auto for_each_heightfield_triangle(const physics::heightmap& map, const math::vo
   }
 }
 
+/** @brief A rounded shape split into the point or segment at its middle and the radius swept around it. */
+struct rounded_shape_core {
+  convex_shape shape;
+  std::float_t radius;
+}; // struct rounded_shape_core
+
+/**
+ * @brief The core of a sphere (its center point) or a capsule (its segment), with the radius in world units.
+ *
+ * Distances measured from the core are exact, where GJK on the rounded shape itself is unreliable within a few millimetres of contact.
+ *
+ * @param shape The shape.
+ * @param pose The shape's pose.
+ *
+ * @return The core, or nullopt for other shapes and for non-uniform scale, which doesn't keep them round.
+ */
+[[nodiscard]] inline auto rounded_core(const convex_shape& shape, const transform& pose) -> std::optional<rounded_shape_core> {
+  const auto scale = pose.scale.x();
+
+  if (scale != pose.scale.y() || scale != pose.scale.z()) {
+    return std::nullopt;
+  }
+
+  if (const auto* ball = std::get_if<sphere>(&shape)) {
+    return rounded_shape_core{convex_shape{sphere{0.0f}}, ball->radius * scale};
+  }
+
+  if (const auto* pill = std::get_if<capsule>(&shape)) {
+    return rounded_shape_core{convex_shape{capsule{0.0f, pill->half_height}}, pill->radius * scale};
+  }
+
+  return std::nullopt;
+}
+
 /**
  * @brief Sweeps @p shape from @p pose along @p direction (unit) up to @p max_distance against one target, by conservative advancement. Rotation is held fixed.
  *

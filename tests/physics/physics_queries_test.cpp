@@ -107,12 +107,16 @@ TEST(physics_queries_test, controller_slides_along_walls_but_not_up_steep_slopes
   EXPECT_NEAR(along_wall.x(), 0.0f, tolerance);
   EXPECT_NEAR(along_wall.z(), 1.0f, tolerance);
 
-  // A 45 degree slope facing -X: too steep under a 30 degree limit, so sliding loses its upward part.
+  // A 45 degree slope facing -X: too steep under a 30 degree limit, so it blocks like a wall at X.
   const auto slope = math::vector3::normalized(math::vector3{-1.0f, 1.0f, 0.0f});
 
   const auto steep = slide_along(math::vector3{1.0f, 0.0f, 0.0f}, slope, cos_30);
-  EXPECT_NEAR(steep.x(), 0.5f, tolerance);
-  EXPECT_NEAR(steep.y(), 0.0f, tolerance);
+  EXPECT_NEAR(steep.length(), 0.0f, tolerance);
+
+  const auto along_steep = slide_along(math::vector3{1.0f, 0.0f, 1.0f}, slope, cos_30);
+  EXPECT_NEAR(along_steep.x(), 0.0f, tolerance);
+  EXPECT_NEAR(along_steep.y(), 0.0f, tolerance);
+  EXPECT_NEAR(along_steep.z(), 1.0f, tolerance);
 
   const auto walkable = slide_along(math::vector3{1.0f, 0.0f, 0.0f}, slope, cos_60);
   EXPECT_NEAR(walkable.x(), 0.5f, tolerance);

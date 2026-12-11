@@ -110,6 +110,13 @@ auto update_selection_follow(editor_state& state, sbx::scenes::scene& scene) -> 
  */
 auto align_selection_with_view(editor_state& state, sbx::scenes::scene& scene, bool include_position) -> void;
 
+/**
+ * @brief Adds the default lighting a new scene starts with: a sun and a world environment with the physical sky, which need no assets.
+ *
+ * @param scene The scene.
+ */
+auto add_default_environment(sbx::scenes::scene& scene) -> void;
+
 } // namespace editor
 
 #endif // EDITOR_NODE_ACTIONS_HPP_

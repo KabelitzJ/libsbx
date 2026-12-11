@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdint>
 
+#include <libsbx/math/constants.hpp>
 #include <libsbx/math/vector3.hpp>
 
 #include <libsbx/reflection/annotations.hpp>
@@ -53,7 +54,17 @@ struct character_controller {
 }
 
 /**
- * @brief The part of @p remaining that continues after hitting a surface with @p normal: projected onto the surface, and for unwalkable surfaces without any upward part, so walls and steep slopes can't be climbed by sliding.
+ * @brief The part of @p remaining that continues after hitting a surface with @p normal.
+ *
+ * It is projected onto the surface, except where that would climb an unwalkable surface.
+ * A steep slope then blocks like a vertical wall, and the move slides along its horizontal normal.
+ * An overhang only loses the upward part.
+ *
+ * @param remaining The motion left after the hit.
+ * @param normal The surface normal, unit, toward the controller.
+ * @param cos_slope_limit The cosine of the steepest walkable slope.
+ *
+ * @return The motion to continue with.
  */
 [[nodiscard]] inline auto slide_along(const math::vector3& remaining, const math::vector3& normal, std::float_t cos_slope_limit) -> math::vector3 {
   auto slid = remaining - normal * math::vector3::dot(remaining, normal);
@@ -62,6 +73,16 @@ struct character_controller {
     const auto upward = math::vector3::dot(slid, math::vector3::up);
 
     if (upward > 0.0f) {
+      const auto facing = math::vector3::dot(normal, math::vector3::up);
+      const auto across = normal - math::vector3::up * facing;
+      const auto across_length = across.length();
+
+      // Dropping only the climb would aim the move back into the slope, and the controller would grind to a halt sliding along its foot.
+      if (facing > 0.0f && across_length > math::epsilonf) {
+        const auto wall = across / across_length;
+        return remaining - wall * math::vector3::dot(remaining, wall);
+      }
+
       slid = slid - math::vector3::up * upward;
     }
   }

@@ -815,7 +815,22 @@ auto physics_module::overlap_shape(scenes::scene& scene, const convex_shape& sha
     return !is_within_subtree(scene, candidate, ignore) && mask.test(candidate.get_component<scenes::layer>().index) && (include_triggers || !node_has_trigger_collider(candidate));
   };
 
+  const auto core = rounded_core(shape, pose);
+
   const auto test = [&](const scenes::node& candidate, const convex_shape& target, const transform& target_pose) {
+    // A capsule or sphere sunk less than its radius: the distance from its core gives the exact depth, where GJK and EPA give up near a curved boundary.
+    if (core) {
+      const auto separation = gjk_distance(core->shape, pose, target, target_pose);
+
+      if (!separation.intersecting) {
+        if (separation.distance < core->radius) {
+          out_hits.push_back(sphere_query_hit{candidate, separation.point_on_b, separation.normal, core->radius - separation.distance});
+        }
+
+        return;
+      }
+    }
+
     const auto gjk = gjk_intersect(shape, pose, target, target_pose);
 
     if (!gjk.intersecting) {
@@ -1162,10 +1177,38 @@ auto physics_module::move_character(scenes::scene& scene, scenes::node node, con
 
       center = center + direction * travel;
       record(*hit, direction, length);
+
+      // Landing on walkable ground ends a downward move; sliding the rest along a slope would creep downhill while standing still.
+      if (is_walkable(hit->normal, cos_slope) && math::vector3::dot(direction, math::vector3::up) < 0.0f) {
+        break;
+      }
+
       motion = slide_along(direction * (length - travel), hit->normal, cos_slope);
     }
 
     return center;
+  };
+
+  // A capsule resting on a step's edge gets a contact normal slanted from the edge to its center, steeper than the slope limit though the step's top is flat; a short ray down just past the edge, away from the capsule, reads the surface itself.
+  const auto is_walkable_ground = [&](const sweep_hit& hit) {
+    if (is_walkable(hit.normal, cos_slope)) {
+      return true;
+    }
+
+    constexpr auto probe_height = 0.1f;
+    constexpr auto probe_reach = 0.02f;
+
+    const auto outward = hit.normal - math::vector3::up * math::vector3::dot(hit.normal, math::vector3::up);
+    const auto outward_length = outward.length();
+
+    if (outward_length <= math::epsilonf) {
+      return false;
+    }
+
+    const auto origin = hit.point - outward * (probe_reach / outward_length) + math::vector3::up * probe_height;
+    const auto surface = raycast(scene, math::ray{origin, -math::vector3::up}, probe_height * 2.0f, mask);
+
+    return surface && is_walkable(surface->normal, cos_slope);
   };
 
   // The horizontal distance covered from @p from, to compare plain and stepped moves.
@@ -1194,7 +1237,7 @@ auto physics_module::move_character(scenes::scene& scene, scenes::node node, con
       const auto raised = slide(center + math::vector3::up * raise, horizontal);
       const auto down_hit = cast(raised, -math::vector3::up, raise + skin);
 
-      const auto landed = down_hit && !down_hit->initially_overlapping && is_walkable(down_hit->normal, cos_slope);
+      const auto landed = down_hit && !down_hit->initially_overlapping && is_walkable_ground(*down_hit);
 
       if (landed && horizontal_progress(center, raised) > horizontal_progress(center, plain) + 1e-6f) {
         chosen = raised - math::vector3::up * std::max(down_hit->distance - skin, 0.0f);
@@ -1215,7 +1258,7 @@ auto physics_module::move_character(scenes::scene& scene, scenes::node node, con
 
   // Keeps contact walking down stairs and slopes instead of briefly going airborne.
   if (!state.grounded && was_grounded && math::vector3::dot(displacement, math::vector3::up) <= 0.0f && step_offset > 0.0f) {
-    if (const auto down = cast(center, -math::vector3::up, step_offset); down && !down->initially_overlapping && is_walkable(down->normal, cos_slope)) {
+    if (const auto down = cast(center, -math::vector3::up, step_offset); down && !down->initially_overlapping && is_walkable_ground(*down)) {
       center = center - math::vector3::up * std::max(down->distance - skin, 0.0f);
       state.grounded = true;
       state.flags |= collision_below;
@@ -1225,9 +1268,24 @@ auto physics_module::move_character(scenes::scene& scene, scenes::node node, con
 
   // Standing still on the ground still counts as grounded.
   if (!state.grounded) {
-    if (const auto probe = cast(center, -math::vector3::up, skin); probe && is_walkable(probe->normal, cos_slope)) {
+    if (const auto probe = cast(center, -math::vector3::up, skin); probe && is_walkable_ground(*probe)) {
       state.grounded = true;
       state.ground_normal = probe->normal;
+    }
+  }
+
+  // A cast reports only the nearest surface, so in the crease between a floor and a steep slope it can see the slope alone; every surface within reach of the skin counts.
+  if (!state.grounded) {
+    auto reach = controller_capsule(controller);
+    reach.radius += skin * 1.5f;
+
+    auto touching = std::vector<sphere_query_hit>{};
+    overlap_shape(scene, convex_shape{reach}, pose_at(center), touching, mask, node, false);
+
+    if (const auto floor = std::ranges::find_if(touching, [&](const sphere_query_hit& contact) { return is_walkable(contact.normal, cos_slope); }); floor != touching.end()) {
+      state.grounded = true;
+      state.flags |= collision_below;
+      state.ground_normal = floor->normal;
     }
   }
 

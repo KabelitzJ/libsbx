@@ -3,6 +3,7 @@
 #include <editor/editor_ui_layer.hpp>
 
 #include <editor/editor_module.hpp>
+#include <editor/node_actions.hpp>
 #include <editor/widgets/dialog.hpp>
 
 #include <algorithm>
@@ -481,15 +482,11 @@ auto editor_ui_layer::_draw_unsaved_changes_dialog() -> void {
 
 auto editor_ui_layer::_new_scene() -> void {
   auto& scenes_module = sbx::core::engine::get_module<sbx::scenes::scenes_module>();
-  auto& assets_module = sbx::core::engine::get_module<sbx::assets::assets_module>();
 
   scenes_module.new_scene();
   scenes_module.apply_pending_operations();
 
-  // The same default content as application.cpp's startup fallback: a play camera and a sky.
-  auto environment_node = scenes_module.active_scene().create_node("World Environment");
-  auto& environment = environment_node.add_component<sbx::scenes::world_environment>();
-  environment.sky.environment = assets_module.load_environment_map("environments/sky.hdr");
+  add_default_environment(scenes_module.active_scene());
 
   _state.clear_selection();
   _state.clear_command_stack();

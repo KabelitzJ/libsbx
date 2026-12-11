@@ -22,7 +22,9 @@
 #include <libsbx/core/engine.hpp>
 
 #include <libsbx/math/angle.hpp>
+#include <libsbx/math/color.hpp>
 #include <libsbx/math/matrix_cast.hpp>
+#include <libsbx/math/quaternion.hpp>
 #include <libsbx/math/vector3.hpp>
 #include <libsbx/math/vector4.hpp>
 #include <libsbx/math/volume.hpp>
@@ -363,6 +365,22 @@ auto align_selection_with_view(editor_state& state, sbx::scenes::scene& scene, b
   if (!commands.empty()) {
     state.push_command(scene, std::make_unique<composite_command>(std::move(commands), include_position ? "Align Transform with View" : "Align Rotation with View"));
   }
+}
+
+auto add_default_environment(sbx::scenes::scene& scene) -> void {
+  // Tilted 45 degrees below the horizon, so the sun lights the ground and the sky shows daylight.
+  const auto sun_rotation = sbx::math::quaternion{sbx::math::vector3::right, sbx::math::angle{sbx::math::degree{-45.0f}}};
+
+  auto sun_node = scene.create_node("Sun", sbx::scenes::local_transform{.rotation = sun_rotation});
+  sun_node.add_component<sbx::scenes::directional_light>();
+
+  auto environment_node = scene.create_node("World Environment");
+  auto& environment = environment_node.add_component<sbx::scenes::world_environment>();
+
+  // The physical sky doesn't light the scene yet, so ambient light comes from a sky-like color.
+  environment.sky.mode = sbx::scenes::sky_mode::physical;
+  environment.ambient_source = sbx::scenes::environment_ambient_source::color;
+  environment.ambient_color = sbx::math::color{0.3f, 0.35f, 0.45f, 1.0f};
 }
 
 } // namespace editor

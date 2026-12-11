@@ -170,6 +170,15 @@ public:
   auto instantiate_subtree_scripts(scenes::scene& target, scenes::node subtree_root) -> void;
 
   /**
+   * @brief Destroys a node and its subtree once the scripts running now have returned, calling OnDestroy on every script in it first.
+   *
+   * Destroying at once would leave scripts still queued in the same batch, such as the node's own, running on a deleted node.
+   *
+   * @param node The node's id.
+   */
+  auto destroy_node_deferred(const math::uuid& node) -> void;
+
+  /**
    * @brief Attaches @p class_name to @p node (at most one per class), instantiating it immediately if the scene is simulating.
    *
    * @param node The node to attach to.
@@ -278,6 +287,8 @@ private:
 
   auto _apply_field_overrides(managed::object& instance, const scenes::script_entry& entry) -> void;
 
+  auto _flush_destroyed_nodes(scenes::scene& scene) -> void;
+
   /** @brief Delivers OnCollisionEnter/Exit (or OnTriggerEnter/Exit) to the scripts on both nodes of a contact, each receiving the other node. */
   auto _dispatch_collision_event(const physics::collision_event& event, bool began) -> void;
 
@@ -342,6 +353,7 @@ private:
   scripting::managed::assembly _game_assembly;
   bool _has_game_assembly{false};
   std::vector<managed::object> _batch{}; // reused by _invoke_active_scripts
+  std::vector<math::uuid> _nodes_to_destroy{};
 
   memory::observer_ptr<const animation::fired_animation_event> _current_animation_event{};
   memory::observer_ptr<animation::root_motion_event> _current_root_motion{};

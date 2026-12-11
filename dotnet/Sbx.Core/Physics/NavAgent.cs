@@ -118,6 +118,13 @@ namespace Sbx.Core.Physics
       }
     }
 
+    /** Whether the agent turns its node to face where it walks (its -Z axis); turn it off to turn the node from a script. */
+    public bool UpdateRotation
+    {
+      get { unsafe { return InternalCalls.NavAgent_GetUpdateRotation(UUID); } }
+      set { unsafe { InternalCalls.NavAgent_SetUpdateRotation(UUID, value); } }
+    }
+
   } // class NavAgent
 
 } // namespace Sbx.Core.Physics

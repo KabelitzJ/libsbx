@@ -276,6 +276,8 @@ namespace Sbx.Core
     internal static delegate* unmanaged<ulong, float, void> NavAgent_SetSpeed;
     internal static delegate* unmanaged<ulong, float*, void> NavAgent_GetAcceleration;
     internal static delegate* unmanaged<ulong, float, void> NavAgent_SetAcceleration;
+    internal static delegate* unmanaged<ulong, bool> NavAgent_GetUpdateRotation;
+    internal static delegate* unmanaged<ulong, bool, void> NavAgent_SetUpdateRotation;
 
     internal static delegate* unmanaged<uint, uint, float, float, float, uint, void> Terrain_Generate;
     internal static delegate* unmanaged<NativeString, float, float, bool> Terrain_Load;

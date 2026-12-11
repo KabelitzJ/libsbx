@@ -89,8 +89,6 @@ auto interop::scripting_get_instance(std::uint64_t uuid, managed::string class_n
 
   auto node = scene.find(math::uuid::from_value(uuid));
 
-  utility::logger<"scripting">::info("scripting_get_instance: {} {}", uuid, std::string{class_name});
-
   if (!node.is_valid()) {
     utility::logger<"scripting">::error("Attempting to get script instance of invalid node");
     return managed::object{};
@@ -106,15 +104,9 @@ auto interop::scripting_get_instance(std::uint64_t uuid, managed::string class_n
 
   const auto target_name = std::string{class_name};
 
-  for (auto& instance : instances) {
-    utility::logger<"scripting">::info("scripting_get_instance: {}", std::string{instance.get_type().get_full_name()});
-  }
-
   auto entry = std::ranges::find_if(instances, [&target_name](const auto& instance) {
     return instance.get_type().get_full_name() == target_name;
   });
-
-  utility::logger<"scripting">::info("scripting_get_instance: {}", entry != instances.end());
 
   return (entry != instances.end()) ? *entry : managed::object{};
 }
@@ -990,23 +982,7 @@ auto interop::node_destroy(std::uint64_t uuid) -> void {
     return;
   }
 
-  // destroy_node removes the whole subtree, so every descendant's scripts need OnDestroy too or their GCHandles leak.
-  const auto destroy_scripts = [](this const auto& self, scenes::scene& scene, scenes::node current) -> void {
-    if (auto* scripts = current.try_get_component<scripting::scripts>().get()) {
-      for (auto& instance : scripts->instances) {
-        instance.invoke("OnDestroy");
-        instance.destroy();
-      }
-    }
-
-    for (const auto child : current.get_component<scenes::relationship>().children) {
-      self(scene, scene.node_of(child));
-    }
-  };
-
-  destroy_scripts(scene, node);
-
-  scene.destroy_node(node);
+  core::engine::get_module<scripting::scripting_module>().destroy_node_deferred(math::uuid::from_value(uuid));
 }
 
 auto interop::node_set_parent(std::uint64_t uuid, std::uint64_t parent_uuid) -> void {

@@ -330,7 +330,7 @@ auto crowd::update(scenes::scene& scene, const navmesh& mesh, std::float_t dt) -
 
     transform.position = new_position + math::vector3{0.0f, agent.base_offset, 0.0f};
 
-    if (agent.velocity.length_squared() > 0.0001f) {
+    if (agent.update_rotation && agent.velocity.length_squared() > 0.0001f) {
       transform.rotation = math::quaternion::look_at(math::vector3::normalized(agent.velocity));
     }
   }

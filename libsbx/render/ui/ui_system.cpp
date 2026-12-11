@@ -244,6 +244,13 @@ auto ui_system::build_frame() -> ui_draw_data {
       io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
     }
 
+    // A captured cursor only reports motion; as a pointer it would wander over other windows and its clicks would hover and focus them.
+    if (window.mouse_mode() == platform::mouse_mode::captured) {
+      io.ConfigFlags |= ImGuiConfigFlags_NoMouse;
+    } else {
+      io.ConfigFlags &= ~ImGuiConfigFlags_NoMouse;
+    }
+
     ImGui_ImplVulkan_NewFrame();
     ImGui_ImplGlfw_NewFrame();
     ImGui::NewFrame();

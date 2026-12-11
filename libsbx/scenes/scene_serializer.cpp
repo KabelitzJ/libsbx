@@ -373,14 +373,8 @@ auto scene_serializer::deserialize_subtree(const component_registry& components,
   return target.find(root_id);
 }
 
-auto scene_serializer::with_fresh_ids(const YAML::Node& snapshot) -> YAML::Node {
-  auto copy = YAML::Clone(snapshot);
-  auto id_remap = std::unordered_map<math::uuid, math::uuid>{};
-
-  for (const auto node_yaml : copy["nodes"]) {
-    id_remap.emplace(node_yaml["id"].as<math::uuid>(), math::uuid::create());
-  }
-
+// Rewrites every node id in a snapshot, and every reference between its nodes, through id_remap; ids it doesn't hold stay.
+auto remap_snapshot_ids(YAML::Node& snapshot, const std::unordered_map<math::uuid, math::uuid>& id_remap) -> void {
   const auto remap = [&](YAML::Node value) {
     if (!value) {
       return;
@@ -391,7 +385,7 @@ auto scene_serializer::with_fresh_ids(const YAML::Node& snapshot) -> YAML::Node 
     }
   };
 
-  for (auto node_yaml : copy["nodes"]) {
+  for (auto node_yaml : snapshot["nodes"]) {
     remap(node_yaml["id"]);
     remap(node_yaml["parent"]);
 
@@ -413,6 +407,17 @@ auto scene_serializer::with_fresh_ids(const YAML::Node& snapshot) -> YAML::Node 
       }
     }
   }
+}
+
+auto scene_serializer::with_fresh_ids(const YAML::Node& snapshot) -> YAML::Node {
+  auto copy = YAML::Clone(snapshot);
+  auto id_remap = std::unordered_map<math::uuid, math::uuid>{};
+
+  for (const auto node_yaml : copy["nodes"]) {
+    id_remap.emplace(node_yaml["id"].as<math::uuid>(), math::uuid::create());
+  }
+
+  remap_snapshot_ids(copy, id_remap);
 
   return copy;
 }
@@ -550,6 +555,26 @@ auto find_prefab_instance_root(scene& target, node member_node) -> node {
   return (current.is_valid() && current.has_component<prefab_instance>()) ? current : node{};
 }
 
+// A subtree snapshot as prefab content: instancing adds every prefab_member and the root's prefab_instance itself, so the source instance's own markers are dropped (a nested instance's prefab_instance stays).
+auto strip_instance_markers(YAML::Node& snapshot) -> void {
+  auto is_root = true;
+
+  for (auto node_yaml : snapshot["nodes"]) {
+    auto kept = YAML::Node{YAML::NodeType::Sequence};
+
+    for (const auto entry : node_yaml["components"]) {
+      const auto type = entry["type"].as<std::string>();
+
+      if (type != "prefab_member" && !(is_root && type == "prefab_instance")) {
+        kept.push_back(entry);
+      }
+    }
+
+    node_yaml["components"] = kept;
+    is_root = false;
+  }
+}
+
 // Commits a snapshot as the prefab's content and saves it if the prefab is a saved asset.
 auto save_prefab_snapshot(assets::prefab_handle& prefab, YAML::Node snapshot) -> void {
   auto& assets_module = core::engine::get_module<assets::assets_module>();
@@ -563,13 +588,14 @@ auto save_prefab_snapshot(assets::prefab_handle& prefab, YAML::Node snapshot) ->
 
 auto scene_serializer::create_prefab_from_node(scene& source, node subtree_root, std::string name) -> assets::prefab_handle {
   auto snapshot = serialize_subtree(source, subtree_root);
+  strip_instance_markers(snapshot);
 
   return core::engine::get_module<assets::assets_module>().create_prefab(std::move(snapshot), std::move(name));
 }
 
 auto scene_serializer::attach_prefab_instance(scene& target, node subtree_root, assets::prefab_handle prefab) -> void {
   const auto tag_member = [&](this const auto& self, node current) -> void {
-    current.add_component<prefab_member>(current.id());
+    current.get_or_add_component<prefab_member>() = prefab_member{current.id()};
 
     for (const auto child : current.get_component<relationship>().children) {
       auto child_node = target.node_of(child);
@@ -579,7 +605,8 @@ auto scene_serializer::attach_prefab_instance(scene& target, node subtree_root, 
 
   tag_member(subtree_root);
 
-  subtree_root.add_component<prefab_instance>(prefab, prefab.generation());
+  // A node that was already an instance (of this or another prefab) becomes a fresh instance of the new one.
+  subtree_root.get_or_add_component<prefab_instance>() = prefab_instance{prefab, prefab.generation()};
 }
 
 auto scene_serializer::instantiate_prefab(scene& target, const assets::prefab_handle& prefab, std::optional<math::uuid> root_id, memory::observer_ptr<std::unordered_map<math::uuid, math::uuid>> out_id_remap) -> node {
@@ -970,7 +997,26 @@ auto scene_serializer::update_prefab_from_node(scene& source, node instance_root
     return;
   }
 
-  save_prefab_snapshot(instance.source, serialize_subtree(source, instance_root));
+  // The prefab keeps its own node ids, which every instance matches its nodes by, not this instance's ids.
+  auto snapshot = serialize_subtree(source, instance_root);
+  auto to_member = std::unordered_map<math::uuid, math::uuid>{};
+
+  for (const auto node_yaml : snapshot["nodes"]) {
+    const auto id = node_yaml["id"].as<math::uuid>();
+    auto entity = source.find(id);
+
+    if (const auto member = entity.try_get_component<prefab_member>()) {
+      to_member.emplace(id, member->member_id);
+    } else {
+      // Added to this instance; from now on a member under its own id.
+      entity.add_component<prefab_member>(id);
+    }
+  }
+
+  remap_snapshot_ids(snapshot, to_member);
+  strip_instance_markers(snapshot);
+
+  save_prefab_snapshot(instance.source, snapshot);
 
   instance.overrides.clear();
   instance.applied_generation = instance.source.generation();

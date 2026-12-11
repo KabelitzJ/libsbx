@@ -19,6 +19,9 @@ auto draw_mesh_renderer_section(editor_state& state, sbx::scenes::scene& target,
 /** @brief The Instanced Mesh Renderer section: mesh, optional material override, LOD bias, instance count, Clear and Populate. */
 auto draw_instanced_mesh_renderer_section(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node) -> void;
 auto draw_animator_section(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node) -> void;
+
+/** @brief The Bone Attachment section: a joint picked from the parent's skinned mesh skeleton. */
+auto draw_bone_attachment_section(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node) -> void;
 auto draw_directional_light_section(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node) -> void;
 auto draw_point_light_section(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node) -> void;
 auto draw_character_controller_section(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node) -> void;

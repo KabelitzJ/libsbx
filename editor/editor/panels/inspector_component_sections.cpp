@@ -702,6 +702,53 @@ auto draw_instanced_mesh_renderer_section(editor_state& state, sbx::scenes::scen
   }
 }
 
+auto draw_bone_attachment_section(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node) -> void {
+  if (!draw_component_header<sbx::scenes::bone_attachment>(state, target, node, ICON_MDI_BONE, "Bone Attachment")) {
+    return;
+  }
+
+  auto& attachment = node.get_component<sbx::scenes::bone_attachment>();
+  auto parent = target.node_of(node.get_component<sbx::scenes::relationship>().parent);
+
+  const auto renderer = parent.is_valid() ? parent.try_get_component<sbx::scenes::mesh_renderer>() : nullptr;
+
+  if (renderer == nullptr || !renderer->mesh.is_valid() || !renderer->mesh->skeleton().is_valid()) {
+    ImGui::TextDisabled("Parent this node to a node with a skinned mesh.");
+    return;
+  }
+
+  const auto& joints = renderer->mesh->skeleton()->joints();
+
+  if (ImGui::BeginCombo("Joint", attachment.joint.empty() ? "(none)" : attachment.joint.c_str(), ImGuiComboFlags_HeightLarge)) {
+    static auto filter = ImGuiTextFilter{};
+
+    if (ImGui::IsWindowAppearing()) {
+      filter.Clear();
+      ImGui::SetKeyboardFocusHere();
+    }
+
+    filter.Draw("##joint_filter", ImGui::GetFontSize() * 12.0f);
+
+    for (const auto& joint : joints) {
+      if (!filter.PassFilter(joint.name.c_str())) {
+        continue;
+      }
+
+      if (ImGui::Selectable(joint.name.c_str(), joint.name == attachment.joint) && joint.name != attachment.joint) {
+        const auto before = attachment;
+        attachment.joint = joint.name;
+        state.push_command(target, std::make_unique<modify_component_command<sbx::scenes::bone_attachment>>(node.id(), before, attachment, "Edit Bone Attachment"));
+      }
+    }
+
+    ImGui::EndCombo();
+  }
+
+  if (!attachment.joint.empty() && std::ranges::find(joints, attachment.joint, &sbx::assets::skeleton::joint::name) == joints.end()) {
+    ImGui::TextColored(ImVec4{1.0f, 0.6f, 0.2f, 1.0f}, ICON_MDI_ALERT " The parent's skeleton has no joint '%s'.", attachment.joint.c_str());
+  }
+}
+
 auto draw_animator_section(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node) -> void {
   if (!draw_component_header<sbx::scenes::animator>(state, target, node, ICON_MDI_ANIMATION_PLAY, "Animator")) {
     return;

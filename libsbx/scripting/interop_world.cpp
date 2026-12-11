@@ -444,6 +444,26 @@ auto interop::nav_agent_set_speed(std::uint64_t uuid, std::float_t speed) -> voi
   component->max_speed = speed;
 }
 
+auto interop::nav_agent_get_update_rotation(std::uint64_t uuid) -> managed::bool32 {
+  auto component = find_component<physics::nav_agent>(uuid, "Attempting to get nav_agent update rotation");
+
+  if (!component) {
+    return false;
+  }
+
+  return component->update_rotation;
+}
+
+auto interop::nav_agent_set_update_rotation(std::uint64_t uuid, managed::bool32 value) -> void {
+  auto component = find_component<physics::nav_agent>(uuid, "Attempting to set nav_agent update rotation");
+
+  if (!component) {
+    return;
+  }
+
+  component->update_rotation = value;
+}
+
 auto interop::nav_agent_get_acceleration(std::uint64_t uuid, std::float_t* out_acceleration) -> void {
   auto component = find_component<physics::nav_agent>(uuid, "Attempting to get nav_agent acceleration");
 

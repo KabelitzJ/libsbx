@@ -1,6 +1,9 @@
 #ifndef LIBSBX_SCENES_NODE_HPP_
 #define LIBSBX_SCENES_NODE_HPP_
 
+#include <functional>
+#include <type_traits>
+
 #include <libsbx/memory/observer_ptr.hpp>
 
 #include <libsbx/ecs/entity.hpp>
@@ -19,6 +22,7 @@ class node {
   friend class scene_serializer;
 
   friend auto operator==(const node& lhs, const node& rhs) noexcept -> bool;
+  friend struct std::hash<node>;
 
 public:
 
@@ -162,8 +166,9 @@ private:
 template<>
 struct std::hash<sbx::scenes::node> {
   
+  // The entity handle, like operator==, so a destroyed node still hashes and can be erased from the maps that held it.
   auto operator()(const sbx::scenes::node& node) const noexcept -> std::size_t {
-    return node.id().value();
+    return std::hash<std::underlying_type_t<sbx::ecs::entity>>{}(static_cast<std::underlying_type_t<sbx::ecs::entity>>(node._entity));
   }
 
 }; // struct std::hash

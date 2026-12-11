@@ -97,6 +97,9 @@ auto component_entries() -> const std::vector<component_entry>& {
     make_entry<sbx::scenes::animator>(ICON_MDI_ANIMATION_PLAY, "Animator", "3D", 0,
       [](const component_entry&, editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n) { draw_animator_section(s, t, n); }),
 
+    make_entry<sbx::scenes::bone_attachment>(ICON_MDI_BONE, "Bone Attachment", "3D", 0,
+      [](const component_entry&, editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n) { draw_bone_attachment_section(s, t, n); }),
+
     make_entry<sbx::scenes::directional_light>(ICON_MDI_WHITE_BALANCE_SUNNY, "Directional Light", "3D", 0,
       [](const component_entry&, editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n) { draw_directional_light_section(s, t, n); }),
 

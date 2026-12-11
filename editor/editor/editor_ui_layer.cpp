@@ -116,6 +116,15 @@ auto is_editor_window(const ImGuiWindow* candidate, const char* name) -> bool {
 auto editor_ui_layer::_handle_shortcuts() -> void {
   const auto& context = *ImGui::GetCurrentContext();
 
+  // While the game runs, the Viewport's keys belong to it; only Play, Pause and Stop still reach the editor there.
+  const auto is_playing = sbx::core::engine::get_module<editor::editor_module>().play_state() != editor::play_state::edit;
+  auto& window = sbx::core::engine::get_module<sbx::platform::platform_module>().window();
+
+  // A captured cursor belongs to the game, and ImGui ignores the mouse meanwhile, so no click could focus the Viewport: it gets focus here instead.
+  if (is_playing && window.mouse_mode() == sbx::platform::mouse_mode::captured && !is_editor_window(context.NavWindow, viewport_window_name)) {
+    ImGui::SetWindowFocus(viewport_window_name);
+  }
+
   const auto viewport_focused = is_editor_window(context.NavWindow, viewport_window_name);
   const auto viewport_active = viewport_focused || is_editor_window(context.HoveredWindow, viewport_window_name);
 
@@ -133,17 +142,12 @@ auto editor_ui_layer::_handle_shortcuts() -> void {
     contexts.push_back(action_context::asset_browser);
   }
 
-  // While the game runs, the Viewport's keys belong to it; only Play, Pause and Stop still reach the editor there.
-  const auto is_playing = sbx::core::engine::get_module<editor::editor_module>().play_state() != editor::play_state::edit;
-
   _state.actions.dispatch(contexts, is_playing && viewport_active);
 
   // Like Unity's Game view, the game only sees input while it runs and the Viewport has focus.
   sbx::core::engine::get_module<sbx::input::input_module>().set_game_input_enabled(is_playing && viewport_focused);
 
   // Like Unity, Escape hands a hidden, captured or confined cursor back to the editor while the game runs.
-  auto& window = sbx::core::engine::get_module<sbx::platform::platform_module>().window();
-
   if (is_playing && window.mouse_mode() != sbx::platform::mouse_mode::visible && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
     window.set_mouse_mode(sbx::platform::mouse_mode::visible);
   }

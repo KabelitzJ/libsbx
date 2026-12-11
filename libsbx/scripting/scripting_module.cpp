@@ -312,6 +312,8 @@ scripting_module::scripting_module() {
   register_internal_call<"NavAgent_SetSpeed", &interop::nav_agent_set_speed>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"NavAgent_GetAcceleration", &interop::nav_agent_get_acceleration>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"NavAgent_SetAcceleration", &interop::nav_agent_set_acceleration>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"NavAgent_GetUpdateRotation", &interop::nav_agent_get_update_rotation>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"NavAgent_SetUpdateRotation", &interop::nav_agent_set_update_rotation>(_core_assembly, "Sbx.Core.InternalCalls");
 
   register_internal_call<"Terrain_Generate", &interop::terrain_generate>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Terrain_Load", &interop::terrain_load>(_core_assembly, "Sbx.Core.InternalCalls");
@@ -567,8 +569,11 @@ auto scripting_module::update() -> void {
 auto scripting_module::_invoke_active_scripts(scenes::scene& scene, std::string_view method) -> void {
   SBX_PROFILE_SCOPE("scripting_module::invoke_active_scripts");
 
+  // Destroys requested from event callbacks since the last batch.
+  _flush_destroyed_nodes(scene);
+
   // Like Unity, inactive nodes don't receive OnUpdate/OnFixedUpdate; OnCreate/OnDestroy still fire.
-  // Collected first, then one call into managed code: a script may create or destroy nodes, which would invalidate the view mid-iteration.
+  // Collected first, then one call into managed code: a script may create nodes, which would invalidate the view mid-iteration.
   _batch.clear();
 
   for (auto&& [node, scripts] : scene.query<scripting::scripts>(ecs::exclude<scenes::inactive>).each()) {
@@ -576,6 +581,39 @@ auto scripting_module::_invoke_active_scripts(scenes::scene& scene, std::string_
   }
 
   managed::object::invoke_batch(_batch, method);
+
+  _flush_destroyed_nodes(scene);
+}
+
+auto scripting_module::destroy_node_deferred(const math::uuid& node) -> void {
+  _nodes_to_destroy.push_back(node);
+}
+
+auto scripting_module::_flush_destroyed_nodes(scenes::scene& scene) -> void {
+  // destroy_node removes the whole subtree, so every descendant's scripts need OnDestroy too or their GCHandles leak.
+  const auto destroy_scripts = [](this const auto& self, scenes::scene& scene, scenes::node current) -> void {
+    if (auto* scripts = current.try_get_component<scripting::scripts>().get()) {
+      for (auto& instance : scripts->instances) {
+        instance.invoke("OnDestroy");
+        instance.destroy();
+      }
+    }
+
+    for (const auto child : current.get_component<scenes::relationship>().children) {
+      self(scene, scene.node_of(child));
+    }
+  };
+
+  // OnDestroy may destroy more nodes, which land in the list and are handled in this same flush.
+  for (auto index = std::size_t{0u}; index < _nodes_to_destroy.size(); ++index) {
+    // Destroyed twice, or already gone with an ancestor.
+    if (auto node = scene.find(_nodes_to_destroy[index]); node.is_valid()) {
+      destroy_scripts(scene, node);
+      scene.destroy_node(node);
+    }
+  }
+
+  _nodes_to_destroy.clear();
 }
 
 auto scripting_module::load_assembly(const std::filesystem::path& assembly_path, std::initializer_list<internal_call> bindings) -> void {
@@ -623,6 +661,9 @@ auto scripting_module::instantiate(scenes::node& node, std::string_view class_na
 }
 
 auto scripting_module::instantiate_scene_scripts(scenes::scene& target) -> void {
+  // Play restores the scene's node ids, so a destroy left over from the last session would hit the same node in this one.
+  _nodes_to_destroy.clear();
+
   // Create every instance before any OnCreate runs, so GetComponent in OnCreate can find siblings' scripts.
   for (auto&& [entity, list] : target.query<scenes::script_component>().each()) {
     auto node = target.node_of(entity);

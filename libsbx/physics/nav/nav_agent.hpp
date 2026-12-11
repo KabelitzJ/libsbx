@@ -31,6 +31,7 @@ struct nav_agent {
   std::float_t separation_weight{2.0f};
   bool obstacle_avoidance_enabled{true};
   bool separation_enabled{true};
+  bool update_rotation{true};
 
   [[=reflection::skip]] nav_agent_state state{nav_agent_state::idle};
   [[=reflection::skip]] math::vector3 target{};

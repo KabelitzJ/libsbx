@@ -440,6 +440,7 @@ auto register_components(component_registry& registry) -> void {
   registry.add<inactive>("inactive");
   registry.add<mesh_renderer>("static_mesh", &write_mesh_renderer, &read_mesh_renderer);
   registry.add_unsaved<skeleton_pose>();
+  registry.add<bone_attachment>("bone_attachment");
   registry.add<animator>("animator", &write_animator, &read_animator);
   registry.add<camera>("camera");
   registry.add<directional_light>("directional_light");

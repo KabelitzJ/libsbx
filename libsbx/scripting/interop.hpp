@@ -908,6 +908,10 @@ struct interop {
   static auto nav_agent_get_acceleration(std::uint64_t uuid, std::float_t* out_acceleration) -> void;
   static auto nav_agent_set_acceleration(std::uint64_t uuid, std::float_t acceleration) -> void;
 
+  /** @brief Whether the crowd turns the node to face its velocity. */
+  static auto nav_agent_get_update_rotation(std::uint64_t uuid) -> managed::bool32;
+  static auto nav_agent_set_update_rotation(std::uint64_t uuid, managed::bool32 value) -> void;
+
   /** @brief Regenerates the active scene's terrain, replacing any previous one. */
   static auto terrain_generate(std::uint32_t width, std::uint32_t depth, std::float_t cell_size, std::float_t frequency, std::float_t amplitude, std::uint32_t octaves) -> void;
 

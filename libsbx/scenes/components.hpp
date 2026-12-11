@@ -506,6 +506,15 @@ struct skeleton_pose {
   std::vector<math::matrix4x4> skinning_matrices{};
 }; // struct skeleton_pose
 
+/**
+ * @brief Makes its node follow one joint of the skinned mesh on its parent node, to hold a sword in a hand or a lamp on a belt.
+ *
+ * The animation module overwrites the node's local transform with the joint's pose every frame, so offset the prop with a child node.
+ */
+struct bone_attachment {
+  std::string joint{}; // the joint's name in the parent's skeleton
+}; // struct bone_attachment
+
 struct directional_light {
   math::color color{1.0f, 1.0f, 1.0f, 1.0f};
   std::float_t intensity{1.0f};

@@ -11,6 +11,7 @@
 
 #include <libsbx/ecs/view.hpp>
 
+#include <libsbx/math/matrix_cast.hpp>
 #include <libsbx/math/ray.hpp>
 #include <libsbx/math/vector4.hpp>
 
@@ -104,6 +105,29 @@ auto animation_module::post_update() -> void {
       }
     }
   });
+
+  // Before late_update builds world transforms, so attachments follow this frame's pose.
+  for (auto&& [entity, attachment, relationship, local] : scene.query<scenes::bone_attachment, scenes::relationship, scenes::local_transform>(ecs::exclude<scenes::inactive>).each()) {
+    const auto pose = scene.node_of(relationship.parent).try_get_component<scenes::skeleton_pose>();
+
+    if (pose == nullptr || !pose->skeleton.is_valid()) {
+      continue;
+    }
+
+    const auto& joints = pose->skeleton->joints();
+    const auto joint = std::ranges::find(joints, attachment.joint, &assets::skeleton::joint::name);
+    const auto index = static_cast<std::size_t>(std::distance(joints.begin(), joint));
+
+    if (joint == joints.end() || index >= pose->joint_world_matrices.size()) {
+      continue;
+    }
+
+    const auto [position, rotation, scale] = math::decompose(pose->joint_world_matrices[index]);
+
+    local.position = position;
+    local.rotation = rotation;
+    local.scale = scale;
+  }
 
   // Collected before any handler runs: a handler may destroy nodes, and the entries point into their components.
   _root_motions.clear();

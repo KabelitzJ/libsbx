@@ -56,7 +56,7 @@ add_custom_command(
     "-DDOTNET_ROOT=${SBX_DOTNET_ROOT}"
     "-DDOTNET_MAJOR=9"
     "-DSOURCE_DIR=${libsbx_SOURCE_DIR}"
-    "-DSEARCH_DIRECTORIES=$<TARGET_FILE_DIR:slang::slang>"
+    "-DSEARCH_DIRECTORIES=$<TARGET_FILE_DIR:slang::slang>$<SEMICOLON>$<TARGET_FILE_DIR:Nethost::nethost>"
     -P "${libsbx_SOURCE_DIR}/cmake/StageRuntimeTemplate.cmake"
   COMMAND ${CMAKE_COMMAND} -E touch "${SBX_RUNTIME_TEMPLATE_DIR}.stamp"
   DEPENDS
@@ -78,5 +78,7 @@ install(
   DESTINATION "${CMAKE_INSTALL_DATADIR}/libsbx/templates"
   USE_SOURCE_PERMISSIONS
 )
+
+nethost_copy_runtime(${PROJECT_NAME})
 
 install(TARGETS ${PROJECT_NAME} RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})

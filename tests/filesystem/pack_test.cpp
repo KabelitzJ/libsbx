@@ -30,26 +30,28 @@ TEST(pack_test, files_round_trip_compressed_or_stored_and_unknown_keys_miss) {
     writer.finish();
   }
 
-  const auto reader = pack_reader{path};
+  {
+    const auto reader = pack_reader{path};
 
-  ASSERT_EQ(reader.entries().size(), 3u);
+    ASSERT_EQ(reader.entries().size(), 3u);
 
-  const auto a = reader.find("content/a.scene");
-  ASSERT_TRUE(a.has_value());
-  EXPECT_LT(a->stored_size, a->size);
-  EXPECT_EQ(a->offset % 4096u, 0u);
-  EXPECT_EQ(reader.read(*a), compressible);
+    const auto a = reader.find("content/a.scene");
+    ASSERT_TRUE(a.has_value());
+    EXPECT_LT(a->stored_size, a->size);
+    EXPECT_EQ(a->offset % 4096u, 0u);
+    EXPECT_EQ(reader.read(*a), compressible);
 
-  const auto b = reader.find("content/b.meta");
-  ASSERT_TRUE(b.has_value());
-  EXPECT_EQ(b->stored_size, b->size);
-  EXPECT_EQ(reader.read(*b), tiny);
+    const auto b = reader.find("content/b.meta");
+    ASSERT_TRUE(b.has_value());
+    EXPECT_EQ(b->stored_size, b->size);
+    EXPECT_EQ(reader.read(*b), tiny);
 
-  const auto c = reader.find("content/c.txt");
-  ASSERT_TRUE(c.has_value());
-  EXPECT_EQ(reader.read(*c), empty);
+    const auto c = reader.find("content/c.txt");
+    ASSERT_TRUE(c.has_value());
+    EXPECT_EQ(reader.read(*c), empty);
 
-  EXPECT_FALSE(reader.find("content/missing").has_value());
+    EXPECT_FALSE(reader.find("content/missing").has_value());
+  }
 
   std::filesystem::remove_all(directory);
 }
@@ -88,15 +90,17 @@ TEST(pack_test, input_file_reads_loose_files_outside_a_packaged_game) {
     out << "hello";
   }
 
-  auto in = input_file{path};
-  ASSERT_TRUE(in);
+  {
+    auto in = input_file{path};
+    ASSERT_TRUE(in);
 
-  auto text = std::string{};
-  in >> text;
-  EXPECT_EQ(text, "hello");
+    auto text = std::string{};
+    in >> text;
+    EXPECT_EQ(text, "hello");
 
-  auto moved = std::move(in);
-  EXPECT_TRUE(moved);
+    auto moved = std::move(in);
+    EXPECT_TRUE(moved);
+  }
 
   EXPECT_FALSE(input_file{path.parent_path() / "libsbx_input_file_missing.txt"});
 

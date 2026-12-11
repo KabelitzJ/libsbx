@@ -165,6 +165,16 @@ find_library(NETHOST_LIBRARY
   NO_DEFAULT_PATH
 )
 
+# On Windows nethost.lib is an import library: the executable also needs nethost.dll at run time, and the
+# pack's native directory is not on PATH, so remember where the DLL is for nethost_copy_runtime() below.
+if(WIN32)
+  find_file(NETHOST_RUNTIME_LIBRARY
+    NAMES nethost.dll
+    HINTS ${_NH_HINT_DIRS}
+    NO_DEFAULT_PATH
+  )
+endif()
+
 # If not found yet, allow default search paths as a last resort
 if(NOT NETHOST_INCLUDE_DIR)
   find_path(NETHOST_INCLUDE_DIR nethost.h)
@@ -187,4 +197,19 @@ if(Nethost_FOUND AND NOT TARGET Nethost::nethost)
   )
 endif()
 
-mark_as_advanced(NETHOST_INCLUDE_DIR NETHOST_LIBRARY DOTNET_ROOT NETHOST_RID)
+mark_as_advanced(NETHOST_INCLUDE_DIR NETHOST_LIBRARY NETHOST_RUNTIME_LIBRARY DOTNET_ROOT NETHOST_RID)
+
+# Copies nethost.dll next to <target> after every build, so the executable starts from the build tree.
+function(nethost_copy_runtime target)
+  if(NOT WIN32)
+    return()
+  endif()
+  if(NOT NETHOST_RUNTIME_LIBRARY)
+    message(WARNING "nethost.dll not found next to '${NETHOST_LIBRARY}'; '${target}' will not start unless it is on PATH")
+    return()
+  endif()
+  add_custom_command(TARGET ${target} POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${NETHOST_RUNTIME_LIBRARY}" "$<TARGET_FILE_DIR:${target}>"
+    VERBATIM
+  )
+endfunction()

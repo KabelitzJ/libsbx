@@ -82,4 +82,6 @@ target_link_libraries(
 
 sbx_target_set_compiler_warnings(${PROJECT_NAME})
 
+nethost_copy_runtime(${PROJECT_NAME})
+
 install(TARGETS ${PROJECT_NAME} RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})

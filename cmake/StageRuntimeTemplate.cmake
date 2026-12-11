@@ -5,6 +5,11 @@
 
 cmake_minimum_required(VERSION 3.25)
 
+# Normalize the dependency paths before the exclude regexes see them, so system32 DLLs match whatever slashes Windows reports.
+if(POLICY CMP0207)
+  cmake_policy(SET CMP0207 NEW)
+endif()
+
 foreach(input IN ITEMS RUNTIME_FILE DATA_DIR TEMPLATE_DIR DOTNET_ROOT DOTNET_MAJOR SOURCE_DIR)
   if(NOT DEFINED ${input})
     message(FATAL_ERROR "StageRuntimeTemplate.cmake: ${input} is not set")

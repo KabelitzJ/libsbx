@@ -148,7 +148,8 @@ struct compact_span {
 
 constexpr auto set_connection(compact_span& value, std::int32_t direction, std::int32_t neighbor_index) -> void {
   const auto shift = static_cast<std::uint32_t>(direction) * 6u;
-  value.connection = (value.connection & ~(0x3fu << shift)) | ((static_cast<std::uint32_t>(neighbor_index) & 0x3fu) << shift);
+  constexpr auto mask = (1u << compact_span_traits::connection_bits) - 1u;
+  value.connection = ((value.connection & ~(0x3fu << shift)) | ((static_cast<std::uint32_t>(neighbor_index) & 0x3fu) << shift)) & mask;
 }
 
 } // namespace sbx::physics

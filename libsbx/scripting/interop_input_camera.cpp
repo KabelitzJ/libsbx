@@ -34,6 +34,12 @@ auto has_game_input() -> bool {
   return input_module.is_game_input_enabled();
 }
 
+auto has_mouse_button_input() -> bool {
+  const auto& input_module = core::engine::get_module<input::input_module>();
+
+  return input_module.is_game_input_enabled() && !input_module.is_mouse_captured();
+}
+
 auto has_keyboard_input() -> bool {
   const auto& input_module = core::engine::get_module<input::input_module>();
 
@@ -53,15 +59,15 @@ auto interop::input_is_key_released(platform::key key) -> managed::bool32 {
 }
 
 auto interop::input_is_mouse_button_pressed(platform::mouse_button mouse_button) -> managed::bool32 { 
-  return has_game_input() && platform::input::is_mouse_button_pressed(mouse_button); 
+  return has_mouse_button_input() && platform::input::is_mouse_button_pressed(mouse_button); 
 }
 
 auto interop::input_is_mouse_button_down(platform::mouse_button mouse_button) -> managed::bool32 { 
-  return has_game_input() && platform::input::is_mouse_button_down(mouse_button); 
+  return has_mouse_button_input() && platform::input::is_mouse_button_down(mouse_button); 
 }
 
 auto interop::input_is_mouse_button_released(platform::mouse_button mouse_button) -> managed::bool32 { 
-  return has_game_input() && platform::input::is_mouse_button_released(mouse_button); 
+  return has_mouse_button_input() && platform::input::is_mouse_button_released(mouse_button); 
 }
 
 auto interop::input_mouse_position(math::vector2* position) -> void {
@@ -69,7 +75,7 @@ auto interop::input_mouse_position(math::vector2* position) -> void {
 }
 
 auto interop::input_scroll_delta(math::vector2* scroll_delta) -> void {
-  *scroll_delta = has_game_input() ? platform::input::scroll_delta() : math::vector2{};
+  *scroll_delta = has_mouse_button_input() ? platform::input::scroll_delta() : math::vector2{};
 }
 
 auto interop::input_mouse_delta(math::vector2* mouse_delta) -> void {

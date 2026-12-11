@@ -145,7 +145,12 @@ auto editor_ui_layer::_handle_shortcuts() -> void {
   _state.actions.dispatch(contexts, is_playing && viewport_active);
 
   // Like Unity's Game view, the game only sees input while it runs and the Viewport has focus.
-  sbx::core::engine::get_module<sbx::input::input_module>().set_game_input_enabled(is_playing && viewport_focused);
+  auto& input_module = sbx::core::engine::get_module<sbx::input::input_module>();
+
+  input_module.set_game_input_enabled(is_playing && viewport_focused);
+
+  // A visible cursor's clicks belong to the window under it: one meant for the toolbar's Stop must not also recapture the cursor for the game.
+  input_module.set_mouse_captured(window.mouse_mode() != sbx::platform::mouse_mode::captured && !is_editor_window(context.HoveredWindow, viewport_window_name));
 
   // Like Unity, Escape hands a hidden, captured or confined cursor back to the editor while the game runs.
   if (is_playing && window.mouse_mode() != sbx::platform::mouse_mode::visible && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {

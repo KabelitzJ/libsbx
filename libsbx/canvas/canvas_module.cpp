@@ -38,16 +38,22 @@ auto has_game_input() -> bool {
   return input_module.is_game_input_enabled();
 }
 
+auto has_mouse_input() -> bool {
+  const auto& input_module = core::engine::get_module<input::input_module>();
+
+  return input_module.is_game_input_enabled() && !input_module.is_mouse_captured();
+}
+
 auto is_left_pressed() -> bool {
-  return has_game_input() && platform::input::is_mouse_button_pressed(platform::mouse_button::left);
+  return has_mouse_input() && platform::input::is_mouse_button_pressed(platform::mouse_button::left);
 }
 
 auto is_left_released() -> bool {
-  return has_game_input() && platform::input::is_mouse_button_released(platform::mouse_button::left);
+  return has_mouse_input() && platform::input::is_mouse_button_released(platform::mouse_button::left);
 }
 
 auto game_scroll_delta() -> math::vector2 {
-  return has_game_input() ? platform::input::scroll_delta() : math::vector2{};
+  return has_mouse_input() ? platform::input::scroll_delta() : math::vector2{};
 }
 
 auto has_modifier(platform::input_mod mods, platform::input_mod modifier) -> bool {
@@ -1238,7 +1244,7 @@ auto canvas_module::_visit(scenes::scene& scene, scenes::node node, const resolv
       }
 
       if (_is_drag_selecting && _editing == node.id()) {
-        if (has_game_input() && platform::input::is_mouse_button_down(platform::mouse_button::left)) {
+        if (has_mouse_input() && platform::input::is_mouse_button_down(platform::mouse_button::left)) {
           _caret = pointer_offset();
         } else {
           _is_drag_selecting = false;

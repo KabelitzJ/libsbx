@@ -116,6 +116,22 @@ public:
    */
   [[nodiscard]] auto is_keyboard_captured() const noexcept -> bool;
 
+  /**
+   * @brief Keeps mouse clicks and wheel scrolls from the game: while set, they trigger no actions and the managed raw Input reads no mouse buttons.
+   *
+   * The editor sets it while the visible cursor is outside the viewport, so clicks on its own panels never reach the game.
+   *
+   * @param is_captured Whether something outside the game has the mouse.
+   */
+  auto set_mouse_captured(bool is_captured) noexcept -> void;
+
+  /**
+   * @brief Whether something outside the game has the mouse.
+   *
+   * @return True while set_mouse_captured holds it.
+   */
+  [[nodiscard]] auto is_mouse_captured() const noexcept -> bool;
+
 private:
 
   [[nodiscard]] static auto _overrides_path() -> std::filesystem::path;
@@ -129,6 +145,7 @@ private:
   std::uint64_t _project_revision{};
   bool _is_game_input_enabled{true};
   bool _is_keyboard_captured{false};
+  bool _is_mouse_captured{false};
 
   std::optional<input_event> _pressed_event;
   std::optional<platform::key> _lone_modifier;

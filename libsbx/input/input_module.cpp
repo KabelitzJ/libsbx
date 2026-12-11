@@ -152,7 +152,8 @@ auto input_module::pre_update() -> void {
   _find_pressed_event();
 
   _tracker.update(_map, [this](const input_event& event, bool is_exact) {
-    const auto is_blocked = !_is_game_input_enabled || (_is_keyboard_captured && std::holds_alternative<key_event>(event));
+    const auto is_mouse_event = std::holds_alternative<mouse_button_event>(event) || std::holds_alternative<mouse_wheel_event>(event);
+    const auto is_blocked = !_is_game_input_enabled || (_is_keyboard_captured && std::holds_alternative<key_event>(event)) || (_is_mouse_captured && is_mouse_event);
 
     return is_blocked ? event_sample{} : sample_event(event, is_exact);
   });
@@ -245,6 +246,14 @@ auto input_module::set_keyboard_captured(bool is_captured) noexcept -> void {
 
 auto input_module::is_keyboard_captured() const noexcept -> bool {
   return _is_keyboard_captured;
+}
+
+auto input_module::set_mouse_captured(bool is_captured) noexcept -> void {
+  _is_mouse_captured = is_captured;
+}
+
+auto input_module::is_mouse_captured() const noexcept -> bool {
+  return _is_mouse_captured;
 }
 
 auto input_module::_find_pressed_event() -> void {

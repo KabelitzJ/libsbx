@@ -176,9 +176,19 @@ auto read_animator(node& target, const YAML::Node& entry, const deserialization_
   if (entry["bake_root_rotation"]) anim.bake_root_rotation = entry["bake_root_rotation"].as<bool>();
 
   if (const auto chains = entry["ik_chains"]) {
+    // Replaced, not appended: a prefab instance reads its override into the animator the prefab already filled, and appending
+    // doubled the chains on every load and save. Chains are looked up by name, so a repeated name (from files saved before) is dropped.
+    anim.ik_chains.clear();
+
     for (const auto chain_node : chains) {
+      auto name = chain_node["name"].as<std::string>("");
+
+      if (anim.find_ik_chain(name) != nullptr) {
+        continue;
+      }
+
       auto& chain = anim.ik_chains.emplace_back();
-      chain.name = chain_node["name"].as<std::string>("");
+      chain.name = std::move(name);
       chain.end_joint = chain_node["end_joint"].as<std::string>("");
       chain.foot_placement = chain_node["foot_placement"].as<bool>(false);
     }

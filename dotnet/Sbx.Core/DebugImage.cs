@@ -32,7 +32,7 @@ namespace Sbx.Core
       {
         fixed (byte* ptr = bytes)
         {
-          return InternalCalls.Debug_WritePng(path, (uint)width, (uint)height, ptr);
+          return InternalCalls.Strings.Debug_WritePng(path, (uint)width, (uint)height, ptr);
         }
       }
     }

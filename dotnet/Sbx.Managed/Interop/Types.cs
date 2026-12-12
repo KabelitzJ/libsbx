@@ -226,15 +226,23 @@ namespace Sbx.Managed.Interop
 
         _isDisposed = true;
       }
-
-      GC.SuppressFinalize(this);
     }
 
     public override string? ToString() => this;
 
     public static NativeString Null() => new NativeString() { _nativeString = IntPtr.Zero };
 
-    public static implicit operator NativeString(string? InString) => new() { _nativeString = Marshal.StringToCoTaskMemAuto(InString) };
+    /** Reads a string the native side allocated and returned, then frees it; every native string return goes through this or it leaks. */
+    public static string? Take(NativeString InString)
+    {
+      var value = (string?)InString;
+
+      InString.Dispose();
+
+      return value;
+    }
+
+    public static explicit operator NativeString(string? InString) => new() { _nativeString = Marshal.StringToCoTaskMemAuto(InString) };
     public static implicit operator string?(NativeString InString) => Marshal.PtrToStringAuto(InString._nativeString);
   }
 

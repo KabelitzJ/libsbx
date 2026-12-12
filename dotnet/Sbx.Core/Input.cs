@@ -264,7 +264,7 @@ namespace Sbx.Core
     /** The key's label in the current keyboard layout, for on-screen prompts. KeyCode names physical (US layout) positions. */
     public static string GetKeyLabel(KeyCode keycode)
     {
-      unsafe { return (string?)InternalCalls.Input_GetKeyLabel(keycode) ?? string.Empty; }
+      unsafe { return InternalCalls.Strings.Input_GetKeyLabel(keycode) ?? string.Empty; }
     }
 
     public static bool IsGamepadConnected(int device)
@@ -291,7 +291,7 @@ namespace Sbx.Core
     /** The gamepad's name, or an empty string if none is connected in that slot. */
     public static string GetGamepadName(int device)
     {
-      unsafe { return (string?)InternalCalls.Input_GetGamepadName(device) ?? string.Empty; }
+      unsafe { return InternalCalls.Strings.Input_GetGamepadName(device) ?? string.Empty; }
     }
 
     public static bool IsGamepadButtonPressed(int device, GamepadButton button)
@@ -380,7 +380,7 @@ namespace Sbx.Core
     /** Adds or replaces mappings in SDL_GameControllerDB format, one per line; true if every line parsed. */
     public static bool AddGamepadMappings(string mappings)
     {
-      unsafe { return InternalCalls.Input_AddGamepadMappings(mappings); }
+      unsafe { return InternalCalls.Strings.Input_AddGamepadMappings(mappings); }
     }
   }
 }

@@ -13,12 +13,12 @@ namespace Sbx.Core.UI
       get
       {
         string? joined;
-        unsafe { joined = InternalCalls.UIDropdown_GetOptions(UUID); }
+        unsafe { joined = InternalCalls.Strings.UIDropdown_GetOptions(UUID); }
         return string.IsNullOrEmpty(joined) ? System.Array.Empty<string>() : joined.Split('\n');
       }
       set
       {
-        unsafe { InternalCalls.UIDropdown_SetOptions(UUID, string.Join("\n", value)); }
+        unsafe { InternalCalls.Strings.UIDropdown_SetOptions(UUID, string.Join("\n", value)); }
       }
     }
 

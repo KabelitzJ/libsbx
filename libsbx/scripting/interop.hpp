@@ -263,6 +263,8 @@ struct reflection_probe_component_data {
   std::uint32_t box_projection;
 }; // struct reflection_probe_component_data
 
+// String arguments are borrowed: the managed caller allocates them and frees them after the call, so a function copies what it keeps and never frees one.
+// String results are owned by the caller: return a fresh managed::string each time, which the managed side frees after reading it (NativeString.Take).
 struct interop {
 
   enum class log_level : std::int32_t {
@@ -357,6 +359,9 @@ struct interop {
 
   /** @brief Turns a chain's automatic foot placement on or off, e.g. off for a body sinking into the ground or a ragdoll. */
   static auto animator_set_foot_placement(std::uint64_t uuid, managed::string chain, managed::bool32 enabled) -> void;
+
+  /** @brief A joint's world position in the node's last evaluated pose (like Unity's Animator.GetBoneTransform); false, leaving the output alone, if the node has no pose or no such joint. */
+  static auto animator_get_joint_position(std::uint64_t uuid, managed::string joint, math::vector3* out_position) -> managed::bool32;
 
   /** @brief The look-at goal (world space) and how much the head turns toward it, 0 to 1. */
   static auto animator_set_look_at(std::uint64_t uuid, math::vector3* position, std::float_t weight) -> void;

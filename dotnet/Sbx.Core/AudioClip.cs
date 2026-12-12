@@ -24,7 +24,7 @@ namespace Sbx.Core
     public static AudioClip? Load(string path)
     {
       ulong uuid;
-      unsafe { uuid = InternalCalls.AudioClip_Load(path); }
+      unsafe { uuid = InternalCalls.Strings.AudioClip_Load(path); }
       return uuid != 0 ? new AudioClip(uuid) : null;
     }
 

@@ -986,11 +986,22 @@ auto scene_renderer_module::_extract_skinned(scenes::scene& scene, render_packet
 
     const auto instance_vertex_count = renderer.mesh->vertex_count();
 
-    if (instance_vertex_count == 0u || !renderer.mesh->has_skin_data() || (skin_scratch_cursor + instance_vertex_count) > skin_scratch_vertex_capacity) {
-      continue; // no skin data, or this frame's scratch buffer is full
+    if (instance_vertex_count == 0u || !renderer.mesh->has_skin_data()) {
+      continue;
     }
 
     const auto joint_offset = static_cast<std::uint32_t>(packet.joint_matrices.size());
+
+    // Past either per-frame budget the instance can't be skinned; say so once instead of letting characters vanish without a trace.
+    if ((skin_scratch_cursor + instance_vertex_count) > skin_scratch_vertex_capacity || (joint_offset + pose.skinning_matrices.size()) > joint_palette_capacity) {
+      if (!_warned_skin_overflow) {
+        _warned_skin_overflow = true;
+        utility::logger<"render">::warn("Too many skinned meshes this frame ({} vertices of {}, {} joints of {}); the rest aren't drawn", skin_scratch_cursor + instance_vertex_count, skin_scratch_vertex_capacity, joint_offset + pose.skinning_matrices.size(), joint_palette_capacity);
+      }
+
+      continue;
+    }
+
     packet.joint_matrices.insert(packet.joint_matrices.end(), pose.skinning_matrices.begin(), pose.skinning_matrices.end());
 
     const auto output_vertex_address = skin_scratch_address + static_cast<graphics::buffer::address_type>(skin_scratch_cursor) * sizeof(assets::vertex);

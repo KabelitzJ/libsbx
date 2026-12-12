@@ -19,19 +19,19 @@ namespace Sbx.Core
      */
     public static bool SetMixerGroupVolume(string group, float volume)
     {
-      unsafe { return InternalCalls.Audio_SetMixerGroupVolume(group, volume); }
+      unsafe { return InternalCalls.Strings.Audio_SetMixerGroupVolume(group, volume); }
     }
 
     /** The group's own volume, including any SetMixerGroupVolume override; 1 for an unknown group. */
     public static float GetMixerGroupVolume(string group)
     {
-      unsafe { return InternalCalls.Audio_GetMixerGroupVolume(group); }
+      unsafe { return InternalCalls.Strings.Audio_GetMixerGroupVolume(group); }
     }
 
     /** Drops a SetMixerGroupVolume override, returning to the project's volume. */
     public static void ResetMixerGroupVolume(string group)
     {
-      unsafe { InternalCalls.Audio_ResetMixerGroupVolume(group); }
+      unsafe { InternalCalls.Strings.Audio_ResetMixerGroupVolume(group); }
     }
 
   } // class Audio

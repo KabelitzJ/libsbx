@@ -35,7 +35,7 @@ namespace Sbx.Core
     {
       ulong uuid;
 
-      unsafe { uuid = InternalCalls.RenderTexture_Load(path); }
+      unsafe { uuid = InternalCalls.Strings.RenderTexture_Load(path); }
 
       return uuid != 0 ? new RenderTexture(uuid) : null;
     }

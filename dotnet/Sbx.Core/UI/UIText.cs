@@ -41,8 +41,8 @@ namespace Sbx.Core.UI
 
     public string? Text
     {
-      get { unsafe { return InternalCalls.UIText_GetText(UUID); } }
-      set { unsafe { InternalCalls.UIText_SetText(UUID, value); } }
+      get { unsafe { return InternalCalls.Strings.UIText_GetText(UUID); } }
+      set { unsafe { InternalCalls.Strings.UIText_SetText(UUID, value); } }
     }
 
     public float FontSize
@@ -86,7 +86,7 @@ namespace Sbx.Core.UI
     /** Assigns (or reassigns) which font asset this text renders with. path is project-relative, e.g. "fonts/Roboto-Regular.ttf". */
     public void LoadFont(string path)
     {
-      unsafe { InternalCalls.UIText_LoadFont(UUID, path); }
+      unsafe { InternalCalls.Strings.UIText_LoadFont(UUID, path); }
     }
 
   } // class UIText

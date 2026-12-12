@@ -48,7 +48,7 @@ namespace Sbx.Core
     public static Font? Load(string path)
     {
       ulong uuid;
-      unsafe { uuid = InternalCalls.Font_Load(path); }
+      unsafe { uuid = InternalCalls.Strings.Font_Load(path); }
       return uuid != 0 ? new Font(uuid) : null;
     }
 

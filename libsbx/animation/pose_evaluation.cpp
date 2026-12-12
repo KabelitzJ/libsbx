@@ -37,13 +37,12 @@ auto bracket_keys(const std::vector<Key>& keys, std::float_t time) -> std::pair<
     return {last, last};
   }
 
-  for (auto index = std::size_t{0u}; index + 1u < keys.size(); ++index) {
-    if (time >= keys[index].time && time <= keys[index + 1u].time) {
-      return {index, index + 1u};
-    }
-  }
+  // Binary search: this runs per track of every sampled clip each frame, and long clips hold hundreds of keys.
+  // Here front().time < time < back().time, so the first key past time has a predecessor.
+  const auto next = std::ranges::upper_bound(keys, time, std::ranges::less{}, &Key::time);
+  const auto index = static_cast<std::size_t>(std::distance(keys.begin(), next));
 
-  return {0u, 0u};
+  return {index - 1u, index};
 }
 
 auto sample_vector3_track(const std::vector<assets::animation_key<math::vector3>>& keys, std::float_t time) -> math::vector3 {

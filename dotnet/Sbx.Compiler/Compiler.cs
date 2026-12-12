@@ -81,8 +81,8 @@ namespace Sbx.Compiler
 
           var span = diagnostic.Location.GetLineSpan();
 
-          using NativeString file = span.Path ?? string.Empty;
-          using NativeString message = diagnostic.GetMessage();
+          using NativeString file = (NativeString)(span.Path ?? string.Empty);
+          using NativeString message = (NativeString)diagnostic.GetMessage();
 
           onDiagnostic(diagnostic.Severity == DiagnosticSeverity.Error, file, span.StartLinePosition.Line + 1, span.StartLinePosition.Character + 1, message);
         }
@@ -97,8 +97,8 @@ namespace Sbx.Compiler
       }
       catch (Exception exception)
       {
-        using NativeString file = string.Empty;
-        using NativeString message = exception.ToString();
+        using NativeString file = (NativeString)string.Empty;
+        using NativeString message = (NativeString)exception.ToString();
 
         onDiagnostic(true, file, 0, 0, message);
 

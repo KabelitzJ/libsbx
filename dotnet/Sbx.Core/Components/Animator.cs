@@ -46,36 +46,49 @@ namespace Sbx.Core.Components
     /** Moves an IK chain's goal (world space); the end joint reaches for it by the chain's position weight. Goals persist until changed. */
     public void SetIKPosition(string chain, Vector3 position)
     {
-      unsafe { InternalCalls.Animator_SetIKPosition(UUID, chain, &position); }
+      unsafe { InternalCalls.Strings.Animator_SetIKPosition(UUID, chain, &position); }
     }
 
     /** Turns an IK chain's end joint toward a world-space rotation, by the chain's rotation weight. */
     public void SetIKRotation(string chain, Quaternion rotation)
     {
-      unsafe { InternalCalls.Animator_SetIKRotation(UUID, chain, &rotation); }
+      unsafe { InternalCalls.Strings.Animator_SetIKRotation(UUID, chain, &rotation); }
     }
 
     /** Where the chain's middle joint (knee, elbow) should point, world space. */
     public void SetIKHint(string chain, Vector3 position)
     {
-      unsafe { InternalCalls.Animator_SetIKHint(UUID, chain, &position); }
+      unsafe { InternalCalls.Strings.Animator_SetIKHint(UUID, chain, &position); }
     }
 
     public void ClearIKHint(string chain)
     {
-      unsafe { InternalCalls.Animator_ClearIKHint(UUID, chain); }
+      unsafe { InternalCalls.Strings.Animator_ClearIKHint(UUID, chain); }
     }
 
     /** How far a chain follows its goal position and rotation (0 to 1 each); 0 leaves the animation (or foot placement) alone. */
     public void SetIKWeights(string chain, float positionWeight, float rotationWeight)
     {
-      unsafe { InternalCalls.Animator_SetIKWeights(UUID, chain, positionWeight, rotationWeight); }
+      unsafe { InternalCalls.Strings.Animator_SetIKWeights(UUID, chain, positionWeight, rotationWeight); }
     }
 
     /** Turns a chain's automatic foot placement (planting the foot on the ground below it) on or off; off for a body that sinks, falls or is carried. */
     public void SetFootPlacement(string chain, bool enabled)
     {
-      unsafe { InternalCalls.Animator_SetFootPlacement(UUID, chain, enabled); }
+      unsafe { InternalCalls.Strings.Animator_SetFootPlacement(UUID, chain, enabled); }
+    }
+
+    /** A joint's world position in the last evaluated pose (like Unity's GetBoneTransform), for hitboxes, aiming or effects at a bone; false if there's no pose yet or no such joint. */
+    public bool GetJointPosition(string joint, out Vector3 position)
+    {
+      var result = Vector3.Zero;
+      var found = false;
+
+      unsafe { found = InternalCalls.Strings.Animator_GetJointPosition(UUID, joint, &result); }
+
+      position = result;
+
+      return found;
     }
 
     /** Turns the head (and some spine) toward a world-space point, by weight (0 to 1). */
@@ -87,7 +100,7 @@ namespace Sbx.Core.Components
     /** The base layer's current state. */
     public string? CurrentStateName
     {
-      get { unsafe { return InternalCalls.Animator_GetCurrentStateName(UUID); } }
+      get { unsafe { return InternalCalls.Strings.Animator_GetCurrentStateName(UUID); } }
     }
 
     /** How many layers the graph has, the base layer included. */
@@ -99,13 +112,13 @@ namespace Sbx.Core.Components
     /** One layer's current state (0 is the base layer). */
     public string? GetCurrentStateName(int layer)
     {
-      unsafe { return InternalCalls.Animator_GetLayerStateName(UUID, layer); }
+      unsafe { return InternalCalls.Strings.Animator_GetLayerStateName(UUID, layer); }
     }
 
     /** A layer's index by name, -1 if the graph has none by that name. */
     public int GetLayerIndex(string name)
     {
-      unsafe { return InternalCalls.Animator_GetLayerIndex(UUID, name); }
+      unsafe { return InternalCalls.Strings.Animator_GetLayerIndex(UUID, name); }
     }
 
     /** A layer's weight; always 1 for the base layer. */
@@ -132,38 +145,38 @@ namespace Sbx.Core.Components
 
     public void SetFloat(string name, float value)
     {
-      unsafe { InternalCalls.Animator_SetFloat(UUID, name, value); }
+      unsafe { InternalCalls.Strings.Animator_SetFloat(UUID, name, value); }
     }
 
     public void SetBool(string name, bool value)
     {
-      unsafe { InternalCalls.Animator_SetBool(UUID, name, value); }
+      unsafe { InternalCalls.Strings.Animator_SetBool(UUID, name, value); }
     }
 
     public void SetInt(string name, int value)
     {
-      unsafe { InternalCalls.Animator_SetInt(UUID, name, value); }
+      unsafe { InternalCalls.Strings.Animator_SetInt(UUID, name, value); }
     }
 
     /** Fires a trigger parameter -- consumed (reset) by the engine once this frame's transitions have been checked. */
     public void SetTrigger(string name)
     {
-      unsafe { InternalCalls.Animator_SetTrigger(UUID, name); }
+      unsafe { InternalCalls.Strings.Animator_SetTrigger(UUID, name); }
     }
 
     public float GetFloat(string name)
     {
-      unsafe { return InternalCalls.Animator_GetFloat(UUID, name); }
+      unsafe { return InternalCalls.Strings.Animator_GetFloat(UUID, name); }
     }
 
     public bool GetBool(string name)
     {
-      unsafe { return InternalCalls.Animator_GetBool(UUID, name); }
+      unsafe { return InternalCalls.Strings.Animator_GetBool(UUID, name); }
     }
 
     public int GetInt(string name)
     {
-      unsafe { return InternalCalls.Animator_GetInt(UUID, name); }
+      unsafe { return InternalCalls.Strings.Animator_GetInt(UUID, name); }
     }
 
   } // class Animator

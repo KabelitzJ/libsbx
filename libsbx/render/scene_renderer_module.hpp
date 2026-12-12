@@ -286,9 +286,10 @@ private:
 
   inline static constexpr auto light_capacity = std::uint32_t{256u};
 
-  // Totals across every skinned instance per frame; overflow isn't drawn.
+  // Totals across every skinned instance per frame; an instance that would overflow either isn't drawn, with a warning the first time.
+  // Both fit about 60 instances of a 65-joint, 8.5k-vertex character; the scratch buffer is 32 MiB per frame slot.
   inline static constexpr auto joint_palette_capacity = std::uint32_t{4096u};
-  inline static constexpr auto skin_scratch_vertex_capacity = std::uint32_t{65536u};
+  inline static constexpr auto skin_scratch_vertex_capacity = std::uint32_t{524288u};
 
   auto _ensure_resources() -> void;
 
@@ -650,6 +651,7 @@ private:
 
   // Written by skin_pass and read by the geometry passes; one region per frame slot, as the previous frame may still read its region.
   graphics::buffer_handle _skin_scratch_buffer{};
+  bool _warned_skin_overflow{false};
   std::array<graphics::buffer::address_type, graphics::swapchain::max_frames_in_flight> _skin_scratch_addresses{};
 
   graphics::image_handle _local_shadow_atlas_image{};

@@ -91,10 +91,10 @@ namespace Sbx.Core.Components
       get
       {
         string? name;
-        unsafe { name = InternalCalls.AudioSource_GetOutputGroup(UUID); }
+        unsafe { name = InternalCalls.Strings.AudioSource_GetOutputGroup(UUID); }
         return name ?? "Master";
       }
-      set { unsafe { InternalCalls.AudioSource_SetOutputGroup(UUID, value); } }
+      set { unsafe { InternalCalls.Strings.AudioSource_SetOutputGroup(UUID, value); } }
     }
 
     public float Volume

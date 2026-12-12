@@ -604,10 +604,11 @@ auto ik_chain_of(std::uint64_t uuid, managed::string chain, std::string_view wha
     return nullptr;
   }
 
-  auto* found = animator->find_ik_chain(std::string{chain});
+  const auto name = std::string{chain};
+  auto* found = animator->find_ik_chain(name);
 
   if (found == nullptr) {
-    utility::logger<"scripting">::error("Animator.{}: no IK chain named '{}'", what, std::string{chain});
+    utility::logger<"scripting">::error("Animator.{}: no IK chain named '{}'", what, name);
   }
 
   return found;
@@ -649,6 +650,42 @@ auto interop::animator_set_foot_placement(std::uint64_t uuid, managed::string ch
   if (auto* found = ik_chain_of(uuid, chain, "SetFootPlacement")) {
     found->foot_placement = enabled;
   }
+}
+
+auto interop::animator_get_joint_position(std::uint64_t uuid, managed::string joint, math::vector3* out_position) -> managed::bool32 {
+  const auto name = std::string{joint};
+
+  auto& scene = core::engine::get_module<scenes::scenes_module>().active_scene();
+  auto node = scene.find(math::uuid::from_value(uuid));
+
+  if (!node.is_valid() || out_position == nullptr) {
+    return false;
+  }
+
+  const auto pose = node.try_get_component<scenes::skeleton_pose>();
+
+  // No pose yet: the node has no skinned mesh, or it hasn't been evaluated since it was created.
+  if (pose == nullptr || !pose->skeleton.is_valid()) {
+    return false;
+  }
+
+  const auto& joints = pose->skeleton->joints();
+  const auto entry = std::ranges::find(joints, name, &assets::skeleton::joint::name);
+  const auto index = static_cast<std::size_t>(std::distance(joints.begin(), entry));
+
+  if (entry == joints.end() || index >= pose->joint_world_matrices.size()) {
+    utility::logger<"scripting">::error("Animator.GetJointPosition: no joint named '{}' on node '{}'", name, node.name());
+
+    return false;
+  }
+
+  // joint_world_matrices are in the mesh node's space, which its world matrix takes to the world.
+  const auto& joint_matrix = pose->joint_world_matrices[index];
+  const auto local = math::vector3{joint_matrix[3][0], joint_matrix[3][1], joint_matrix[3][2]};
+
+  *out_position = math::vector3{node.world_matrix() * math::vector4{local, 1.0f}};
+
+  return true;
 }
 
 auto interop::animator_set_look_at(std::uint64_t uuid, math::vector3* position, std::float_t weight) -> void {

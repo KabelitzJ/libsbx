@@ -188,7 +188,7 @@ namespace Sbx.Managed
         if (!_cachedTypes.TryGetValue(InType, out var type))
           return NativeString.Null();
 
-        return type.FullName;
+        return (NativeString)type.FullName;
       }
       catch (Exception e)
       {
@@ -212,7 +212,7 @@ namespace Sbx.Managed
         foreach (var value in Enum.GetValues(type))
           entries.Add($"{Enum.GetName(type, value)}={Convert.ToInt64(value)}");
 
-        return string.Join("\n", entries);
+        return (NativeString)(string.Join("\n", entries));
       }
       catch (Exception e)
       {
@@ -230,7 +230,7 @@ namespace Sbx.Managed
         if (!_cachedTypes.TryGetValue(InType, out var type) || !type.IsEnum)
           return NativeString.Null();
 
-        return Enum.GetUnderlyingType(type).FullName;
+        return (NativeString)(Enum.GetUnderlyingType(type).FullName);
       }
       catch (Exception e)
       {
@@ -247,7 +247,7 @@ namespace Sbx.Managed
         if (!_cachedTypes.TryGetValue(InType, out var type))
           return NativeString.Null();
 
-        return type.AssemblyQualifiedName;
+        return (NativeString)type.AssemblyQualifiedName;
       }
       catch (Exception e)
       {
@@ -564,7 +564,7 @@ namespace Sbx.Managed
         if (!_cachedMethods.TryGetValue(InMethodInfo, out var methodInfo))
           return NativeString.Null();
 
-        return methodInfo.Name;
+        return (NativeString)methodInfo.Name;
       }
       catch (Exception ex)
       {
@@ -710,7 +710,7 @@ namespace Sbx.Managed
         if (!_cachedFields.TryGetValue(InFieldInfo, out var fieldInfo))
           return NativeString.Null();
 
-        return fieldInfo.Name;
+        return (NativeString)fieldInfo.Name;
       }
       catch (Exception ex)
       {
@@ -792,7 +792,7 @@ namespace Sbx.Managed
         if (!_cachedProperties.TryGetValue(InPropertyInfo, out var propertyInfo))
           return NativeString.Null();
 
-        return propertyInfo.Name;
+        return (NativeString)propertyInfo.Name;
       }
       catch (Exception ex)
       {

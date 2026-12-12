@@ -10,11 +10,11 @@ namespace Sbx.Core.Components
     {
       get
       {
-        unsafe { return InternalCalls.Tag_GetTag(UUID); }
+        unsafe { return InternalCalls.Strings.Tag_GetTag(UUID); }
       }
       set
       {
-        unsafe { InternalCalls.Tag_SetTag(UUID, value); }
+        unsafe { InternalCalls.Strings.Tag_SetTag(UUID, value); }
       }
     }
 

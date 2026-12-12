@@ -274,11 +274,11 @@ namespace Sbx.Managed
       if (!_assemblyCache.TryGetValue(InAssemblyId, out var assembly))
       {
         LogMessage($"Couldn't get assembly name for assembly '{InAssemblyId}', assembly not in dictionary.", MessageLevel.Error);
-        return "";
+        return (NativeString)"";
       }
 
       var assemblyName = assembly.GetName();
-      return assemblyName.Name;
+      return (NativeString)assemblyName.Name;
     }
 
     internal static void RegisterHandle(Assembly InAssembly, GCHandle InHandle)

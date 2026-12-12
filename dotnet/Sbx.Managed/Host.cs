@@ -32,7 +32,7 @@ namespace Sbx.Managed
     {
       unsafe
       {
-        using NativeString message = InMessage;
+        using NativeString message = (NativeString)InMessage;
         _messageCallback(message, InLevel);
       }
     }
@@ -44,7 +44,7 @@ namespace Sbx.Managed
         if (_exceptionCallback == null)
           return;
 
-        using NativeString message = InException.ToString();
+        using NativeString message = (NativeString)(InException.ToString());
         _exceptionCallback(message);
       }
     }

@@ -49,7 +49,7 @@ namespace Sbx.Core
     {
       ulong id;
 
-      using (NativeString nativePath = path)
+      using (NativeString nativePath = (NativeString)path)
       {
         unsafe { id = InternalCalls.ComputeShader_Load(nativePath); }
       }
@@ -80,7 +80,7 @@ namespace Sbx.Core
     {
       bool ok;
 
-      using (NativeString nativeName = name)
+      using (NativeString nativeName = (NativeString)name)
       {
         unsafe { ok = InternalCalls.ComputeShader_SetBuffer(Id, nativeName, buffer.Id); }
       }
@@ -104,7 +104,7 @@ namespace Sbx.Core
     {
       bool ok;
 
-      using (NativeString nativeName = name)
+      using (NativeString nativeName = (NativeString)name)
       {
         ok = InternalCalls.ComputeShader_SetValue(Id, nativeName, (uint)kind, value);
       }
@@ -116,7 +116,7 @@ namespace Sbx.Core
     {
       bool ok;
 
-      using (NativeString nativeName = name)
+      using (NativeString nativeName = (NativeString)name)
       {
         unsafe { ok = InternalCalls.ComputeShader_SetTexture(Id, nativeName, texture.UUID, storage); }
       }

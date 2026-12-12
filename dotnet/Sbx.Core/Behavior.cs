@@ -1,5 +1,4 @@
 using System;
-using Sbx.Managed.Interop;
 using Sbx.Core.Math;
 using Sbx.Core.Physics;
 
@@ -24,7 +23,7 @@ namespace Sbx.Core
 
       unsafe
       {
-        var instance = InternalCalls.Scripting_GetInstance(uuid, typeName);
+        var instance = InternalCalls.Strings.Scripting_GetInstance(uuid, typeName);
 
         return instance.Get() as T;
       }
@@ -201,9 +200,9 @@ namespace Sbx.Core
     {
       unsafe
       {
-        var name = (string?)InternalCalls.AnimationEvent_GetName() ?? string.Empty;
-        var stringParameter = (string?)InternalCalls.AnimationEvent_GetStringParameter() ?? string.Empty;
-        var clipName = (string?)InternalCalls.AnimationEvent_GetClipName() ?? string.Empty;
+        var name = InternalCalls.Strings.AnimationEvent_GetName() ?? string.Empty;
+        var stringParameter = InternalCalls.Strings.AnimationEvent_GetStringParameter() ?? string.Empty;
+        var clipName = InternalCalls.Strings.AnimationEvent_GetClipName() ?? string.Empty;
 
         OnAnimationEvent(new AnimationEvent(name, floatParameter, intParameter, stringParameter, clipName, (int)layer, weight));
       }

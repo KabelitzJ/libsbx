@@ -21,7 +21,7 @@ namespace Sbx.Core.UI
 
     public void LoadSprite(string path)
     {
-      unsafe { InternalCalls.UIImage_LoadSprite(UUID, path); }
+      unsafe { InternalCalls.Strings.UIImage_LoadSprite(UUID, path); }
     }
 
   } // class UIImage

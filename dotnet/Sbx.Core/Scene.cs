@@ -32,8 +32,8 @@ namespace Sbx.Core
 
       unsafe
       {
-        name = InternalCalls.Scene_GetName(handle);
-        path = InternalCalls.Scene_GetPath(handle);
+        name = InternalCalls.Strings.Scene_GetName(handle);
+        path = InternalCalls.Strings.Scene_GetPath(handle);
         BuildIndex = InternalCalls.Scene_GetBuildIndex(handle);
       }
 

@@ -20,15 +20,15 @@ namespace Sbx.Core.UI
 
     public string? Text
     {
-      get { unsafe { return InternalCalls.UIInputField_GetText(UUID); } }
-      set { unsafe { InternalCalls.UIInputField_SetText(UUID, value); } }
+      get { unsafe { return InternalCalls.Strings.UIInputField_GetText(UUID); } }
+      set { unsafe { InternalCalls.Strings.UIInputField_SetText(UUID, value); } }
     }
 
     /** Shown in the placeholder color while Text is empty. */
     public string? Placeholder
     {
-      get { unsafe { return InternalCalls.UIInputField_GetPlaceholder(UUID); } }
-      set { unsafe { InternalCalls.UIInputField_SetPlaceholder(UUID, value); } }
+      get { unsafe { return InternalCalls.Strings.UIInputField_GetPlaceholder(UUID); } }
+      set { unsafe { InternalCalls.Strings.UIInputField_SetPlaceholder(UUID, value); } }
     }
 
     public InputContentType ContentType

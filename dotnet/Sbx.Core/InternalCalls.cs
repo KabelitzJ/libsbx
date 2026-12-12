@@ -4,7 +4,7 @@ using Sbx.Core.Math;
 namespace Sbx.Core
 {
 
-  internal static unsafe class InternalCalls
+  internal static unsafe partial class InternalCalls
   {
     internal static delegate* unmanaged<Logger.Level, NativeString, void> Log_LogMessage;
 
@@ -50,6 +50,7 @@ namespace Sbx.Core
     internal static delegate* unmanaged<ulong, NativeString, void> Animator_ClearIKHint;
     internal static delegate* unmanaged<ulong, NativeString, float, float, void> Animator_SetIKWeights;
     internal static delegate* unmanaged<ulong, NativeString, bool, void> Animator_SetFootPlacement;
+    internal static delegate* unmanaged<ulong, NativeString, Vector3*, bool> Animator_GetJointPosition;
     internal static delegate* unmanaged<ulong, Vector3*, float, void> Animator_SetLookAt;
     internal static delegate* unmanaged<ulong, int> Animator_GetLayerCount;
     internal static delegate* unmanaged<ulong, NativeString, int> Animator_GetLayerIndex;

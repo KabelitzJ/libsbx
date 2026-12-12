@@ -47,11 +47,11 @@ namespace Sbx.Core
     {
       get
       {
-        unsafe { return InternalCalls.Tag_GetTag(_uuid); }
+        unsafe { return InternalCalls.Strings.Tag_GetTag(_uuid); }
       }
       set
       {
-        unsafe { InternalCalls.Tag_SetTag(_uuid, value); }
+        unsafe { InternalCalls.Strings.Tag_SetTag(_uuid, value); }
       }
     }
 
@@ -121,7 +121,7 @@ namespace Sbx.Core
       {
         unsafe
         {
-          InternalCalls.Scripting_AttachScript(_uuid, componentType.FullName);
+          InternalCalls.Strings.Scripting_AttachScript(_uuid, componentType.FullName);
         }
 
         return Behavior.GetBehavior<T>(_uuid);
@@ -183,7 +183,7 @@ namespace Sbx.Core
 
       unsafe
       {
-        uuid = InternalCalls.Node_FindByName(name);
+        uuid = InternalCalls.Strings.Node_FindByName(name);
       }
 
       return Get(uuid);
@@ -195,7 +195,7 @@ namespace Sbx.Core
 
       unsafe
       {
-        uuid = InternalCalls.Node_Create(name);
+        uuid = InternalCalls.Strings.Node_Create(name);
       }
 
       return Get(uuid);
@@ -207,7 +207,7 @@ namespace Sbx.Core
 
       unsafe
       {
-        uuid = InternalCalls.Node_InstantiatePrefab(path, parent?._uuid ?? 0);
+        uuid = InternalCalls.Strings.Node_InstantiatePrefab(path, parent?._uuid ?? 0);
       }
 
       return Get(uuid);

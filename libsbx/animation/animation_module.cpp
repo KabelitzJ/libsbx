@@ -18,6 +18,8 @@
 #include <libsbx/physics/character_controller.hpp>
 #include <libsbx/physics/physics_module.hpp>
 
+#include <libsbx/utility/stats_registry.hpp>
+
 namespace sbx::animation {
 
 auto animation_module::post_update() -> void {
@@ -37,8 +39,12 @@ auto animation_module::post_update() -> void {
     }
   }
 
-  for (const auto& node : _ik_nodes) {
-    _on_animator_ik.emit(node);
+  {
+    SBX_STATS_SCOPE("animation::ik_callbacks");
+
+    for (const auto& node : _ik_nodes) {
+      _on_animator_ik.emit(node);
+    }
   }
 
   _entries.clear();
@@ -63,6 +69,8 @@ auto animation_module::post_update() -> void {
   auto ground = ground_query{};
 
   if (needs_ground && scenes_module.is_simulating()) {
+    SBX_STATS_SCOPE("animation::prepare_ground_queries");
+
     auto& physics_module = core::engine::get_module<physics::physics_module>();
 
     physics_module.prepare_parallel_queries(scene);
@@ -83,28 +91,33 @@ auto animation_module::post_update() -> void {
 
   _scratch.resize(std::max(_scratch.size(), (_entries.size() + poses_per_chunk - 1u) / poses_per_chunk));
 
-  core::engine::get_module<async::async_module>().pool().parallel_for_chunks(0u, _entries.size(), poses_per_chunk, [&](std::size_t begin, std::size_t end) {
-    SBX_PROFILE_SCOPE("Skeleton poses");
+  {
+    // Timed on the main thread around the whole job, since workers can't record stats.
+    SBX_STATS_SCOPE("animation::poses");
 
-    auto& scratch = _scratch[begin / poses_per_chunk];
+    core::engine::get_module<async::async_module>().pool().parallel_for_chunks(0u, _entries.size(), poses_per_chunk, [&](std::size_t begin, std::size_t end) {
+      SBX_PROFILE_SCOPE("Skeleton poses");
 
-    scratch.fired_events.clear();
-    scratch.ground = ground;
+      auto& scratch = _scratch[begin / poses_per_chunk];
 
-    for (auto index = begin; index < end; ++index) {
-      const auto& entry = _entries[index];
-      const auto first_event = scratch.fired_events.size();
+      scratch.fired_events.clear();
+      scratch.ground = ground;
 
-      scratch.world = entry.world;
-      scratch.world_inverse = entry.world_inverse;
+      for (auto index = begin; index < end; ++index) {
+        const auto& entry = _entries[index];
+        const auto first_event = scratch.fired_events.size();
 
-      evaluate_skeleton_pose(*entry.pose->skeleton, *entry.renderer, entry.animator, *entry.pose, delta_time, scratch);
+        scratch.world = entry.world;
+        scratch.world_inverse = entry.world_inverse;
 
-      for (auto event = first_event; event < scratch.fired_events.size(); ++event) {
-        scratch.fired_events[event].node = entry.node;
+        evaluate_skeleton_pose(*entry.pose->skeleton, *entry.renderer, entry.animator, *entry.pose, delta_time, scratch);
+
+        for (auto event = first_event; event < scratch.fired_events.size(); ++event) {
+          scratch.fired_events[event].node = entry.node;
+        }
       }
-    }
-  });
+    });
+  }
 
   // Before late_update builds world transforms, so attachments follow this frame's pose.
   for (auto&& [entity, attachment, relationship, local] : scene.query<scenes::bone_attachment, scenes::relationship, scenes::local_transform>(ecs::exclude<scenes::inactive>).each()) {
@@ -140,6 +153,8 @@ auto animation_module::post_update() -> void {
 
   // Chunks cover consecutive instances, so walking them in order keeps instance order.
   const auto chunk_count = (_entries.size() + poses_per_chunk - 1u) / poses_per_chunk;
+
+  SBX_STATS_SCOPE("animation::events_and_root_motion");
 
   for (auto chunk = std::size_t{0u}; chunk < chunk_count; ++chunk) {
     for (const auto& event : _scratch[chunk].fired_events) {

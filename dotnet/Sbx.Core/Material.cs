@@ -50,7 +50,7 @@ namespace Sbx.Core
     {
       ulong uuid;
 
-      unsafe { uuid = InternalCalls.Material_Load(path); }
+      unsafe { using var nativeString = (NativeString)path; uuid = InternalCalls.Material_Load(nativeString); }
 
       return uuid != 0 ? new Material(uuid) : null;
     }
@@ -126,7 +126,7 @@ namespace Sbx.Core
     /** Whether this material's shader (graph or code) has a property with this reference (e.g. "_BaseColor"). False until the shader has loaded. */
     public bool HasProperty(string reference)
     {
-      using (NativeString nativeReference = reference)
+      using (NativeString nativeReference = (NativeString)reference)
       {
         unsafe { return InternalCalls.Material_HasProperty(_uuid, nativeReference); }
       }
@@ -149,7 +149,7 @@ namespace Sbx.Core
 
     public bool SetTexture(string reference, Texture texture)
     {
-      using (NativeString nativeReference = reference)
+      using (NativeString nativeReference = (NativeString)reference)
       {
         unsafe { return InternalCalls.Material_SetPropertyTexture(_uuid, nativeReference, texture.UUID); }
       }
@@ -158,7 +158,7 @@ namespace Sbx.Core
     /** A texture array in a texture property's slot, for a code shader's Texture2DArray field. Set it once the array IsResident. */
     public bool SetTexture(string reference, Texture2DArray array)
     {
-      using (NativeString nativeReference = reference)
+      using (NativeString nativeReference = (NativeString)reference)
       {
         unsafe { return InternalCalls.Material_SetPropertyTextureArray(_uuid, nativeReference, array.UUID); }
       }
@@ -167,7 +167,7 @@ namespace Sbx.Core
     /** A font's SDF atlas (single channel, 0.5 = glyph edge) in a texture property's slot, for text a shader draws itself. */
     public bool SetTexture(string reference, Font font)
     {
-      using (NativeString nativeReference = reference)
+      using (NativeString nativeReference = (NativeString)reference)
       {
         unsafe { return InternalCalls.Material_SetPropertyFont(_uuid, nativeReference, font.UUID); }
       }
@@ -175,7 +175,7 @@ namespace Sbx.Core
 
     private bool SetValue(string reference, float x, float y, float z, float w)
     {
-      using (NativeString nativeReference = reference)
+      using (NativeString nativeReference = (NativeString)reference)
       {
         unsafe { return InternalCalls.Material_SetProperty(_uuid, nativeReference, x, y, z, w); }
       }

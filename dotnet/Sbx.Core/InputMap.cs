@@ -105,7 +105,7 @@ namespace Sbx.Core
     public string ToDisplayString()
     {
       var native = ToNative();
-      unsafe { return (string?)InternalCalls.InputEvent_GetDisplayString(&native) ?? string.Empty; }
+      unsafe { return InternalCalls.Strings.InputEvent_GetDisplayString(&native) ?? string.Empty; }
     }
 
     public override string ToString() => ToDisplayString();
@@ -199,7 +199,7 @@ namespace Sbx.Core
     /** Adds an action with no events; false if one with that name exists. */
     public static bool AddAction(string name, float deadzone = DefaultDeadzone)
     {
-      unsafe { return InternalCalls.InputMap_AddAction(name, deadzone); }
+      unsafe { return InternalCalls.Strings.InputMap_AddAction(name, deadzone); }
     }
 
     public static bool EraseAction(InputAction action)
@@ -222,7 +222,7 @@ namespace Sbx.Core
 
         for (var index = 0; index < count; ++index)
         {
-          names[index] = (string?)InternalCalls.InputMap_GetActionName(index) ?? string.Empty;
+          names[index] = InternalCalls.Strings.InputMap_GetActionName(index) ?? string.Empty;
         }
 
         return names;

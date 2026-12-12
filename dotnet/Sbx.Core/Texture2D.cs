@@ -56,7 +56,7 @@ namespace Sbx.Core
     {
       ulong uuid;
 
-      unsafe { uuid = InternalCalls.Texture_Load(path, (uint)format); }
+      unsafe { uuid = InternalCalls.Strings.Texture_Load(path, (uint)format); }
 
       return uuid != 0 ? new Texture2D(uuid) : null;
     }

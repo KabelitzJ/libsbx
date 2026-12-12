@@ -91,6 +91,7 @@ scripting_module::scripting_module() {
   register_internal_call<"Animator_ClearIKHint", &interop::animator_clear_ik_hint>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Animator_SetIKWeights", &interop::animator_set_ik_weights>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Animator_SetFootPlacement", &interop::animator_set_foot_placement>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"Animator_GetJointPosition", &interop::animator_get_joint_position>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Animator_SetLookAt", &interop::animator_set_look_at>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Animator_GetLayerCount", &interop::animator_get_layer_count>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Animator_GetLayerIndex", &interop::animator_get_layer_index>(_core_assembly, "Sbx.Core.InternalCalls");

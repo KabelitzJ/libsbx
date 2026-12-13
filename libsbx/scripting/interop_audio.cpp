@@ -39,8 +39,8 @@ static auto find_mixer_group(std::string_view name) -> std::optional<math::uuid>
   return entry != groups.end() ? std::optional{entry->id} : std::nullopt;
 }
 
-auto interop::audio_clip_load(managed::string path) -> std::uint64_t {
-  const auto clip = core::engine::get_module<assets::assets_module>().load_audio_clip(std::filesystem::path{std::string{path}});
+auto interop::audio_clip_load(managed::utf8_view path) -> std::uint64_t {
+  const auto clip = core::engine::get_module<assets::assets_module>().load_audio_clip(std::filesystem::path{path.view()});
 
   return clip.is_valid() ? clip->id().value() : 0u;
 }
@@ -119,23 +119,23 @@ auto interop::audio_source_set_clip(std::uint64_t uuid, std::uint64_t clip_uuid)
   }
 }
 
-auto interop::audio_source_get_output_group(std::uint64_t uuid) -> managed::string {
+auto interop::audio_source_get_output_group(std::uint64_t uuid, managed::utf8_buffer result) -> std::int32_t {
   const auto source = find_component<scenes::audio_source>(uuid, "AudioSource.OutputGroup");
   const auto& groups = core::engine::project().mixer_groups();
 
   const auto group = source ? std::ranges::find(groups, source->mixer_group, &core::mixer_group::id) : groups.end();
 
-  return managed::string::create(group != groups.end() ? group->name.c_str() : groups.front().name.c_str());
+  return result.write(group != groups.end() ? group->name.c_str() : groups.front().name.c_str());
 }
 
-auto interop::audio_source_set_output_group(std::uint64_t uuid, managed::string name) -> managed::bool32 {
+auto interop::audio_source_set_output_group(std::uint64_t uuid, managed::utf8_view name) -> managed::bool32 {
   auto source = find_component<scenes::audio_source>(uuid, "AudioSource.OutputGroup");
 
   if (!source) {
     return false;
   }
 
-  const auto group_name = std::string{name};
+  const auto group_name = name.str();
   const auto group = find_mixer_group(group_name);
 
   if (!group) {
@@ -228,8 +228,8 @@ auto interop::audio_play_clip_at_point(std::uint64_t clip_uuid, math::vector3* p
   core::engine::get_module<audio::audio_module>().play_one_shot(load_audio_clip(clip_uuid), *position, volume);
 }
 
-auto interop::audio_set_mixer_group_volume(managed::string name, std::float_t volume) -> managed::bool32 {
-  const auto group_name = std::string{name};
+auto interop::audio_set_mixer_group_volume(managed::utf8_view name, std::float_t volume) -> managed::bool32 {
+  const auto group_name = name.str();
   const auto group = find_mixer_group(group_name);
 
   if (!group) {
@@ -242,14 +242,14 @@ auto interop::audio_set_mixer_group_volume(managed::string name, std::float_t vo
   return true;
 }
 
-auto interop::audio_get_mixer_group_volume(managed::string name) -> std::float_t {
-  const auto group = find_mixer_group(std::string{name});
+auto interop::audio_get_mixer_group_volume(managed::utf8_view name) -> std::float_t {
+  const auto group = find_mixer_group(name.view());
 
   return group ? core::engine::get_module<audio::audio_module>().mixer_group_volume(*group) : 1.0f;
 }
 
-auto interop::audio_reset_mixer_group_volume(managed::string name) -> void {
-  if (const auto group = find_mixer_group(std::string{name})) {
+auto interop::audio_reset_mixer_group_volume(managed::utf8_view name) -> void {
+  if (const auto group = find_mixer_group(name.view())) {
     core::engine::get_module<audio::audio_module>().reset_mixer_group_volume(*group);
   }
 }

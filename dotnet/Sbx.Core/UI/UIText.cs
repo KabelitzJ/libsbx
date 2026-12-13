@@ -1,5 +1,6 @@
 using Sbx.Core;
 using Sbx.Core.Math;
+using Sbx.Managed.Interop;
 
 namespace Sbx.Core.UI
 {
@@ -41,8 +42,17 @@ namespace Sbx.Core.UI
 
     public string? Text
     {
-      get { unsafe { return InternalCalls.Strings.UIText_GetText(UUID); } }
-      set { unsafe { InternalCalls.Strings.UIText_SetText(UUID, value); } }
+      get
+      {
+        var textUtf8 = new Utf8Result(stackalloc byte[Utf8Result.StackSize]);
+        unsafe { while (!textUtf8.Fits(InternalCalls.UIText_GetText(UUID, textUtf8.Buffer))) { } }
+        return textUtf8.ToString();
+      }
+      set
+      {
+        var valueUtf8 = new Utf8Arg(value, stackalloc byte[Utf8Arg.StackSize]);
+        unsafe { InternalCalls.UIText_SetText(UUID, valueUtf8.View); }
+      }
     }
 
     public float FontSize
@@ -86,7 +96,8 @@ namespace Sbx.Core.UI
     /** Assigns (or reassigns) which font asset this text renders with. path is project-relative, e.g. "fonts/Roboto-Regular.ttf". */
     public void LoadFont(string path)
     {
-      unsafe { InternalCalls.Strings.UIText_LoadFont(UUID, path); }
+      var pathUtf8 = new Utf8Arg(path, stackalloc byte[Utf8Arg.StackSize]);
+      unsafe { InternalCalls.UIText_LoadFont(UUID, pathUtf8.View); }
     }
 
   } // class UIText

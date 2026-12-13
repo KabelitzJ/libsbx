@@ -1,4 +1,5 @@
 using System;
+using Sbx.Managed.Interop;
 
 namespace Sbx.Core
 {
@@ -35,7 +36,8 @@ namespace Sbx.Core
     {
       ulong uuid;
 
-      unsafe { uuid = InternalCalls.Strings.RenderTexture_Load(path); }
+      var pathUtf8 = new Utf8Arg(path, stackalloc byte[Utf8Arg.StackSize]);
+      unsafe { uuid = InternalCalls.RenderTexture_Load(pathUtf8.View); }
 
       return uuid != 0 ? new RenderTexture(uuid) : null;
     }

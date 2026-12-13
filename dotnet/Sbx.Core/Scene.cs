@@ -1,3 +1,5 @@
+using Sbx.Managed.Interop;
+
 namespace Sbx.Core
 {
 
@@ -32,8 +34,12 @@ namespace Sbx.Core
 
       unsafe
       {
-        name = InternalCalls.Strings.Scene_GetName(handle);
-        path = InternalCalls.Strings.Scene_GetPath(handle);
+        var nameUtf8 = new Utf8Result(stackalloc byte[Utf8Result.StackSize]);
+        while (!nameUtf8.Fits(InternalCalls.Scene_GetName(handle, nameUtf8.Buffer))) { }
+        name = nameUtf8.ToString();
+        var pathUtf8 = new Utf8Result(stackalloc byte[Utf8Result.StackSize]);
+        while (!pathUtf8.Fits(InternalCalls.Scene_GetPath(handle, pathUtf8.Buffer))) { }
+        path = pathUtf8.ToString();
         BuildIndex = InternalCalls.Scene_GetBuildIndex(handle);
       }
 

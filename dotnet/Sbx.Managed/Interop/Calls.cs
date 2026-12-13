@@ -29,7 +29,8 @@ namespace Sbx.Managed.Interop
       if (type.IsEnum) return AbiCode(Enum.GetUnderlyingType(type));
       // Runtime marshalling passes bool as a 4-byte BOOL.
       if (type == typeof(bool) || type == typeof(Bool32)) return "u32";
-      if (type == typeof(NativeString)) return "str";
+      if (type == typeof(Utf8View)) return "utf8view";
+      if (type == typeof(Utf8Buffer)) return "utf8buffer";
       if (type == typeof(ReflectionType)) return "type";
       if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(NativeInstance<>)) return "obj";
       if (type == typeof(sbyte)) return "i8";

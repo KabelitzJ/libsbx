@@ -1,5 +1,6 @@
 using Sbx.Core;
 using Sbx.Core.Math;
+using Sbx.Managed.Interop;
 
 namespace Sbx.Core.Components
 {
@@ -46,36 +47,42 @@ namespace Sbx.Core.Components
     /** Moves an IK chain's goal (world space); the end joint reaches for it by the chain's position weight. Goals persist until changed. */
     public void SetIKPosition(string chain, Vector3 position)
     {
-      unsafe { InternalCalls.Strings.Animator_SetIKPosition(UUID, chain, &position); }
+      var chainUtf8 = new Utf8Arg(chain, stackalloc byte[Utf8Arg.StackSize]);
+      unsafe { InternalCalls.Animator_SetIKPosition(UUID, chainUtf8.View, &position); }
     }
 
     /** Turns an IK chain's end joint toward a world-space rotation, by the chain's rotation weight. */
     public void SetIKRotation(string chain, Quaternion rotation)
     {
-      unsafe { InternalCalls.Strings.Animator_SetIKRotation(UUID, chain, &rotation); }
+      var chainUtf8 = new Utf8Arg(chain, stackalloc byte[Utf8Arg.StackSize]);
+      unsafe { InternalCalls.Animator_SetIKRotation(UUID, chainUtf8.View, &rotation); }
     }
 
     /** Where the chain's middle joint (knee, elbow) should point, world space. */
     public void SetIKHint(string chain, Vector3 position)
     {
-      unsafe { InternalCalls.Strings.Animator_SetIKHint(UUID, chain, &position); }
+      var chainUtf8 = new Utf8Arg(chain, stackalloc byte[Utf8Arg.StackSize]);
+      unsafe { InternalCalls.Animator_SetIKHint(UUID, chainUtf8.View, &position); }
     }
 
     public void ClearIKHint(string chain)
     {
-      unsafe { InternalCalls.Strings.Animator_ClearIKHint(UUID, chain); }
+      var chainUtf8 = new Utf8Arg(chain, stackalloc byte[Utf8Arg.StackSize]);
+      unsafe { InternalCalls.Animator_ClearIKHint(UUID, chainUtf8.View); }
     }
 
     /** How far a chain follows its goal position and rotation (0 to 1 each); 0 leaves the animation (or foot placement) alone. */
     public void SetIKWeights(string chain, float positionWeight, float rotationWeight)
     {
-      unsafe { InternalCalls.Strings.Animator_SetIKWeights(UUID, chain, positionWeight, rotationWeight); }
+      var chainUtf8 = new Utf8Arg(chain, stackalloc byte[Utf8Arg.StackSize]);
+      unsafe { InternalCalls.Animator_SetIKWeights(UUID, chainUtf8.View, positionWeight, rotationWeight); }
     }
 
     /** Turns a chain's automatic foot placement (planting the foot on the ground below it) on or off; off for a body that sinks, falls or is carried. */
     public void SetFootPlacement(string chain, bool enabled)
     {
-      unsafe { InternalCalls.Strings.Animator_SetFootPlacement(UUID, chain, enabled); }
+      var chainUtf8 = new Utf8Arg(chain, stackalloc byte[Utf8Arg.StackSize]);
+      unsafe { InternalCalls.Animator_SetFootPlacement(UUID, chainUtf8.View, enabled); }
     }
 
     /** A joint's world position in the last evaluated pose (like Unity's GetBoneTransform), for hitboxes, aiming or effects at a bone; false if there's no pose yet or no such joint. */
@@ -84,7 +91,8 @@ namespace Sbx.Core.Components
       var result = Vector3.Zero;
       var found = false;
 
-      unsafe { found = InternalCalls.Strings.Animator_GetJointPosition(UUID, joint, &result); }
+      var jointUtf8 = new Utf8Arg(joint, stackalloc byte[Utf8Arg.StackSize]);
+      unsafe { found = InternalCalls.Animator_GetJointPosition(UUID, jointUtf8.View, &result); }
 
       position = result;
 
@@ -100,7 +108,12 @@ namespace Sbx.Core.Components
     /** The base layer's current state. */
     public string? CurrentStateName
     {
-      get { unsafe { return InternalCalls.Strings.Animator_GetCurrentStateName(UUID); } }
+      get
+      {
+        var currentStateNameUtf8 = new Utf8Result(stackalloc byte[Utf8Result.StackSize]);
+        unsafe { while (!currentStateNameUtf8.Fits(InternalCalls.Animator_GetCurrentStateName(UUID, currentStateNameUtf8.Buffer))) { } }
+        return currentStateNameUtf8.ToString();
+      }
     }
 
     /** How many layers the graph has, the base layer included. */
@@ -112,13 +125,16 @@ namespace Sbx.Core.Components
     /** One layer's current state (0 is the base layer). */
     public string? GetCurrentStateName(int layer)
     {
-      unsafe { return InternalCalls.Strings.Animator_GetLayerStateName(UUID, layer); }
+      var layerStateNameUtf8 = new Utf8Result(stackalloc byte[Utf8Result.StackSize]);
+      unsafe { while (!layerStateNameUtf8.Fits(InternalCalls.Animator_GetLayerStateName(UUID, layer, layerStateNameUtf8.Buffer))) { } }
+      return layerStateNameUtf8.ToString();
     }
 
     /** A layer's index by name, -1 if the graph has none by that name. */
     public int GetLayerIndex(string name)
     {
-      unsafe { return InternalCalls.Strings.Animator_GetLayerIndex(UUID, name); }
+      var nameUtf8 = new Utf8Arg(name, stackalloc byte[Utf8Arg.StackSize]);
+      unsafe { return InternalCalls.Animator_GetLayerIndex(UUID, nameUtf8.View); }
     }
 
     /** A layer's weight; always 1 for the base layer. */
@@ -145,38 +161,45 @@ namespace Sbx.Core.Components
 
     public void SetFloat(string name, float value)
     {
-      unsafe { InternalCalls.Strings.Animator_SetFloat(UUID, name, value); }
+      var nameUtf8 = new Utf8Arg(name, stackalloc byte[Utf8Arg.StackSize]);
+      unsafe { InternalCalls.Animator_SetFloat(UUID, nameUtf8.View, value); }
     }
 
     public void SetBool(string name, bool value)
     {
-      unsafe { InternalCalls.Strings.Animator_SetBool(UUID, name, value); }
+      var nameUtf8 = new Utf8Arg(name, stackalloc byte[Utf8Arg.StackSize]);
+      unsafe { InternalCalls.Animator_SetBool(UUID, nameUtf8.View, value); }
     }
 
     public void SetInt(string name, int value)
     {
-      unsafe { InternalCalls.Strings.Animator_SetInt(UUID, name, value); }
+      var nameUtf8 = new Utf8Arg(name, stackalloc byte[Utf8Arg.StackSize]);
+      unsafe { InternalCalls.Animator_SetInt(UUID, nameUtf8.View, value); }
     }
 
     /** Fires a trigger parameter -- consumed (reset) by the engine once this frame's transitions have been checked. */
     public void SetTrigger(string name)
     {
-      unsafe { InternalCalls.Strings.Animator_SetTrigger(UUID, name); }
+      var nameUtf8 = new Utf8Arg(name, stackalloc byte[Utf8Arg.StackSize]);
+      unsafe { InternalCalls.Animator_SetTrigger(UUID, nameUtf8.View); }
     }
 
     public float GetFloat(string name)
     {
-      unsafe { return InternalCalls.Strings.Animator_GetFloat(UUID, name); }
+      var nameUtf8 = new Utf8Arg(name, stackalloc byte[Utf8Arg.StackSize]);
+      unsafe { return InternalCalls.Animator_GetFloat(UUID, nameUtf8.View); }
     }
 
     public bool GetBool(string name)
     {
-      unsafe { return InternalCalls.Strings.Animator_GetBool(UUID, name); }
+      var nameUtf8 = new Utf8Arg(name, stackalloc byte[Utf8Arg.StackSize]);
+      unsafe { return InternalCalls.Animator_GetBool(UUID, nameUtf8.View); }
     }
 
     public int GetInt(string name)
     {
-      unsafe { return InternalCalls.Strings.Animator_GetInt(UUID, name); }
+      var nameUtf8 = new Utf8Arg(name, stackalloc byte[Utf8Arg.StackSize]);
+      unsafe { return InternalCalls.Animator_GetInt(UUID, nameUtf8.View); }
     }
 
   } // class Animator

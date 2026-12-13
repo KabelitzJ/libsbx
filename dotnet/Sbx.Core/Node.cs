@@ -1,3 +1,5 @@
+using Sbx.Managed.Interop;
+
 namespace Sbx.Core
 {
 
@@ -47,11 +49,14 @@ namespace Sbx.Core
     {
       get
       {
-        unsafe { return InternalCalls.Strings.Tag_GetTag(_uuid); }
+        var tagUtf8 = new Utf8Result(stackalloc byte[Utf8Result.StackSize]);
+        unsafe { while (!tagUtf8.Fits(InternalCalls.Tag_GetTag(_uuid, tagUtf8.Buffer))) { } }
+        return tagUtf8.ToString();
       }
       set
       {
-        unsafe { InternalCalls.Strings.Tag_SetTag(_uuid, value); }
+        var tagUtf8 = new Utf8Arg(value, stackalloc byte[Utf8Arg.StackSize]);
+        unsafe { InternalCalls.Tag_SetTag(_uuid, tagUtf8.View); }
       }
     }
 
@@ -121,7 +126,8 @@ namespace Sbx.Core
       {
         unsafe
         {
-          InternalCalls.Strings.Scripting_AttachScript(_uuid, componentType.FullName);
+          var classNameUtf8 = new Utf8Arg(componentType.FullName, stackalloc byte[Utf8Arg.StackSize]);
+          InternalCalls.Scripting_AttachScript(_uuid, classNameUtf8.View);
         }
 
         return Behavior.GetBehavior<T>(_uuid);
@@ -183,7 +189,8 @@ namespace Sbx.Core
 
       unsafe
       {
-        uuid = InternalCalls.Strings.Node_FindByName(name);
+        var nameUtf8 = new Utf8Arg(name, stackalloc byte[Utf8Arg.StackSize]);
+        uuid = InternalCalls.Node_FindByName(nameUtf8.View);
       }
 
       return Get(uuid);
@@ -195,7 +202,8 @@ namespace Sbx.Core
 
       unsafe
       {
-        uuid = InternalCalls.Strings.Node_Create(name);
+        var nameUtf8 = new Utf8Arg(name, stackalloc byte[Utf8Arg.StackSize]);
+        uuid = InternalCalls.Node_Create(nameUtf8.View);
       }
 
       return Get(uuid);
@@ -207,7 +215,8 @@ namespace Sbx.Core
 
       unsafe
       {
-        uuid = InternalCalls.Strings.Node_InstantiatePrefab(path, parent?._uuid ?? 0);
+        var pathUtf8 = new Utf8Arg(path, stackalloc byte[Utf8Arg.StackSize]);
+        uuid = InternalCalls.Node_InstantiatePrefab(pathUtf8.View, parent?._uuid ?? 0);
       }
 
       return Get(uuid);

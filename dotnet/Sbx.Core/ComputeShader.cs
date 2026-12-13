@@ -49,10 +49,8 @@ namespace Sbx.Core
     {
       ulong id;
 
-      using (NativeString nativePath = (NativeString)path)
-      {
-        unsafe { id = InternalCalls.ComputeShader_Load(nativePath); }
-      }
+      var pathUtf8 = new Utf8Arg(path, stackalloc byte[Utf8Arg.StackSize]);
+      unsafe { id = InternalCalls.ComputeShader_Load(pathUtf8.View); }
 
       return id != 0 ? new ComputeShader(id, path) : null;
     }
@@ -80,10 +78,8 @@ namespace Sbx.Core
     {
       bool ok;
 
-      using (NativeString nativeName = (NativeString)name)
-      {
-        unsafe { ok = InternalCalls.ComputeShader_SetBuffer(Id, nativeName, buffer.Id); }
-      }
+      var nameUtf8 = new Utf8Arg(name, stackalloc byte[Utf8Arg.StackSize]);
+      unsafe { ok = InternalCalls.ComputeShader_SetBuffer(Id, nameUtf8.View, buffer.Id); }
 
       ThrowIfFailed(ok, name);
     }
@@ -104,10 +100,8 @@ namespace Sbx.Core
     {
       bool ok;
 
-      using (NativeString nativeName = (NativeString)name)
-      {
-        ok = InternalCalls.ComputeShader_SetValue(Id, nativeName, (uint)kind, value);
-      }
+      var nameUtf8 = new Utf8Arg(name, stackalloc byte[Utf8Arg.StackSize]);
+      ok = InternalCalls.ComputeShader_SetValue(Id, nameUtf8.View, (uint)kind, value);
 
       ThrowIfFailed(ok, name);
     }
@@ -116,10 +110,8 @@ namespace Sbx.Core
     {
       bool ok;
 
-      using (NativeString nativeName = (NativeString)name)
-      {
-        unsafe { ok = InternalCalls.ComputeShader_SetTexture(Id, nativeName, texture.UUID, storage); }
-      }
+      var nameUtf8 = new Utf8Arg(name, stackalloc byte[Utf8Arg.StackSize]);
+      unsafe { ok = InternalCalls.ComputeShader_SetTexture(Id, nameUtf8.View, texture.UUID, storage); }
 
       ThrowIfFailed(ok, name);
     }

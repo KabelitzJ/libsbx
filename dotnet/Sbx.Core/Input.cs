@@ -1,4 +1,5 @@
 using Sbx.Core.Math;
+using Sbx.Managed.Interop;
 
 namespace Sbx.Core
 {
@@ -264,7 +265,9 @@ namespace Sbx.Core
     /** The key's label in the current keyboard layout, for on-screen prompts. KeyCode names physical (US layout) positions. */
     public static string GetKeyLabel(KeyCode keycode)
     {
-      unsafe { return InternalCalls.Strings.Input_GetKeyLabel(keycode) ?? string.Empty; }
+      var keyLabelUtf8 = new Utf8Result(stackalloc byte[Utf8Result.StackSize]);
+      unsafe { while (!keyLabelUtf8.Fits(InternalCalls.Input_GetKeyLabel(keycode, keyLabelUtf8.Buffer))) { } }
+      return keyLabelUtf8.ToString();
     }
 
     public static bool IsGamepadConnected(int device)
@@ -291,7 +294,9 @@ namespace Sbx.Core
     /** The gamepad's name, or an empty string if none is connected in that slot. */
     public static string GetGamepadName(int device)
     {
-      unsafe { return InternalCalls.Strings.Input_GetGamepadName(device) ?? string.Empty; }
+      var gamepadNameUtf8 = new Utf8Result(stackalloc byte[Utf8Result.StackSize]);
+      unsafe { while (!gamepadNameUtf8.Fits(InternalCalls.Input_GetGamepadName(device, gamepadNameUtf8.Buffer))) { } }
+      return gamepadNameUtf8.ToString();
     }
 
     public static bool IsGamepadButtonPressed(int device, GamepadButton button)
@@ -380,7 +385,8 @@ namespace Sbx.Core
     /** Adds or replaces mappings in SDL_GameControllerDB format, one per line; true if every line parsed. */
     public static bool AddGamepadMappings(string mappings)
     {
-      unsafe { return InternalCalls.Strings.Input_AddGamepadMappings(mappings); }
+      var mappingsUtf8 = new Utf8Arg(mappings, stackalloc byte[Utf8Arg.StackSize]);
+      unsafe { return InternalCalls.Input_AddGamepadMappings(mappingsUtf8.View); }
     }
   }
 }

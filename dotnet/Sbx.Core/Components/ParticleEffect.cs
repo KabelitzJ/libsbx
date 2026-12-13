@@ -1,4 +1,5 @@
 using Sbx.Core;
+using Sbx.Managed.Interop;
 
 namespace Sbx.Core.Components
 {
@@ -9,7 +10,8 @@ namespace Sbx.Core.Components
     /** Assigns (or reassigns) which .particle_effect asset this component plays. path is project-relative, e.g. "particles/impact_spark.particle_effect". */
     public void Load(string path)
     {
-      unsafe { InternalCalls.Strings.ParticleEffect_Load(UUID, path); }
+      var pathUtf8 = new Utf8Arg(path, stackalloc byte[Utf8Arg.StackSize]);
+      unsafe { InternalCalls.ParticleEffect_Load(UUID, pathUtf8.View); }
     }
 
     public void Play()

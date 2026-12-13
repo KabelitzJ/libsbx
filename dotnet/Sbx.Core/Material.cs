@@ -50,7 +50,8 @@ namespace Sbx.Core
     {
       ulong uuid;
 
-      unsafe { using var nativeString = (NativeString)path; uuid = InternalCalls.Material_Load(nativeString); }
+      var pathUtf8 = new Utf8Arg(path, stackalloc byte[Utf8Arg.StackSize]);
+      unsafe { uuid = InternalCalls.Material_Load(pathUtf8.View); }
 
       return uuid != 0 ? new Material(uuid) : null;
     }
@@ -126,10 +127,8 @@ namespace Sbx.Core
     /** Whether this material's shader (graph or code) has a property with this reference (e.g. "_BaseColor"). False until the shader has loaded. */
     public bool HasProperty(string reference)
     {
-      using (NativeString nativeReference = (NativeString)reference)
-      {
-        unsafe { return InternalCalls.Material_HasProperty(_uuid, nativeReference); }
-      }
+      var referenceUtf8 = new Utf8Arg(reference, stackalloc byte[Utf8Arg.StackSize]);
+      unsafe { return InternalCalls.Material_HasProperty(_uuid, referenceUtf8.View); }
     }
 
     /**
@@ -149,36 +148,28 @@ namespace Sbx.Core
 
     public bool SetTexture(string reference, Texture texture)
     {
-      using (NativeString nativeReference = (NativeString)reference)
-      {
-        unsafe { return InternalCalls.Material_SetPropertyTexture(_uuid, nativeReference, texture.UUID); }
-      }
+      var referenceUtf8 = new Utf8Arg(reference, stackalloc byte[Utf8Arg.StackSize]);
+      unsafe { return InternalCalls.Material_SetPropertyTexture(_uuid, referenceUtf8.View, texture.UUID); }
     }
 
     /** A texture array in a texture property's slot, for a code shader's Texture2DArray field. Set it once the array IsResident. */
     public bool SetTexture(string reference, Texture2DArray array)
     {
-      using (NativeString nativeReference = (NativeString)reference)
-      {
-        unsafe { return InternalCalls.Material_SetPropertyTextureArray(_uuid, nativeReference, array.UUID); }
-      }
+      var referenceUtf8 = new Utf8Arg(reference, stackalloc byte[Utf8Arg.StackSize]);
+      unsafe { return InternalCalls.Material_SetPropertyTextureArray(_uuid, referenceUtf8.View, array.UUID); }
     }
 
     /** A font's SDF atlas (single channel, 0.5 = glyph edge) in a texture property's slot, for text a shader draws itself. */
     public bool SetTexture(string reference, Font font)
     {
-      using (NativeString nativeReference = (NativeString)reference)
-      {
-        unsafe { return InternalCalls.Material_SetPropertyFont(_uuid, nativeReference, font.UUID); }
-      }
+      var referenceUtf8 = new Utf8Arg(reference, stackalloc byte[Utf8Arg.StackSize]);
+      unsafe { return InternalCalls.Material_SetPropertyFont(_uuid, referenceUtf8.View, font.UUID); }
     }
 
     private bool SetValue(string reference, float x, float y, float z, float w)
     {
-      using (NativeString nativeReference = (NativeString)reference)
-      {
-        unsafe { return InternalCalls.Material_SetProperty(_uuid, nativeReference, x, y, z, w); }
-      }
+      var referenceUtf8 = new Utf8Arg(reference, stackalloc byte[Utf8Arg.StackSize]);
+      unsafe { return InternalCalls.Material_SetProperty(_uuid, referenceUtf8.View, x, y, z, w); }
     }
 
     /** Frees this material's slot for reuse. Only call on an instance from CreateInstance -- never on a shared Load()'d template, see the class doc comment. */

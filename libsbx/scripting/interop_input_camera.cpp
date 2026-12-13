@@ -98,16 +98,16 @@ auto interop::input_set_mouse_mode(platform::mouse_mode mode) -> void {
   window.set_mouse_mode(mode);
 }
 
-auto interop::input_get_key_label(platform::key key) -> managed::string {
-  return managed::string::create(platform::input::key_label(key));
+auto interop::input_get_key_label(platform::key key, managed::utf8_buffer result) -> std::int32_t {
+  return result.write(platform::input::key_label(key));
 }
 
 auto interop::input_is_gamepad_connected(std::int32_t device) -> managed::bool32 {
   return platform::input::is_gamepad_connected(device);
 }
 
-auto interop::input_get_gamepad_name(std::int32_t device) -> managed::string {
-  return managed::string::create(platform::input::gamepad_name(device));
+auto interop::input_get_gamepad_name(std::int32_t device, managed::utf8_buffer result) -> std::int32_t {
+  return result.write(platform::input::gamepad_name(device));
 }
 
 auto interop::input_is_gamepad_button_pressed(std::int32_t device, platform::gamepad_button button) -> managed::bool32 {
@@ -126,8 +126,8 @@ auto interop::input_get_gamepad_axis(std::int32_t device, platform::gamepad_axis
   return has_game_input() ? platform::input::gamepad_axis(device, axis) : 0.0f;
 }
 
-auto interop::input_add_gamepad_mappings(managed::string mappings) -> managed::bool32 {
-  return platform::input::add_gamepad_mappings(std::string{mappings});
+auto interop::input_add_gamepad_mappings(managed::utf8_view mappings) -> managed::bool32 {
+  return platform::input::add_gamepad_mappings(mappings.str());
 }
 
 auto to_input_event(const input_event_data& data) -> std::optional<input::input_event> {
@@ -207,14 +207,14 @@ auto interop::input_try_get_pressed_event(input_event_data* event) -> managed::b
   return true;
 }
 
-auto interop::input_event_get_display_string(const input_event_data* event) -> managed::string {
+auto interop::input_event_get_display_string(const input_event_data* event, managed::utf8_buffer result) -> std::int32_t {
   const auto converted = to_input_event(*event);
 
-  return managed::string::create(converted ? input::to_display_string(*converted) : std::string{});
+  return result.write(converted ? input::to_display_string(*converted) : std::string{});
 }
 
-auto interop::input_map_add_action(managed::string name, std::float_t deadzone) -> managed::bool32 {
-  return input_map().add_action(std::string{name}, deadzone);
+auto interop::input_map_add_action(managed::utf8_view name, std::float_t deadzone) -> managed::bool32 {
+  return input_map().add_action(name.str(), deadzone);
 }
 
 auto interop::input_map_erase_action(std::uint64_t action) -> managed::bool32 {
@@ -231,14 +231,14 @@ auto interop::input_map_get_action_count() -> std::int32_t {
   return static_cast<std::int32_t>(actions.size());
 }
 
-auto interop::input_map_get_action_name(std::int32_t index) -> managed::string {
+auto interop::input_map_get_action_name(std::int32_t index, managed::utf8_buffer result) -> std::int32_t {
   const auto& actions = input_map().actions();
 
   if (index < 0 || static_cast<std::size_t>(index) >= actions.size()) {
-    return managed::string::create("");
+    return result.write("");
   }
 
-  return managed::string::create(actions[static_cast<std::size_t>(index)].name);
+  return result.write(actions[static_cast<std::size_t>(index)].name);
 }
 
 auto interop::input_map_action_add_event(std::uint64_t action, const input_event_data* event) -> managed::bool32 {

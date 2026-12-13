@@ -1,4 +1,5 @@
 using Sbx.Core;
+using Sbx.Managed.Interop;
 
 namespace Sbx.Core.UI
 {
@@ -12,13 +13,15 @@ namespace Sbx.Core.UI
     {
       get
       {
-        string? joined;
-        unsafe { joined = InternalCalls.Strings.UIDropdown_GetOptions(UUID); }
-        return string.IsNullOrEmpty(joined) ? System.Array.Empty<string>() : joined.Split('\n');
+        var optionsUtf8 = new Utf8Result(stackalloc byte[Utf8Result.StackSize]);
+        unsafe { while (!optionsUtf8.Fits(InternalCalls.UIDropdown_GetOptions(UUID, optionsUtf8.Buffer))) { } }
+        var joined = optionsUtf8.ToString();
+        return joined.Length == 0 ? System.Array.Empty<string>() : joined.Split('\n');
       }
       set
       {
-        unsafe { InternalCalls.Strings.UIDropdown_SetOptions(UUID, string.Join("\n", value)); }
+        var valueUtf8 = new Utf8Arg(string.Join("\n", value), stackalloc byte[Utf8Arg.StackSize]);
+        unsafe { InternalCalls.UIDropdown_SetOptions(UUID, valueUtf8.View); }
       }
     }
 

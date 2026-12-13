@@ -6,17 +6,17 @@ namespace Sbx.Core
 
   internal static unsafe partial class InternalCalls
   {
-    internal static delegate* unmanaged<Logger.Level, NativeString, void> Log_LogMessage;
+    internal static delegate* unmanaged<Logger.Level, Utf8View, void> Log_LogMessage;
 
-    internal static delegate* unmanaged<ulong, NativeString, void> Scripting_AttachScript;
-    internal static delegate* unmanaged<ulong, NativeString, NativeInstance<object>> Scripting_GetInstance;
+    internal static delegate* unmanaged<ulong, Utf8View, void> Scripting_AttachScript;
+    internal static delegate* unmanaged<ulong, Utf8View, NativeInstance<object>> Scripting_GetInstance;
 
     internal static delegate* unmanaged<ulong, ReflectionType, void> Behavior_AddComponent;
 		internal static delegate* unmanaged<ulong, ReflectionType, bool> Behavior_HasComponent;
 		internal static delegate* unmanaged<ulong, ReflectionType, bool> Behavior_RemoveComponent;
 
-    internal static delegate* unmanaged<ulong, NativeString> Tag_GetTag;
-    internal static delegate* unmanaged<ulong, NativeString, void> Tag_SetTag;
+    internal static delegate* unmanaged<ulong, Utf8Buffer, int> Tag_GetTag;
+    internal static delegate* unmanaged<ulong, Utf8View, void> Tag_SetTag;
     internal static delegate* unmanaged<ulong, byte> Node_GetLayer;
     internal static delegate* unmanaged<ulong, byte, void> Node_SetLayer;
 
@@ -34,35 +34,35 @@ namespace Sbx.Core
 
     internal static delegate* unmanaged<ulong, bool> Animator_GetPlaying;
     internal static delegate* unmanaged<ulong, bool, void> Animator_SetPlaying;
-    internal static delegate* unmanaged<ulong, NativeString> Animator_GetCurrentStateName;
-    internal static delegate* unmanaged<ulong, int, NativeString> Animator_GetLayerStateName;
-    internal static delegate* unmanaged<NativeString> AnimationEvent_GetName;
-    internal static delegate* unmanaged<NativeString> AnimationEvent_GetStringParameter;
-    internal static delegate* unmanaged<NativeString> AnimationEvent_GetClipName;
+    internal static delegate* unmanaged<ulong, Utf8Buffer, int> Animator_GetCurrentStateName;
+    internal static delegate* unmanaged<ulong, int, Utf8Buffer, int> Animator_GetLayerStateName;
+    internal static delegate* unmanaged<Utf8Buffer, int> AnimationEvent_GetName;
+    internal static delegate* unmanaged<Utf8Buffer, int> AnimationEvent_GetStringParameter;
+    internal static delegate* unmanaged<Utf8Buffer, int> AnimationEvent_GetClipName;
     internal static delegate* unmanaged<void> Animator_MarkRootMotionHandled;
     internal static delegate* unmanaged<ulong, bool> Animator_GetApplyRootMotion;
     internal static delegate* unmanaged<ulong, bool, void> Animator_SetApplyRootMotion;
     internal static delegate* unmanaged<ulong, Vector3*, void> Animator_GetDeltaPosition;
     internal static delegate* unmanaged<ulong, Quaternion*, void> Animator_GetDeltaRotation;
-    internal static delegate* unmanaged<ulong, NativeString, Vector3*, void> Animator_SetIKPosition;
-    internal static delegate* unmanaged<ulong, NativeString, Quaternion*, void> Animator_SetIKRotation;
-    internal static delegate* unmanaged<ulong, NativeString, Vector3*, void> Animator_SetIKHint;
-    internal static delegate* unmanaged<ulong, NativeString, void> Animator_ClearIKHint;
-    internal static delegate* unmanaged<ulong, NativeString, float, float, void> Animator_SetIKWeights;
-    internal static delegate* unmanaged<ulong, NativeString, bool, void> Animator_SetFootPlacement;
-    internal static delegate* unmanaged<ulong, NativeString, Vector3*, bool> Animator_GetJointPosition;
+    internal static delegate* unmanaged<ulong, Utf8View, Vector3*, void> Animator_SetIKPosition;
+    internal static delegate* unmanaged<ulong, Utf8View, Quaternion*, void> Animator_SetIKRotation;
+    internal static delegate* unmanaged<ulong, Utf8View, Vector3*, void> Animator_SetIKHint;
+    internal static delegate* unmanaged<ulong, Utf8View, void> Animator_ClearIKHint;
+    internal static delegate* unmanaged<ulong, Utf8View, float, float, void> Animator_SetIKWeights;
+    internal static delegate* unmanaged<ulong, Utf8View, bool, void> Animator_SetFootPlacement;
+    internal static delegate* unmanaged<ulong, Utf8View, Vector3*, bool> Animator_GetJointPosition;
     internal static delegate* unmanaged<ulong, Vector3*, float, void> Animator_SetLookAt;
     internal static delegate* unmanaged<ulong, int> Animator_GetLayerCount;
-    internal static delegate* unmanaged<ulong, NativeString, int> Animator_GetLayerIndex;
+    internal static delegate* unmanaged<ulong, Utf8View, int> Animator_GetLayerIndex;
     internal static delegate* unmanaged<ulong, int, float> Animator_GetLayerWeight;
     internal static delegate* unmanaged<ulong, int, float, void> Animator_SetLayerWeight;
-    internal static delegate* unmanaged<ulong, NativeString, float, void> Animator_SetFloat;
-    internal static delegate* unmanaged<ulong, NativeString, bool, void> Animator_SetBool;
-    internal static delegate* unmanaged<ulong, NativeString, int, void> Animator_SetInt;
-    internal static delegate* unmanaged<ulong, NativeString, void> Animator_SetTrigger;
-    internal static delegate* unmanaged<ulong, NativeString, float> Animator_GetFloat;
-    internal static delegate* unmanaged<ulong, NativeString, bool> Animator_GetBool;
-    internal static delegate* unmanaged<ulong, NativeString, int> Animator_GetInt;
+    internal static delegate* unmanaged<ulong, Utf8View, float, void> Animator_SetFloat;
+    internal static delegate* unmanaged<ulong, Utf8View, bool, void> Animator_SetBool;
+    internal static delegate* unmanaged<ulong, Utf8View, int, void> Animator_SetInt;
+    internal static delegate* unmanaged<ulong, Utf8View, void> Animator_SetTrigger;
+    internal static delegate* unmanaged<ulong, Utf8View, float> Animator_GetFloat;
+    internal static delegate* unmanaged<ulong, Utf8View, bool> Animator_GetBool;
+    internal static delegate* unmanaged<ulong, Utf8View, int> Animator_GetInt;
 
     internal static delegate* unmanaged<ulong, Vector3*, void> Rigidbody_GetLinearVelocity;
     internal static delegate* unmanaged<ulong, Vector3*, void> Rigidbody_SetLinearVelocity;
@@ -77,20 +77,20 @@ namespace Sbx.Core
     internal static delegate* unmanaged<ulong, Vector3*, void> Rigidbody_AddForce;
     internal static delegate* unmanaged<ulong, Vector3*, void> Rigidbody_AddTorque;
 
-    internal static delegate* unmanaged<NativeString, ulong> Node_FindByName;
-    internal static delegate* unmanaged<NativeString, ulong> Node_Create;
-    internal static delegate* unmanaged<NativeString, ulong, ulong> Node_InstantiatePrefab;
+    internal static delegate* unmanaged<Utf8View, ulong> Node_FindByName;
+    internal static delegate* unmanaged<Utf8View, ulong> Node_Create;
+    internal static delegate* unmanaged<Utf8View, ulong, ulong> Node_InstantiatePrefab;
     internal static delegate* unmanaged<ulong, void> Node_Destroy;
     internal static delegate* unmanaged<ulong, ulong, void> Node_SetParent;
     internal static delegate* unmanaged<ulong, bool, void> Node_SetActive;
     internal static delegate* unmanaged<ulong, bool> Node_GetIsActive;
 
-    internal static delegate* unmanaged<NativeString, void> Scene_Save;
+    internal static delegate* unmanaged<Utf8View, void> Scene_Save;
     internal static delegate* unmanaged<void> Scene_New;
-    internal static delegate* unmanaged<NativeString, uint, uint*, uint> Scene_LoadByName;
+    internal static delegate* unmanaged<Utf8View, uint, uint*, uint> Scene_LoadByName;
     internal static delegate* unmanaged<int, uint, uint*, uint> Scene_LoadByIndex;
     internal static delegate* unmanaged<int> Scene_CountInBuildSettings;
-    internal static delegate* unmanaged<NativeString, uint, uint*, uint> Scene_LoadAsyncByName;
+    internal static delegate* unmanaged<Utf8View, uint, uint*, uint> Scene_LoadAsyncByName;
     internal static delegate* unmanaged<int, uint, uint*, uint> Scene_LoadAsyncByIndex;
     internal static delegate* unmanaged<uint, float> Scene_GetOperationProgress;
     internal static delegate* unmanaged<uint, bool> Scene_GetAllowActivation;
@@ -101,18 +101,18 @@ namespace Sbx.Core
     internal static delegate* unmanaged<int, uint> Scene_GetAt;
     internal static delegate* unmanaged<uint> Scene_GetActive;
     internal static delegate* unmanaged<uint, bool> Scene_SetActive;
-    internal static delegate* unmanaged<NativeString, uint> Scene_FindByName;
-    internal static delegate* unmanaged<NativeString, uint> Scene_FindByPath;
+    internal static delegate* unmanaged<Utf8View, uint> Scene_FindByName;
+    internal static delegate* unmanaged<Utf8View, uint> Scene_FindByPath;
     internal static delegate* unmanaged<int, uint> Scene_FindByBuildIndex;
-    internal static delegate* unmanaged<uint, NativeString> Scene_GetName;
-    internal static delegate* unmanaged<uint, NativeString> Scene_GetPath;
+    internal static delegate* unmanaged<uint, Utf8Buffer, int> Scene_GetName;
+    internal static delegate* unmanaged<uint, Utf8Buffer, int> Scene_GetPath;
     internal static delegate* unmanaged<uint, int> Scene_GetBuildIndex;
     internal static delegate* unmanaged<uint, bool> Scene_IsLoaded;
     internal static delegate* unmanaged<uint, ulong*, uint, uint> Scene_GetRootNodes;
     internal static delegate* unmanaged<ulong, uint, bool> Scene_MoveNode;
     internal static delegate* unmanaged<ulong, void> Node_DontDestroyOnLoad;
 
-    internal static delegate* unmanaged<ulong, NativeString, void> ParticleEffect_Load;
+    internal static delegate* unmanaged<ulong, Utf8View, void> ParticleEffect_Load;
     internal static delegate* unmanaged<ulong, void> ParticleEffect_Play;
     internal static delegate* unmanaged<ulong, void> ParticleEffect_Pause;
     internal static delegate* unmanaged<ulong, void> ParticleEffect_Stop;
@@ -120,7 +120,7 @@ namespace Sbx.Core
     internal static delegate* unmanaged<ulong, bool, void> ParticleEffect_SetLoop;
     internal static delegate* unmanaged<ulong, bool> ParticleEffect_GetIsPlaying;
 
-    internal static delegate* unmanaged<NativeString, ulong> AudioClip_Load;
+    internal static delegate* unmanaged<Utf8View, ulong> AudioClip_Load;
     internal static delegate* unmanaged<ulong, bool> AudioClip_IsLoaded;
     internal static delegate* unmanaged<ulong, float> AudioClip_GetLength;
     internal static delegate* unmanaged<ulong, uint> AudioClip_GetChannels;
@@ -130,8 +130,8 @@ namespace Sbx.Core
     internal static delegate* unmanaged<ulong, Components.AudioSourceSettings*, void> AudioSource_SetSettings;
     internal static delegate* unmanaged<ulong, ulong> AudioSource_GetClip;
     internal static delegate* unmanaged<ulong, ulong, void> AudioSource_SetClip;
-    internal static delegate* unmanaged<ulong, NativeString> AudioSource_GetOutputGroup;
-    internal static delegate* unmanaged<ulong, NativeString, bool> AudioSource_SetOutputGroup;
+    internal static delegate* unmanaged<ulong, Utf8Buffer, int> AudioSource_GetOutputGroup;
+    internal static delegate* unmanaged<ulong, Utf8View, bool> AudioSource_SetOutputGroup;
     internal static delegate* unmanaged<ulong, void> AudioSource_Play;
     internal static delegate* unmanaged<ulong, void> AudioSource_Pause;
     internal static delegate* unmanaged<ulong, void> AudioSource_UnPause;
@@ -145,9 +145,9 @@ namespace Sbx.Core
     internal static delegate* unmanaged<ulong, float, void> AudioListener_SetVolume;
 
     internal static delegate* unmanaged<ulong, Vector3*, float, void> Audio_PlayClipAtPoint;
-    internal static delegate* unmanaged<NativeString, float, bool> Audio_SetMixerGroupVolume;
-    internal static delegate* unmanaged<NativeString, float> Audio_GetMixerGroupVolume;
-    internal static delegate* unmanaged<NativeString, void> Audio_ResetMixerGroupVolume;
+    internal static delegate* unmanaged<Utf8View, float, bool> Audio_SetMixerGroupVolume;
+    internal static delegate* unmanaged<Utf8View, float> Audio_GetMixerGroupVolume;
+    internal static delegate* unmanaged<Utf8View, void> Audio_ResetMixerGroupVolume;
 
     internal static delegate* unmanaged<ulong, Physics.CharacterControllerSettings*, void> CharacterController_GetSettings;
     internal static delegate* unmanaged<ulong, Physics.CharacterControllerSettings*, void> CharacterController_SetSettings;
@@ -168,14 +168,14 @@ namespace Sbx.Core
     internal static delegate* unmanaged<Vector2*, void> Input_MouseDelta;
     internal static delegate* unmanaged<MouseMode> Input_GetMouseMode;
     internal static delegate* unmanaged<MouseMode, void> Input_SetMouseMode;
-    internal static delegate* unmanaged<KeyCode, NativeString> Input_GetKeyLabel;
+    internal static delegate* unmanaged<KeyCode, Utf8Buffer, int> Input_GetKeyLabel;
     internal static delegate* unmanaged<int, Bool32> Input_IsGamepadConnected;
-    internal static delegate* unmanaged<int, NativeString> Input_GetGamepadName;
+    internal static delegate* unmanaged<int, Utf8Buffer, int> Input_GetGamepadName;
     internal static delegate* unmanaged<int, GamepadButton, Bool32> Input_IsGamepadButtonPressed;
     internal static delegate* unmanaged<int, GamepadButton, Bool32> Input_IsGamepadButtonDown;
     internal static delegate* unmanaged<int, GamepadButton, Bool32> Input_IsGamepadButtonReleased;
     internal static delegate* unmanaged<int, GamepadAxis, float> Input_GetGamepadAxis;
-    internal static delegate* unmanaged<NativeString, Bool32> Input_AddGamepadMappings;
+    internal static delegate* unmanaged<Utf8View, Bool32> Input_AddGamepadMappings;
     internal static delegate* unmanaged<ulong, Bool32, Bool32> Input_IsActionPressed;
     internal static delegate* unmanaged<ulong, Bool32, Bool32> Input_IsActionJustPressed;
     internal static delegate* unmanaged<ulong, Bool32, Bool32> Input_IsActionJustReleased;
@@ -184,12 +184,12 @@ namespace Sbx.Core
     internal static delegate* unmanaged<ulong, ulong, float> Input_GetAxis;
     internal static delegate* unmanaged<ulong, ulong, ulong, ulong, float, Vector2*, void> Input_GetVector;
     internal static delegate* unmanaged<NativeInputEvent*, Bool32> Input_TryGetPressedEvent;
-    internal static delegate* unmanaged<NativeInputEvent*, NativeString> InputEvent_GetDisplayString;
-    internal static delegate* unmanaged<NativeString, float, Bool32> InputMap_AddAction;
+    internal static delegate* unmanaged<NativeInputEvent*, Utf8Buffer, int> InputEvent_GetDisplayString;
+    internal static delegate* unmanaged<Utf8View, float, Bool32> InputMap_AddAction;
     internal static delegate* unmanaged<ulong, Bool32> InputMap_EraseAction;
     internal static delegate* unmanaged<ulong, Bool32> InputMap_HasAction;
     internal static delegate* unmanaged<int> InputMap_GetActionCount;
-    internal static delegate* unmanaged<int, NativeString> InputMap_GetActionName;
+    internal static delegate* unmanaged<int, Utf8Buffer, int> InputMap_GetActionName;
     internal static delegate* unmanaged<ulong, NativeInputEvent*, Bool32> InputMap_ActionAddEvent;
     internal static delegate* unmanaged<ulong, NativeInputEvent*, Bool32> InputMap_ActionEraseEvent;
     internal static delegate* unmanaged<ulong, Bool32> InputMap_ActionEraseEvents;
@@ -285,7 +285,7 @@ namespace Sbx.Core
     internal static delegate* unmanaged<ulong, bool, void> NavAgent_SetUpdateRotation;
 
     internal static delegate* unmanaged<uint, uint, float, float, float, uint, void> Terrain_Generate;
-    internal static delegate* unmanaged<NativeString, float, float, bool> Terrain_Load;
+    internal static delegate* unmanaged<Utf8View, float, float, bool> Terrain_Load;
     internal static delegate* unmanaged<Vector2*, float*, void> Terrain_SampleHeight;
     internal static delegate* unmanaged<Vector2*, Vector3*, void> Terrain_SampleNormal;
     internal static delegate* unmanaged<float, float, float, float> Math_NoiseSimplex;
@@ -301,35 +301,35 @@ namespace Sbx.Core
     internal static delegate* unmanaged<ulong, ulong, void> InstancedMeshRenderer_SetMaterial;
     internal static delegate* unmanaged<ulong, InstanceData*, uint, void> InstancedMeshRenderer_SetInstances;
     internal static delegate* unmanaged<ulong, ulong, void> InstancedMeshRenderer_SetMesh;
-    internal static delegate* unmanaged<NativeString, ulong> Mesh_Load;
+    internal static delegate* unmanaged<Utf8View, ulong> Mesh_Load;
     internal static delegate* unmanaged<uint, ulong> Mesh_Primitive;
     internal static delegate* unmanaged<ulong, bool> Mesh_IsLoaded;
-    internal static delegate* unmanaged<NativeString, ulong> Material_Load;
+    internal static delegate* unmanaged<Utf8View, ulong> Material_Load;
     internal static delegate* unmanaged<ulong, ulong> Material_CreateInstance;
     internal static delegate* unmanaged<ulong, uint, ulong, void> Material_SetTexture;
     internal static delegate* unmanaged<ulong, uint, float, float, float, float, void> Material_SetGenericParam;
     internal static delegate* unmanaged<ulong, uint, ulong, void> Material_SetGenericTexture;
-    internal static delegate* unmanaged<ulong, NativeString, bool> Material_HasProperty;
-    internal static delegate* unmanaged<ulong, NativeString, float, float, float, float, bool> Material_SetProperty;
-    internal static delegate* unmanaged<ulong, NativeString, ulong, bool> Material_SetPropertyTexture;
-    internal static delegate* unmanaged<ulong, NativeString, ulong, bool> Material_SetPropertyTextureArray;
-    internal static delegate* unmanaged<ulong, NativeString, ulong, bool> Material_SetPropertyFont;
+    internal static delegate* unmanaged<ulong, Utf8View, bool> Material_HasProperty;
+    internal static delegate* unmanaged<ulong, Utf8View, float, float, float, float, bool> Material_SetProperty;
+    internal static delegate* unmanaged<ulong, Utf8View, ulong, bool> Material_SetPropertyTexture;
+    internal static delegate* unmanaged<ulong, Utf8View, ulong, bool> Material_SetPropertyTextureArray;
+    internal static delegate* unmanaged<ulong, Utf8View, ulong, bool> Material_SetPropertyFont;
     internal static delegate* unmanaged<ulong, void> Material_Release;
     internal static delegate* unmanaged<ulong, bool> Material_IsLoaded;
-    internal static delegate* unmanaged<NativeString> Project_GetAssetsDirectory;
-    internal static delegate* unmanaged<NativeString, uint, ulong> Texture_Load;
+    internal static delegate* unmanaged<Utf8Buffer, int> Project_GetAssetsDirectory;
+    internal static delegate* unmanaged<Utf8View, uint, ulong> Texture_Load;
     internal static delegate* unmanaged<uint, uint, uint, ulong> Texture_CreateStorageImage;
     internal static delegate* unmanaged<ulong, uint, uint, uint, Color*, void> Texture_ReadPixels;
     internal static delegate* unmanaged<ulong, void> Texture_Release;
     internal static delegate* unmanaged<uint, uint, uint, ulong> RenderTexture_Create;
-    internal static delegate* unmanaged<NativeString, ulong> RenderTexture_Load;
-    internal static delegate* unmanaged<NativeString, uint, uint, byte*, bool> Debug_WritePng;
+    internal static delegate* unmanaged<Utf8View, ulong> RenderTexture_Load;
+    internal static delegate* unmanaged<Utf8View, uint, uint, byte*, bool> Debug_WritePng;
     internal static delegate* unmanaged<ulong, bool> Texture_IsResident;
     internal static delegate* unmanaged<ulong*, uint, uint, uint, ulong> Texture2DArray_Create;
     internal static delegate* unmanaged<ulong, bool> Texture2DArray_IsResident;
     internal static delegate* unmanaged<ulong, void> Texture2DArray_Release;
     internal static delegate* unmanaged<ulong, uint, ulong, void> Material_SetGenericTextureArray;
-    internal static delegate* unmanaged<NativeString, ulong> Font_Load;
+    internal static delegate* unmanaged<Utf8View, ulong> Font_Load;
     internal static delegate* unmanaged<ulong, bool> Font_IsResident;
     internal static delegate* unmanaged<ulong, uint, FontGlyph*, bool> Font_GetGlyph;
     internal static delegate* unmanaged<ulong, Vector3*, void> Font_GetMetrics;
@@ -340,10 +340,10 @@ namespace Sbx.Core
     internal static delegate* unmanaged<ulong, void*, int, bool> ComputeBuffer_GetData;
     internal static delegate* unmanaged<ulong, void> ComputeBuffer_Release;
 
-    internal static delegate* unmanaged<NativeString, ulong> ComputeShader_Load;
-    internal static delegate* unmanaged<ulong, NativeString, uint, void*, bool> ComputeShader_SetValue;
-    internal static delegate* unmanaged<ulong, NativeString, ulong, bool, bool> ComputeShader_SetTexture;
-    internal static delegate* unmanaged<ulong, NativeString, ulong, bool> ComputeShader_SetBuffer;
+    internal static delegate* unmanaged<Utf8View, ulong> ComputeShader_Load;
+    internal static delegate* unmanaged<ulong, Utf8View, uint, void*, bool> ComputeShader_SetValue;
+    internal static delegate* unmanaged<ulong, Utf8View, ulong, bool, bool> ComputeShader_SetTexture;
+    internal static delegate* unmanaged<ulong, Utf8View, ulong, bool> ComputeShader_SetBuffer;
     internal static delegate* unmanaged<ulong, void> ComputeShader_Release;
 
     internal static delegate* unmanaged<ulong> ComputeCommands_Begin;
@@ -377,15 +377,15 @@ namespace Sbx.Core
 
     internal static delegate* unmanaged<ulong, Color*, void> UIImage_GetTint;
     internal static delegate* unmanaged<ulong, Color*, void> UIImage_SetTint;
-    internal static delegate* unmanaged<ulong, NativeString, void> UIImage_LoadSprite;
+    internal static delegate* unmanaged<ulong, Utf8View, void> UIImage_LoadSprite;
 
-    internal static delegate* unmanaged<ulong, NativeString> UIText_GetText;
-    internal static delegate* unmanaged<ulong, NativeString, void> UIText_SetText;
+    internal static delegate* unmanaged<ulong, Utf8Buffer, int> UIText_GetText;
+    internal static delegate* unmanaged<ulong, Utf8View, void> UIText_SetText;
     internal static delegate* unmanaged<ulong, float*, void> UIText_GetFontSize;
     internal static delegate* unmanaged<ulong, float, void> UIText_SetFontSize;
     internal static delegate* unmanaged<ulong, Color*, void> UIText_GetColor;
     internal static delegate* unmanaged<ulong, Color*, void> UIText_SetColor;
-    internal static delegate* unmanaged<ulong, NativeString, void> UIText_LoadFont;
+    internal static delegate* unmanaged<ulong, Utf8View, void> UIText_LoadFont;
 
     internal static delegate* unmanaged<ulong, bool> UIButton_GetInteractable;
     internal static delegate* unmanaged<ulong, bool, void> UIButton_SetInteractable;
@@ -446,16 +446,16 @@ namespace Sbx.Core
     internal static delegate* unmanaged<ulong, uint, uint, void> UIText_SetAlignment;
     internal static delegate* unmanaged<ulong, uint*, uint*, uint*, void> UIText_GetFormatting;
     internal static delegate* unmanaged<ulong, uint, uint, uint, void> UIText_SetFormatting;
-    internal static delegate* unmanaged<ulong, NativeString> UIInputField_GetText;
-    internal static delegate* unmanaged<ulong, NativeString, void> UIInputField_SetText;
-    internal static delegate* unmanaged<ulong, NativeString> UIInputField_GetPlaceholder;
-    internal static delegate* unmanaged<ulong, NativeString, void> UIInputField_SetPlaceholder;
+    internal static delegate* unmanaged<ulong, Utf8Buffer, int> UIInputField_GetText;
+    internal static delegate* unmanaged<ulong, Utf8View, void> UIInputField_SetText;
+    internal static delegate* unmanaged<ulong, Utf8Buffer, int> UIInputField_GetPlaceholder;
+    internal static delegate* unmanaged<ulong, Utf8View, void> UIInputField_SetPlaceholder;
     internal static delegate* unmanaged<ulong, uint*, uint*, uint*, void> UIInputField_GetOptions;
     internal static delegate* unmanaged<ulong, uint, uint, uint, void> UIInputField_SetOptions;
     internal static delegate* unmanaged<ulong, bool> UIInputField_IsEditing;
     internal static delegate* unmanaged<ulong, bool, void> UIInputField_SetEditing;
-    internal static delegate* unmanaged<ulong, NativeString> UIDropdown_GetOptions;
-    internal static delegate* unmanaged<ulong, NativeString, void> UIDropdown_SetOptions;
+    internal static delegate* unmanaged<ulong, Utf8Buffer, int> UIDropdown_GetOptions;
+    internal static delegate* unmanaged<ulong, Utf8View, void> UIDropdown_SetOptions;
     internal static delegate* unmanaged<ulong, int> UIDropdown_GetValue;
     internal static delegate* unmanaged<ulong, int, void> UIDropdown_SetValue;
 

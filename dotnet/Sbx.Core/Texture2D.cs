@@ -1,6 +1,7 @@
 using System;
 
 using Sbx.Core.Math;
+using Sbx.Managed.Interop;
 
 namespace Sbx.Core
 {
@@ -56,7 +57,8 @@ namespace Sbx.Core
     {
       ulong uuid;
 
-      unsafe { uuid = InternalCalls.Strings.Texture_Load(path, (uint)format); }
+      var pathUtf8 = new Utf8Arg(path, stackalloc byte[Utf8Arg.StackSize]);
+      unsafe { uuid = InternalCalls.Texture_Load(pathUtf8.View, (uint)format); }
 
       return uuid != 0 ? new Texture2D(uuid) : null;
     }

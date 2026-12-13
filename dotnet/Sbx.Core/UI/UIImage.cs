@@ -1,5 +1,6 @@
 using Sbx.Core;
 using Sbx.Core.Math;
+using Sbx.Managed.Interop;
 
 namespace Sbx.Core.UI
 {
@@ -21,7 +22,8 @@ namespace Sbx.Core.UI
 
     public void LoadSprite(string path)
     {
-      unsafe { InternalCalls.Strings.UIImage_LoadSprite(UUID, path); }
+      var pathUtf8 = new Utf8Arg(path, stackalloc byte[Utf8Arg.StackSize]);
+      unsafe { InternalCalls.UIImage_LoadSprite(UUID, pathUtf8.View); }
     }
 
   } // class UIImage

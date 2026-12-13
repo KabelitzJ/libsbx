@@ -1,4 +1,5 @@
 using Sbx.Core.Math;
+using Sbx.Managed.Interop;
 
 namespace Sbx.Core
 {
@@ -19,19 +20,22 @@ namespace Sbx.Core
      */
     public static bool SetMixerGroupVolume(string group, float volume)
     {
-      unsafe { return InternalCalls.Strings.Audio_SetMixerGroupVolume(group, volume); }
+      var nameUtf8 = new Utf8Arg(group, stackalloc byte[Utf8Arg.StackSize]);
+      unsafe { return InternalCalls.Audio_SetMixerGroupVolume(nameUtf8.View, volume); }
     }
 
     /** The group's own volume, including any SetMixerGroupVolume override; 1 for an unknown group. */
     public static float GetMixerGroupVolume(string group)
     {
-      unsafe { return InternalCalls.Strings.Audio_GetMixerGroupVolume(group); }
+      var nameUtf8 = new Utf8Arg(group, stackalloc byte[Utf8Arg.StackSize]);
+      unsafe { return InternalCalls.Audio_GetMixerGroupVolume(nameUtf8.View); }
     }
 
     /** Drops a SetMixerGroupVolume override, returning to the project's volume. */
     public static void ResetMixerGroupVolume(string group)
     {
-      unsafe { InternalCalls.Strings.Audio_ResetMixerGroupVolume(group); }
+      var nameUtf8 = new Utf8Arg(group, stackalloc byte[Utf8Arg.StackSize]);
+      unsafe { InternalCalls.Audio_ResetMixerGroupVolume(nameUtf8.View); }
     }
 
   } // class Audio

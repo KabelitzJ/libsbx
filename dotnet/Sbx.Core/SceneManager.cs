@@ -1,3 +1,5 @@
+using Sbx.Managed.Interop;
+
 namespace Sbx.Core
 {
 
@@ -33,7 +35,8 @@ namespace Sbx.Core
     /** Loads a scene by its name in the scene list (file name without extension, case-insensitive) or by its path, e.g. "levels/forest". */
     public static void LoadScene(string sceneNameOrPath, LoadSceneMode mode = LoadSceneMode.Single)
     {
-      unsafe { InternalCalls.Strings.Scene_LoadByName(sceneNameOrPath, (uint)mode, null); }
+      var nameOrPathUtf8 = new Utf8Arg(sceneNameOrPath, stackalloc byte[Utf8Arg.StackSize]);
+      unsafe { InternalCalls.Scene_LoadByName(nameOrPathUtf8.View, (uint)mode, null); }
     }
 
     /** Loads the scene at buildIndex in the project's scene list. */
@@ -50,7 +53,8 @@ namespace Sbx.Core
     {
       uint handle;
       uint operation;
-      unsafe { operation = InternalCalls.Strings.Scene_LoadAsyncByName(sceneNameOrPath, (uint)mode, &handle); }
+      var nameOrPathUtf8 = new Utf8Arg(sceneNameOrPath, stackalloc byte[Utf8Arg.StackSize]);
+      unsafe { operation = InternalCalls.Scene_LoadAsyncByName(nameOrPathUtf8.View, (uint)mode, &handle); }
       return new AsyncOperation(operation, handle);
     }
 
@@ -100,13 +104,15 @@ namespace Sbx.Core
     /** A loaded scene by name (case-insensitive); invalid when none is loaded. */
     public static Scene GetSceneByName(string name)
     {
-      unsafe { return new Scene(InternalCalls.Strings.Scene_FindByName(name)); }
+      var nameUtf8 = new Utf8Arg(name, stackalloc byte[Utf8Arg.StackSize]);
+      unsafe { return new Scene(InternalCalls.Scene_FindByName(nameUtf8.View)); }
     }
 
     /** A loaded scene by path relative to the assets directory; the extension may be omitted. */
     public static Scene GetSceneByPath(string path)
     {
-      unsafe { return new Scene(InternalCalls.Strings.Scene_FindByPath(path)); }
+      var pathUtf8 = new Utf8Arg(path, stackalloc byte[Utf8Arg.StackSize]);
+      unsafe { return new Scene(InternalCalls.Scene_FindByPath(pathUtf8.View)); }
     }
 
     public static Scene GetSceneByBuildIndex(int buildIndex)
@@ -129,7 +135,8 @@ namespace Sbx.Core
     /** Saves the active scene's content to path (relative to the assets directory), (re-)registering it as a scene asset. */
     public static void Save(string path)
     {
-      unsafe { InternalCalls.Strings.Scene_Save(path); }
+      var pathUtf8 = new Utf8Arg(path, stackalloc byte[Utf8Arg.StackSize]);
+      unsafe { InternalCalls.Scene_Save(pathUtf8.View); }
     }
 
     /** Replaces every loaded scene with a fresh, empty one holding a camera, next frame. No unsaved-changes guard. */

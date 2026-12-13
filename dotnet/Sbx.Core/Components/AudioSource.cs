@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Sbx.Core;
+using Sbx.Managed.Interop;
 
 namespace Sbx.Core.Components
 {
@@ -90,11 +91,15 @@ namespace Sbx.Core.Components
     {
       get
       {
-        string? name;
-        unsafe { name = InternalCalls.Strings.AudioSource_GetOutputGroup(UUID); }
-        return name ?? "Master";
+        var outputGroupUtf8 = new Utf8Result(stackalloc byte[Utf8Result.StackSize]);
+        unsafe { while (!outputGroupUtf8.Fits(InternalCalls.AudioSource_GetOutputGroup(UUID, outputGroupUtf8.Buffer))) { } }
+        return outputGroupUtf8.ToString();
       }
-      set { unsafe { InternalCalls.Strings.AudioSource_SetOutputGroup(UUID, value); } }
+      set
+      {
+        var nameUtf8 = new Utf8Arg(value, stackalloc byte[Utf8Arg.StackSize]);
+        unsafe { InternalCalls.AudioSource_SetOutputGroup(UUID, nameUtf8.View); }
+      }
     }
 
     public float Volume

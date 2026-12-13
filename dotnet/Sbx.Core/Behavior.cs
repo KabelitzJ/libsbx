@@ -1,6 +1,7 @@
 using System;
 using Sbx.Core.Math;
 using Sbx.Core.Physics;
+using Sbx.Managed.Interop;
 
 namespace Sbx.Core
 {
@@ -23,7 +24,8 @@ namespace Sbx.Core
 
       unsafe
       {
-        var instance = InternalCalls.Strings.Scripting_GetInstance(uuid, typeName);
+        var classNameUtf8 = new Utf8Arg(typeName, stackalloc byte[Utf8Arg.StackSize]);
+        var instance = InternalCalls.Scripting_GetInstance(uuid, classNameUtf8.View);
 
         return instance.Get() as T;
       }
@@ -200,9 +202,15 @@ namespace Sbx.Core
     {
       unsafe
       {
-        var name = InternalCalls.Strings.AnimationEvent_GetName() ?? string.Empty;
-        var stringParameter = InternalCalls.Strings.AnimationEvent_GetStringParameter() ?? string.Empty;
-        var clipName = InternalCalls.Strings.AnimationEvent_GetClipName() ?? string.Empty;
+        var nameUtf8 = new Utf8Result(stackalloc byte[Utf8Result.StackSize]);
+        while (!nameUtf8.Fits(InternalCalls.AnimationEvent_GetName(nameUtf8.Buffer))) { }
+        var name = nameUtf8.ToString();
+        var stringParameterUtf8 = new Utf8Result(stackalloc byte[Utf8Result.StackSize]);
+        while (!stringParameterUtf8.Fits(InternalCalls.AnimationEvent_GetStringParameter(stringParameterUtf8.Buffer))) { }
+        var stringParameter = stringParameterUtf8.ToString();
+        var clipNameUtf8 = new Utf8Result(stackalloc byte[Utf8Result.StackSize]);
+        while (!clipNameUtf8.Fits(InternalCalls.AnimationEvent_GetClipName(clipNameUtf8.Buffer))) { }
+        var clipName = clipNameUtf8.ToString();
 
         OnAnimationEvent(new AnimationEvent(name, floatParameter, intParameter, stringParameter, clipName, (int)layer, weight));
       }

@@ -490,10 +490,10 @@ auto interop::terrain_generate(std::uint32_t width, std::uint32_t depth, std::fl
   terrain_module.generate(terrain::heightmap_generator_settings{width, depth, cell_size, frequency, amplitude, octaves});
 }
 
-auto interop::terrain_load(managed::string path, std::float_t cell_size, std::float_t height_scale) -> managed::bool32 {
+auto interop::terrain_load(managed::utf8_view path, std::float_t cell_size, std::float_t height_scale) -> managed::bool32 {
   auto& terrain_module = core::engine::get_module<terrain::terrain_module>();
 
-  return terrain_module.load(std::filesystem::path{std::string{path}}, cell_size, height_scale);
+  return terrain_module.load(std::filesystem::path{path.view()}, cell_size, height_scale);
 }
 
 auto interop::terrain_sample_height(math::vector2* world_xz, std::float_t* out_height) -> void {

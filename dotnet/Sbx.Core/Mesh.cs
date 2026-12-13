@@ -1,3 +1,5 @@
+using Sbx.Managed.Interop;
+
 namespace Sbx.Core
 {
 
@@ -34,7 +36,8 @@ namespace Sbx.Core
     public static Mesh? Load(string path)
     {
       ulong uuid;
-      unsafe { uuid = InternalCalls.Strings.Mesh_Load(path); }
+      var pathUtf8 = new Utf8Arg(path, stackalloc byte[Utf8Arg.StackSize]);
+      unsafe { uuid = InternalCalls.Mesh_Load(pathUtf8.View); }
       return uuid != 0 ? new Mesh(uuid) : null;
     }
 

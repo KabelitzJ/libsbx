@@ -253,8 +253,8 @@ auto interop::instanced_mesh_renderer_set_mesh(std::uint64_t uuid, std::uint64_t
   renderer.owns_mesh = false;
 }
 
-auto interop::mesh_load(managed::string path) -> std::uint64_t {
-  const auto mesh = core::engine::get_module<assets::assets_module>().load_mesh(std::filesystem::path{std::string{path}});
+auto interop::mesh_load(managed::utf8_view path) -> std::uint64_t {
+  const auto mesh = core::engine::get_module<assets::assets_module>().load_mesh(std::filesystem::path{path.view()});
 
   return mesh.is_valid() ? mesh->id().value() : 0u;
 }
@@ -326,14 +326,14 @@ auto interop::mesh_renderer_set_material(std::uint64_t uuid, std::uint32_t subme
   renderer.materials[submesh_index] = assets_module.load_material(math::uuid::from_value(material_uuid));
 }
 
-auto interop::material_load(managed::string path) -> std::uint64_t {
+auto interop::material_load(managed::utf8_view path) -> std::uint64_t {
   auto& assets_module = core::engine::get_module<assets::assets_module>();
-  auto material = assets_module.load_material(std::filesystem::path{std::string{path}});
+  auto material = assets_module.load_material(std::filesystem::path{path.view()});
 
   return material.is_valid() ? material->id().value() : 0u;
 }
 
-auto interop::texture_load(managed::string path, std::uint32_t format) -> std::uint64_t {
+auto interop::texture_load(managed::utf8_view path, std::uint32_t format) -> std::uint64_t {
   const auto native_format = [format]() -> graphics::format {
     switch (format) {
       case 0u: return graphics::format::r8g8b8a8_unorm;
@@ -348,7 +348,7 @@ auto interop::texture_load(managed::string path, std::uint32_t format) -> std::u
   }();
 
   auto& assets_module = core::engine::get_module<assets::assets_module>();
-  auto texture = assets_module.load_texture(std::filesystem::path{std::string{path}}, native_format);
+  auto texture = assets_module.load_texture(std::filesystem::path{path.view()}, native_format);
 
   // The record's handle, not the asset id: the same file loaded in another format is a separate record with the same id.
   return texture.is_valid() ? texture->handle().value() : 0u;
@@ -477,12 +477,12 @@ auto interop::texture_read_pixels(std::uint64_t texture_uuid, std::uint32_t widt
   registry.retire(staging_handle, graphics_module.frame_context().frame_index());
 }
 
-auto interop::debug_write_png(managed::string path, std::uint32_t width, std::uint32_t height, const std::uint8_t* rgba_pixels) -> managed::bool32 {
+auto interop::debug_write_png(managed::utf8_view path, std::uint32_t width, std::uint32_t height, const std::uint8_t* rgba_pixels) -> managed::bool32 {
   if (!rgba_pixels || width == 0u || height == 0u) {
     return false;
   }
 
-  const auto path_string = std::string{path};
+  const auto path_string = path.str();
 
   if (const auto parent = std::filesystem::path{path_string}.parent_path(); !parent.empty()) {
     std::filesystem::create_directories(parent);
@@ -517,8 +517,8 @@ auto interop::render_texture_create(std::uint32_t width, std::uint32_t height, s
   return texture.is_valid() ? texture->handle().value() : 0u;
 }
 
-auto interop::render_texture_load(managed::string path) -> std::uint64_t {
-  const auto file = std::filesystem::path{std::string{path}};
+auto interop::render_texture_load(managed::utf8_view path) -> std::uint64_t {
+  const auto file = std::filesystem::path{path.view()};
 
   if (assets::asset_type_of(file) != assets::asset_type::render_texture) {
     utility::logger<"scripting">::error("RenderTexture.Load: '{}' is not a .rendertexture", file.string());
@@ -576,9 +576,9 @@ auto interop::texture_is_resident(std::uint64_t texture_uuid) -> managed::bool32
   return assets_module.is_resident(texture);
 }
 
-auto interop::font_load(managed::string path) -> std::uint64_t {
+auto interop::font_load(managed::utf8_view path) -> std::uint64_t {
   auto& assets_module = core::engine::get_module<assets::assets_module>();
-  auto font = assets_module.load_font(std::filesystem::path{std::string{path}});
+  auto font = assets_module.load_font(std::filesystem::path{path.view()});
 
   return font.is_valid() ? font->id().value() : 0u;
 }
@@ -773,18 +773,18 @@ static auto find_material_property(const assets::material_handle& material, cons
   return entry != properties.end() ? memory::make_observer(*entry) : memory::observer_ptr<const assets::shader_property>{};
 }
 
-auto interop::material_has_property(std::uint64_t material_uuid, managed::string reference) -> managed::bool32 {
+auto interop::material_has_property(std::uint64_t material_uuid, managed::utf8_view reference) -> managed::bool32 {
   auto& assets_module = core::engine::get_module<assets::assets_module>();
   const auto material = assets_module.load_material(math::uuid::from_value(material_uuid));
 
-  return find_material_property(material, std::string{reference}).is_valid();
+  return find_material_property(material, reference.str()).is_valid();
 }
 
-auto interop::material_set_property(std::uint64_t material_uuid, managed::string reference, std::float_t x, std::float_t y, std::float_t z, std::float_t w) -> managed::bool32 {
+auto interop::material_set_property(std::uint64_t material_uuid, managed::utf8_view reference, std::float_t x, std::float_t y, std::float_t z, std::float_t w) -> managed::bool32 {
   auto& assets_module = core::engine::get_module<assets::assets_module>();
   auto material = assets_module.load_material(math::uuid::from_value(material_uuid));
 
-  const auto property = find_material_property(material, std::string{reference});
+  const auto property = find_material_property(material, reference.str());
 
   if (!property || property->type == assets::shader_property_type::texture_value) {
     return false;
@@ -809,11 +809,11 @@ static auto find_texture_slot(const assets::material_handle& material, const std
   return property->slot;
 }
 
-auto interop::material_set_property_texture(std::uint64_t material_uuid, managed::string reference, std::uint64_t texture_uuid) -> managed::bool32 {
+auto interop::material_set_property_texture(std::uint64_t material_uuid, managed::utf8_view reference, std::uint64_t texture_uuid) -> managed::bool32 {
   auto& assets_module = core::engine::get_module<assets::assets_module>();
   auto material = assets_module.load_material(math::uuid::from_value(material_uuid));
 
-  const auto slot = find_texture_slot(material, std::string{reference});
+  const auto slot = find_texture_slot(material, reference.str());
 
   if (!slot) {
     return false;
@@ -828,11 +828,11 @@ auto interop::material_set_property_texture(std::uint64_t material_uuid, managed
   return true;
 }
 
-auto interop::material_set_property_texture_array(std::uint64_t material_uuid, managed::string reference, std::uint64_t array_uuid) -> managed::bool32 {
+auto interop::material_set_property_texture_array(std::uint64_t material_uuid, managed::utf8_view reference, std::uint64_t array_uuid) -> managed::bool32 {
   auto& assets_module = core::engine::get_module<assets::assets_module>();
   auto material = assets_module.load_material(math::uuid::from_value(material_uuid));
 
-  const auto slot = find_texture_slot(material, std::string{reference});
+  const auto slot = find_texture_slot(material, reference.str());
 
   if (!slot) {
     return false;
@@ -846,12 +846,12 @@ auto interop::material_set_property_texture_array(std::uint64_t material_uuid, m
   return true;
 }
 
-auto interop::material_set_property_font(std::uint64_t material_uuid, managed::string reference, std::uint64_t font_uuid) -> managed::bool32 {
+auto interop::material_set_property_font(std::uint64_t material_uuid, managed::utf8_view reference, std::uint64_t font_uuid) -> managed::bool32 {
   auto& assets_module = core::engine::get_module<assets::assets_module>();
   auto material = assets_module.load_material(math::uuid::from_value(material_uuid));
   auto font = assets_module.load_font(math::uuid::from_value(font_uuid));
 
-  const auto slot = font.is_valid() ? find_texture_slot(material, std::string{reference}) : std::nullopt;
+  const auto slot = font.is_valid() ? find_texture_slot(material, reference.str()) : std::nullopt;
 
   if (!slot) {
     return false;

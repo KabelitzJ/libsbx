@@ -38,36 +38,36 @@
 
 namespace sbx::scripting {
 
-auto interop::log_log_message(log_level level, managed::string message) -> void {
+auto interop::log_log_message(log_level level, managed::utf8_view message) -> void {
   switch (level) {
     case log_level::trace: {
-      utility::logger<"scripting">::trace(std::string{message});
+      utility::logger<"scripting">::trace(message.view());
       break;
     }
     case log_level::debug: {
-      utility::logger<"scripting">::debug(std::string{message});
+      utility::logger<"scripting">::debug(message.view());
       break;
     }
     case log_level::info: {
-      utility::logger<"scripting">::info(std::string{message});
+      utility::logger<"scripting">::info(message.view());
       break;
     }
     case log_level::warn: {
-      utility::logger<"scripting">::warn(std::string{message});
+      utility::logger<"scripting">::warn(message.view());
       break;
     }
     case log_level::error: {
-      utility::logger<"scripting">::error(std::string{message});
+      utility::logger<"scripting">::error(message.view());
       break;
     }
     case log_level::critical: {
-      utility::logger<"scripting">::critical(std::string{message});
+      utility::logger<"scripting">::critical(message.view());
       break;
     }
   }
 }
 
-auto interop::scripting_attach_script(std::uint64_t uuid, managed::string class_name) -> void {
+auto interop::scripting_attach_script(std::uint64_t uuid, managed::utf8_view class_name) -> void {
   auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
   auto& scene = scenes_module.active_scene();
 
@@ -80,10 +80,10 @@ auto interop::scripting_attach_script(std::uint64_t uuid, managed::string class_
 
   auto& scripting_module = core::engine::get_module<scripting::scripting_module>();
 
-  scripting_module.attach_script(node, std::string{class_name});
+  scripting_module.attach_script(node, class_name.str());
 }
 
-auto interop::scripting_get_instance(std::uint64_t uuid, managed::string class_name) -> managed::object {
+auto interop::scripting_get_instance(std::uint64_t uuid, managed::utf8_view class_name) -> managed::object {
   auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
   auto& scene = scenes_module.active_scene();
 
@@ -102,7 +102,7 @@ auto interop::scripting_get_instance(std::uint64_t uuid, managed::string class_n
 
   const auto& instances = scripts->instances;
 
-  const auto target_name = std::string{class_name};
+  const auto target_name = class_name.str();
 
   auto entry = std::ranges::find_if(instances, [&target_name](const auto& instance) {
     return instance.get_type().get_full_name() == target_name;
@@ -193,7 +193,7 @@ auto interop::behavior_remove_component(std::uint64_t uuid, managed::reflection_
   return false;
 }
 
-auto interop::tag_get_tag(std::uint64_t uuid) -> managed::string {
+auto interop::tag_get_tag(std::uint64_t uuid, managed::utf8_buffer result) -> std::int32_t {
   auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
 
   auto& scene = scenes_module.active_scene();
@@ -203,13 +203,13 @@ auto interop::tag_get_tag(std::uint64_t uuid) -> managed::string {
   if (!node.is_valid()) {
     utility::logger<"scripting">::error("Attempting to get tag of invalid node");
 
-    return managed::string::create("");
+    return result.write("");
   }
 
-  return managed::string::create(node.name().c_str());
+  return result.write(node.name().c_str());
 }
 
-auto interop::tag_set_tag(std::uint64_t uuid, managed::string tag) -> void {
+auto interop::tag_set_tag(std::uint64_t uuid, managed::utf8_view tag) -> void {
   auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
 
   auto& scene = scenes_module.active_scene();
@@ -222,7 +222,7 @@ auto interop::tag_set_tag(std::uint64_t uuid, managed::string tag) -> void {
     return;
   }
 
-  node.name() = scenes::tag{std::string{tag}};
+  node.name() = scenes::tag{tag.str()};
 }
 
 auto interop::node_get_layer(std::uint64_t uuid) -> std::uint8_t {
@@ -492,20 +492,20 @@ auto interop::animator_set_playing(std::uint64_t uuid, managed::bool32 value) ->
   component->playing = value;
 }
 
-auto interop::animator_get_current_state_name(std::uint64_t uuid) -> managed::string {
+auto interop::animator_get_current_state_name(std::uint64_t uuid, managed::utf8_buffer result) -> std::int32_t {
   auto component = find_component<scenes::animator>(uuid, "Attempting to get current state name");
 
   if (!component) {
-    return managed::string::create("");
+    return result.write("");
   }
 
   const auto& animator = *component;
 
   if (!animator.graph.is_valid()) {
-    return managed::string::create("");
+    return result.write("");
   }
 
-  return animator_get_layer_state_name(uuid, 0);
+  return animator_get_layer_state_name(uuid, 0, result);
 }
 
 // The animator of a node, with its layers matched to its graph; null (after logging) if the node has none.
@@ -530,22 +530,22 @@ auto layered_animator_of(std::uint64_t uuid, std::string_view what) -> memory::o
   return memory::make_observer(animator);
 }
 
-auto interop::animation_event_get_name() -> managed::string {
+auto interop::animation_event_get_name(managed::utf8_buffer result) -> std::int32_t {
   const auto event = core::engine::get_module<scripting_module>().current_animation_event();
 
-  return managed::string::create(event != nullptr ? event->name.c_str() : "");
+  return result.write(event != nullptr ? event->name.c_str() : "");
 }
 
-auto interop::animation_event_get_string_parameter() -> managed::string {
+auto interop::animation_event_get_string_parameter(managed::utf8_buffer result) -> std::int32_t {
   const auto event = core::engine::get_module<scripting_module>().current_animation_event();
 
-  return managed::string::create(event != nullptr ? event->string_parameter.c_str() : "");
+  return result.write(event != nullptr ? event->string_parameter.c_str() : "");
 }
 
-auto interop::animation_event_get_clip_name() -> managed::string {
+auto interop::animation_event_get_clip_name(managed::utf8_buffer result) -> std::int32_t {
   const auto event = core::engine::get_module<scripting_module>().current_animation_event();
 
-  return managed::string::create(event != nullptr ? event->clip_name.c_str() : "");
+  return result.write(event != nullptr ? event->clip_name.c_str() : "");
 }
 
 auto interop::animator_mark_root_motion_handled() -> void {
@@ -597,14 +597,14 @@ auto interop::animator_get_delta_rotation(std::uint64_t uuid, math::quaternion* 
 }
 
 // An animator's IK chain by name; null (after logging) if the node has no animator or no such chain.
-auto ik_chain_of(std::uint64_t uuid, managed::string chain, std::string_view what) -> scenes::animator_ik_chain* {
+auto ik_chain_of(std::uint64_t uuid, managed::utf8_view chain, std::string_view what) -> scenes::animator_ik_chain* {
   auto animator = layered_animator_of(uuid, what);
 
   if (animator == nullptr) {
     return nullptr;
   }
 
-  const auto name = std::string{chain};
+  const auto name = chain.view();
   auto* found = animator->find_ik_chain(name);
 
   if (found == nullptr) {
@@ -614,46 +614,46 @@ auto ik_chain_of(std::uint64_t uuid, managed::string chain, std::string_view wha
   return found;
 }
 
-auto interop::animator_set_ik_position(std::uint64_t uuid, managed::string chain, math::vector3* position) -> void {
+auto interop::animator_set_ik_position(std::uint64_t uuid, managed::utf8_view chain, math::vector3* position) -> void {
   if (auto* found = ik_chain_of(uuid, chain, "SetIKPosition"); found != nullptr && position != nullptr) {
     found->target_position = *position;
   }
 }
 
-auto interop::animator_set_ik_rotation(std::uint64_t uuid, managed::string chain, math::quaternion* rotation) -> void {
+auto interop::animator_set_ik_rotation(std::uint64_t uuid, managed::utf8_view chain, math::quaternion* rotation) -> void {
   if (auto* found = ik_chain_of(uuid, chain, "SetIKRotation"); found != nullptr && rotation != nullptr) {
     found->target_rotation = math::quaternion::normalized(*rotation);
   }
 }
 
-auto interop::animator_set_ik_hint(std::uint64_t uuid, managed::string chain, math::vector3* position) -> void {
+auto interop::animator_set_ik_hint(std::uint64_t uuid, managed::utf8_view chain, math::vector3* position) -> void {
   if (auto* found = ik_chain_of(uuid, chain, "SetIKHint"); found != nullptr && position != nullptr) {
     found->hint_position = *position;
     found->has_hint = true;
   }
 }
 
-auto interop::animator_clear_ik_hint(std::uint64_t uuid, managed::string chain) -> void {
+auto interop::animator_clear_ik_hint(std::uint64_t uuid, managed::utf8_view chain) -> void {
   if (auto* found = ik_chain_of(uuid, chain, "ClearIKHint")) {
     found->has_hint = false;
   }
 }
 
-auto interop::animator_set_ik_weights(std::uint64_t uuid, managed::string chain, std::float_t position_weight, std::float_t rotation_weight) -> void {
+auto interop::animator_set_ik_weights(std::uint64_t uuid, managed::utf8_view chain, std::float_t position_weight, std::float_t rotation_weight) -> void {
   if (auto* found = ik_chain_of(uuid, chain, "SetIKWeights")) {
     found->position_weight = std::clamp(position_weight, 0.0f, 1.0f);
     found->rotation_weight = std::clamp(rotation_weight, 0.0f, 1.0f);
   }
 }
 
-auto interop::animator_set_foot_placement(std::uint64_t uuid, managed::string chain, managed::bool32 enabled) -> void {
+auto interop::animator_set_foot_placement(std::uint64_t uuid, managed::utf8_view chain, managed::bool32 enabled) -> void {
   if (auto* found = ik_chain_of(uuid, chain, "SetFootPlacement")) {
     found->foot_placement = enabled;
   }
 }
 
-auto interop::animator_get_joint_position(std::uint64_t uuid, managed::string joint, math::vector3* out_position) -> managed::bool32 {
-  const auto name = std::string{joint};
+auto interop::animator_get_joint_position(std::uint64_t uuid, managed::utf8_view joint, math::vector3* out_position) -> managed::bool32 {
+  const auto name = joint.view();
 
   auto& scene = core::engine::get_module<scenes::scenes_module>().active_scene();
   auto node = scene.find(math::uuid::from_value(uuid));
@@ -695,17 +695,17 @@ auto interop::animator_set_look_at(std::uint64_t uuid, math::vector3* position, 
   }
 }
 
-auto interop::animator_get_layer_state_name(std::uint64_t uuid, std::int32_t layer) -> managed::string {
+auto interop::animator_get_layer_state_name(std::uint64_t uuid, std::int32_t layer, managed::utf8_buffer result) -> std::int32_t {
   const auto animator = layered_animator_of(uuid, "GetCurrentStateName");
 
   if (animator == nullptr || !animator->graph.is_valid() || layer < 0 || static_cast<std::size_t>(layer) >= animator->layers.size()) {
-    return managed::string::create("");
+    return result.write("");
   }
 
   const auto& states = animator->graph->layers()[static_cast<std::size_t>(layer)].states;
   const auto entry = std::ranges::find(states, animator->layers[static_cast<std::size_t>(layer)].current_state_id, &assets::animation_state::id);
 
-  return managed::string::create(entry != states.end() ? entry->name.c_str() : "");
+  return result.write(entry != states.end() ? entry->name.c_str() : "");
 }
 
 auto interop::animator_get_layer_count(std::uint64_t uuid) -> std::int32_t {
@@ -714,7 +714,7 @@ auto interop::animator_get_layer_count(std::uint64_t uuid) -> std::int32_t {
   return animator != nullptr ? static_cast<std::int32_t>(animator->layers.size()) : 0;
 }
 
-auto interop::animator_get_layer_index(std::uint64_t uuid, managed::string name) -> std::int32_t {
+auto interop::animator_get_layer_index(std::uint64_t uuid, managed::utf8_view name) -> std::int32_t {
   const auto animator = layered_animator_of(uuid, "GetLayerIndex");
 
   if (animator == nullptr || !animator->graph.is_valid()) {
@@ -722,7 +722,7 @@ auto interop::animator_get_layer_index(std::uint64_t uuid, managed::string name)
   }
 
   const auto& layers = animator->graph->layers();
-  const auto entry = std::ranges::find(layers, std::string{name}, &assets::animation_layer::name);
+  const auto entry = std::ranges::find(layers, name.view(), &assets::animation_layer::name);
 
   return entry != layers.end() ? static_cast<std::int32_t>(entry - layers.begin()) : -1;
 }
@@ -743,80 +743,80 @@ auto interop::animator_set_layer_weight(std::uint64_t uuid, std::int32_t layer, 
   }
 }
 
-auto interop::animator_set_float(std::uint64_t uuid, managed::string name, std::float_t value) -> void {
+auto interop::animator_set_float(std::uint64_t uuid, managed::utf8_view name, std::float_t value) -> void {
   auto component = find_component<scenes::animator>(uuid, "Attempting to set animator float");
 
   if (!component) {
     return;
   }
 
-  component->set_float(std::string{name}, value);
+  component->set_float(name.view(), value);
 }
 
-auto interop::animator_set_bool(std::uint64_t uuid, managed::string name, managed::bool32 value) -> void {
+auto interop::animator_set_bool(std::uint64_t uuid, managed::utf8_view name, managed::bool32 value) -> void {
   auto component = find_component<scenes::animator>(uuid, "Attempting to set animator bool");
 
   if (!component) {
     return;
   }
 
-  component->set_bool(std::string{name}, value);
+  component->set_bool(name.view(), value);
 }
 
-auto interop::animator_set_int(std::uint64_t uuid, managed::string name, std::int32_t value) -> void {
+auto interop::animator_set_int(std::uint64_t uuid, managed::utf8_view name, std::int32_t value) -> void {
   auto component = find_component<scenes::animator>(uuid, "Attempting to set animator int");
 
   if (!component) {
     return;
   }
 
-  component->set_int(std::string{name}, value);
+  component->set_int(name.view(), value);
 }
 
-auto interop::animator_set_trigger(std::uint64_t uuid, managed::string name) -> void {
+auto interop::animator_set_trigger(std::uint64_t uuid, managed::utf8_view name) -> void {
   auto component = find_component<scenes::animator>(uuid, "Attempting to set animator trigger");
 
   if (!component) {
     return;
   }
 
-  component->set_trigger(std::string{name});
+  component->set_trigger(name.view());
 }
 
-auto interop::animator_get_float(std::uint64_t uuid, managed::string name) -> std::float_t {
+auto interop::animator_get_float(std::uint64_t uuid, managed::utf8_view name) -> std::float_t {
   auto component = find_component<scenes::animator>(uuid, "Attempting to get animator float");
 
   if (!component) {
     return 0.0f;
   }
 
-  auto* value = component->find_parameter(std::string{name});
+  auto* value = component->find_parameter(name.view());
   const auto* found = value ? std::get_if<std::float_t>(value) : nullptr;
 
   return found ? *found : 0.0f;
 }
 
-auto interop::animator_get_bool(std::uint64_t uuid, managed::string name) -> managed::bool32 {
+auto interop::animator_get_bool(std::uint64_t uuid, managed::utf8_view name) -> managed::bool32 {
   auto component = find_component<scenes::animator>(uuid, "Attempting to get animator bool");
 
   if (!component) {
     return false;
   }
 
-  auto* value = component->find_parameter(std::string{name});
+  auto* value = component->find_parameter(name.view());
   const auto* found = value ? std::get_if<bool>(value) : nullptr;
 
   return found ? *found : false;
 }
 
-auto interop::animator_get_int(std::uint64_t uuid, managed::string name) -> std::int32_t {
+auto interop::animator_get_int(std::uint64_t uuid, managed::utf8_view name) -> std::int32_t {
   auto component = find_component<scenes::animator>(uuid, "Attempting to get animator int");
 
   if (!component) {
     return 0;
   }
 
-  auto* value = component->find_parameter(std::string{name});
+  auto* value = component->find_parameter(name.view());
   const auto* found = value ? std::get_if<std::int32_t>(value) : nullptr;
 
   return found ? *found : 0;
@@ -959,42 +959,42 @@ auto interop::rigidbody_add_torque(std::uint64_t uuid, math::vector3* torque) ->
   component->torque_accumulator += *torque;
 }
 
-auto interop::node_find_by_name(managed::string name) -> std::uint64_t {
+auto interop::node_find_by_name(managed::utf8_view name) -> std::uint64_t {
   auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
 
   auto& scene = scenes_module.active_scene();
 
-  auto node = scene.find(utility::hashed_string{std::string{name}});
+  auto node = scene.find(utility::hashed_string{name.str()});
 
   return node.is_valid() ? node.id().value() : 0u;
 }
 
-auto interop::node_create(managed::string name) -> std::uint64_t {
+auto interop::node_create(managed::utf8_view name) -> std::uint64_t {
   auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
 
   auto& scene = scenes_module.active_scene();
 
-  auto node = scene.create_node(utility::hashed_string{std::string{name}});
+  auto node = scene.create_node(utility::hashed_string{name.str()});
 
   return node.id().value();
 }
 
-auto interop::node_instantiate_prefab(managed::string path, std::uint64_t parent_uuid) -> std::uint64_t {
+auto interop::node_instantiate_prefab(managed::utf8_view path, std::uint64_t parent_uuid) -> std::uint64_t {
   auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
   auto& scene = scenes_module.active_scene();
 
   auto& assets_module = core::engine::get_module<assets::assets_module>();
-  auto prefab = assets_module.load_prefab(std::filesystem::path{std::string{path}});
+  auto prefab = assets_module.load_prefab(std::filesystem::path{path.view()});
 
   if (!prefab.is_valid()) {
-    utility::logger<"scripting">::error("Node.Instantiate('{}') resolved to an invalid prefab", std::string{path});
+    utility::logger<"scripting">::error("Node.Instantiate('{}') resolved to an invalid prefab", path.str());
     return 0u;
   }
 
   auto instance = scenes::instantiate_prefab_prototype(scene, prefab, scenes_module.prefab_prototypes());
 
   if (!instance.is_valid()) {
-    utility::logger<"scripting">::error("Node.Instantiate('{}') failed to instantiate", std::string{path});
+    utility::logger<"scripting">::error("Node.Instantiate('{}') failed to instantiate", path.str());
     return 0u;
   }
 
@@ -1002,7 +1002,7 @@ auto interop::node_instantiate_prefab(managed::string path, std::uint64_t parent
     if (auto parent = scene.find(math::uuid::from_value(parent_uuid)); parent.is_valid()) {
       instance.set_parent(parent);
     } else {
-      utility::logger<"scripting">::error("Node.Instantiate('{}') given invalid parent", std::string{path});
+      utility::logger<"scripting">::error("Node.Instantiate('{}') given invalid parent", path.str());
     }
   }
 
@@ -1085,13 +1085,13 @@ auto interop::node_get_is_active(std::uint64_t uuid) -> managed::bool32 {
   return node.is_active();
 }
 
-auto interop::scene_save(managed::string path) -> void {
+auto interop::scene_save(managed::utf8_view path) -> void {
   auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
   auto& assets_module = core::engine::get_module<assets::assets_module>();
 
   auto& scene = scenes_module.active_scene();
 
-  const auto scene_path = std::filesystem::path{std::string{path}};
+  const auto scene_path = std::filesystem::path{path.view()};
 
   auto handle = assets_module.create_scene(scenes::scene_serializer::build(scene, scenes_module.active_scene_handle()), scene.name());
   assets_module.save_scene(handle, scene_path);
@@ -1108,8 +1108,8 @@ static auto load_scene_mode_of(std::uint32_t mode) -> scenes::load_scene_mode {
 }
 
 // A scene-list name or path; outside the list it's still tried as a path, which the runtime then rejects in scenes_module.
-static auto requested_scene_path(managed::string name_or_path) -> std::filesystem::path {
-  const auto requested = std::string{name_or_path};
+static auto requested_scene_path(managed::utf8_view name_or_path) -> std::filesystem::path {
+  const auto requested = name_or_path.str();
 
   if (auto path = core::engine::project().resolve_scene(requested)) {
     return *path;
@@ -1146,7 +1146,7 @@ static auto build_index_scene_path(std::int32_t build_index, std::uint32_t* out_
   return path;
 }
 
-auto interop::scene_load_by_name(managed::string name_or_path, std::uint32_t mode, std::uint32_t* out_handle) -> std::uint32_t {
+auto interop::scene_load_by_name(managed::utf8_view name_or_path, std::uint32_t mode, std::uint32_t* out_handle) -> std::uint32_t {
   return report(core::engine::get_module<scenes::scenes_module>().load_scene(requested_scene_path(name_or_path), load_scene_mode_of(mode)), out_handle);
 }
 
@@ -1156,7 +1156,7 @@ auto interop::scene_load_by_index(std::int32_t build_index, std::uint32_t mode, 
   return path ? report(core::engine::get_module<scenes::scenes_module>().load_scene(*path, load_scene_mode_of(mode)), out_handle) : 0u;
 }
 
-auto interop::scene_load_async_by_name(managed::string name_or_path, std::uint32_t mode, std::uint32_t* out_handle) -> std::uint32_t {
+auto interop::scene_load_async_by_name(managed::utf8_view name_or_path, std::uint32_t mode, std::uint32_t* out_handle) -> std::uint32_t {
   return report(core::engine::get_module<scenes::scenes_module>().load_scene_async(requested_scene_path(name_or_path), load_scene_mode_of(mode)), out_handle);
 }
 
@@ -1217,13 +1217,13 @@ auto interop::scene_set_active(std::uint32_t handle) -> managed::bool32 {
   return core::engine::get_module<scenes::scenes_module>().set_active_scene(handle);
 }
 
-auto interop::scene_find_by_name(managed::string name) -> std::uint32_t {
+auto interop::scene_find_by_name(managed::utf8_view name) -> std::uint32_t {
   const auto lowercase = [](std::string text) {
     std::ranges::transform(text, text.begin(), [](unsigned char character) { return static_cast<char>(std::tolower(character)); });
     return text;
   };
 
-  const auto wanted = lowercase(std::string{name});
+  const auto wanted = lowercase(name.str());
 
   for (const auto& loaded : script_visible_scenes()) {
     if (lowercase(loaded.name) == wanted) {
@@ -1234,8 +1234,8 @@ auto interop::scene_find_by_name(managed::string name) -> std::uint32_t {
   return scenes::invalid_scene_handle;
 }
 
-auto interop::scene_find_by_path(managed::string path) -> std::uint32_t {
-  auto wanted = std::filesystem::path{std::string{path}};
+auto interop::scene_find_by_path(managed::utf8_view path) -> std::uint32_t {
+  auto wanted = std::filesystem::path{path.view()};
 
   if (wanted.extension() != ".scene") {
     wanted += ".scene";
@@ -1260,16 +1260,16 @@ auto interop::scene_find_by_build_index(std::int32_t build_index) -> std::uint32
   return scenes::invalid_scene_handle;
 }
 
-auto interop::scene_get_name(std::uint32_t handle) -> managed::string {
+auto interop::scene_get_name(std::uint32_t handle, managed::utf8_buffer result) -> std::int32_t {
   const auto loaded = core::engine::get_module<scenes::scenes_module>().find_loaded_scene(handle);
 
-  return managed::string::create(loaded ? loaded->name.c_str() : "");
+  return result.write(loaded ? loaded->name.c_str() : "");
 }
 
-auto interop::scene_get_path(std::uint32_t handle) -> managed::string {
+auto interop::scene_get_path(std::uint32_t handle, managed::utf8_buffer result) -> std::int32_t {
   const auto loaded = core::engine::get_module<scenes::scenes_module>().find_loaded_scene(handle);
 
-  return managed::string::create(loaded ? loaded->path.generic_string().c_str() : "");
+  return result.write(loaded ? loaded->path.generic_string().c_str() : "");
 }
 
 auto interop::scene_get_build_index(std::uint32_t handle) -> std::int32_t {
@@ -1323,7 +1323,7 @@ auto interop::scene_count_in_build_settings() -> std::int32_t {
   return static_cast<std::int32_t>(core::engine::project().scene_count_in_build());
 }
 
-auto interop::particle_effect_load(std::uint64_t uuid, managed::string path) -> void {
+auto interop::particle_effect_load(std::uint64_t uuid, managed::utf8_view path) -> void {
   auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
 
   auto& scene = scenes_module.active_scene();
@@ -1348,10 +1348,10 @@ auto interop::particle_effect_load(std::uint64_t uuid, managed::string path) -> 
 
   // particles_module re-pairs runtime emitters against the assigned effect every step, so nothing needs resetting here.
   auto& effect = component->effect;
-  effect = assets_module.load_particle_effect(std::filesystem::path{std::string{path}});
+  effect = assets_module.load_particle_effect(std::filesystem::path{path.view()});
 
   if (!effect.is_valid()) {
-    utility::logger<"scripting">::error("ParticleEffect.Load('{}') on node '{}' resolved to an invalid handle", std::string{path}, node.name());
+    utility::logger<"scripting">::error("ParticleEffect.Load('{}') on node '{}' resolved to an invalid handle", path.str(), node.name());
   }
 }
 
@@ -1415,12 +1415,12 @@ auto interop::particle_effect_get_is_playing(std::uint64_t uuid) -> managed::boo
   return component->playback == particles::particle_playback_state::playing;
 }
 
-auto interop::project_get_assets_directory() -> managed::string {
+auto interop::project_get_assets_directory(managed::utf8_buffer result) -> std::int32_t {
   const auto& project = core::engine::project();
 
   const auto assets_directory = project.assets_directory().string();
 
-  return managed::string::create(assets_directory.c_str());
+  return result.write(assets_directory.c_str());
 }
 
 } // namespace sbx::scripting

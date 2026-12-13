@@ -1,4 +1,5 @@
 using Sbx.Core.Math;
+using Sbx.Managed.Interop;
 
 namespace Sbx.Core
 {
@@ -16,7 +17,8 @@ namespace Sbx.Core
     /** (Re)builds the scene's terrain from a grayscale heightmap image (8- or 16-bit, one sample per pixel), path relative to the assets directory. heightScale is the height of a white pixel. False if the image can't be read. */
     public static bool Load(string path, float cellSize = 1.0f, float heightScale = 20.0f)
     {
-      unsafe { return InternalCalls.Strings.Terrain_Load(path, cellSize, heightScale); }
+      var pathUtf8 = new Utf8Arg(path, stackalloc byte[Utf8Arg.StackSize]);
+      unsafe { return InternalCalls.Terrain_Load(pathUtf8.View, cellSize, heightScale); }
     }
 
     /** 0 if no terrain has been generated yet. */

@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Sbx.Core.Math;
+using Sbx.Managed.Interop;
 
 namespace Sbx.Core
 {
@@ -48,7 +49,8 @@ namespace Sbx.Core
     public static Font? Load(string path)
     {
       ulong uuid;
-      unsafe { uuid = InternalCalls.Strings.Font_Load(path); }
+      var pathUtf8 = new Utf8Arg(path, stackalloc byte[Utf8Arg.StackSize]);
+      unsafe { uuid = InternalCalls.Font_Load(pathUtf8.View); }
       return uuid != 0 ? new Font(uuid) : null;
     }
 

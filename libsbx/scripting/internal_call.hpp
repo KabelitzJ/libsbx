@@ -15,8 +15,8 @@
 
 #include <libsbx/scripting/managed/assembly.hpp>
 #include <libsbx/scripting/managed/object.hpp>
-#include <libsbx/scripting/managed/string.hpp>
 #include <libsbx/scripting/managed/type.hpp>
+#include <libsbx/scripting/managed/utf8.hpp>
 
 namespace sbx::scripting {
 
@@ -24,6 +24,7 @@ namespace sbx::scripting {
  * @brief The code a type contributes to an internal call's signature descriptor: how the value crosses the native boundary.
  *
  * Integers are coded by signedness and width, enums by their underlying type, every pointer as `ptr`.
+ * Strings cross as managed::utf8_view (an argument) or managed::utf8_buffer (a result's buffer), each with its own code so a string is never mistaken for another pointer.
  * `bool` is `b8` and has no managed counterpart: the managed side passes `bool` as a 4-byte BOOL, so native code takes managed::bool32 instead.
  * Sbx.Managed's InternalCallsManager codes the managed function pointer's types the same way; both sides must stay in step.
  *
@@ -41,8 +42,10 @@ consteval auto abi_code() -> std::string_view {
     return abi_code<std::underlying_type_t<Type>>();
   } else if constexpr (std::is_pointer_v<Type>) {
     return "ptr";
-  } else if constexpr (std::is_same_v<Type, managed::string>) {
-    return "str";
+  } else if constexpr (std::is_same_v<Type, managed::utf8_view>) {
+    return "utf8view";
+  } else if constexpr (std::is_same_v<Type, managed::utf8_buffer>) {
+    return "utf8buffer";
   } else if constexpr (std::is_same_v<Type, managed::reflection_type>) {
     return "type";
   } else if constexpr (std::is_same_v<Type, managed::object>) {

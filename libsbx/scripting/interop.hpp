@@ -32,8 +32,8 @@
 #include <libsbx/scenes/scene.hpp>
 #include <libsbx/scenes/instance_buffer.hpp>
 
-#include <libsbx/scripting/managed/string.hpp>
 #include <libsbx/scripting/managed/type.hpp>
+#include <libsbx/scripting/managed/utf8.hpp>
 #include <libsbx/scripting/managed/assembly.hpp>
 
 namespace sbx::scripting {
@@ -263,8 +263,8 @@ struct reflection_probe_component_data {
   std::uint32_t box_projection;
 }; // struct reflection_probe_component_data
 
-// String arguments are borrowed: the managed caller allocates them and frees them after the call, so a function copies what it keeps and never frees one.
-// String results are owned by the caller: return a fresh managed::string each time, which the managed side frees after reading it (NativeString.Take).
+// A string argument is a managed::utf8_view, borrowed for the duration of the call: copy what you keep.
+// A string result is written into a trailing managed::utf8_buffer result parameter, and the function returns result.write(value): the full length, so the managed caller can retry with a larger buffer.
 struct interop {
 
   enum class log_level : std::int32_t {
@@ -276,18 +276,18 @@ struct interop {
     critical = utility::bit_v<5>
   }; // enum class log_level
 
-  static auto log_log_message(log_level level, managed::string message) -> void;
+  static auto log_log_message(log_level level, managed::utf8_view message) -> void;
 
-  static auto scripting_attach_script(std::uint64_t uuid, managed::string class_name) -> void;
-  static auto scripting_get_instance(std::uint64_t uuid, managed::string class_name) -> managed::object;
+  static auto scripting_attach_script(std::uint64_t uuid, managed::utf8_view class_name) -> void;
+  static auto scripting_get_instance(std::uint64_t uuid, managed::utf8_view class_name) -> managed::object;
 
   static auto behavior_add_component(std::uint64_t uuid, managed::reflection_type component_type) -> void;
   static auto behavior_has_component(std::uint64_t uuid, managed::reflection_type component_type) -> managed::bool32;
   static auto behavior_remove_component(std::uint64_t uuid, managed::reflection_type component_type) -> managed::bool32;
 
-  static auto tag_get_tag(std::uint64_t uuid) -> managed::string;
+  static auto tag_get_tag(std::uint64_t uuid, managed::utf8_buffer result) -> std::int32_t;
 
-  static auto tag_set_tag(std::uint64_t uuid, managed::string tag) -> void;
+  static auto tag_set_tag(std::uint64_t uuid, managed::utf8_view tag) -> void;
 
   /** @brief The node's layer index (0-31); 0 for an invalid node. */
   static auto node_get_layer(std::uint64_t uuid) -> std::uint8_t;
@@ -321,14 +321,14 @@ struct interop {
 
   static auto animator_set_playing(std::uint64_t uuid, managed::bool32 value) -> void;
 
-  static auto animator_get_current_state_name(std::uint64_t uuid) -> managed::string;
+  static auto animator_get_current_state_name(std::uint64_t uuid, managed::utf8_buffer result) -> std::int32_t;
 
   /** @brief The name of the animation event being delivered (see scripting_module::current_animation_event); empty outside a delivery. */
-  static auto animation_event_get_name() -> managed::string;
+  static auto animation_event_get_name(managed::utf8_buffer result) -> std::int32_t;
 
-  static auto animation_event_get_string_parameter() -> managed::string;
+  static auto animation_event_get_string_parameter(managed::utf8_buffer result) -> std::int32_t;
 
-  static auto animation_event_get_clip_name() -> managed::string;
+  static auto animation_event_get_clip_name(managed::utf8_buffer result) -> std::int32_t;
 
   /** @brief Called by a script's OnAnimatorMove dispatch: the engine won't apply this root motion itself. */
   static auto animator_mark_root_motion_handled() -> void;
@@ -344,35 +344,35 @@ struct interop {
   static auto animator_get_delta_rotation(std::uint64_t uuid, math::quaternion* out_value) -> void;
 
   /** @brief An IK chain's world-space goal position; takes effect by its position weight. */
-  static auto animator_set_ik_position(std::uint64_t uuid, managed::string chain, math::vector3* position) -> void;
+  static auto animator_set_ik_position(std::uint64_t uuid, managed::utf8_view chain, math::vector3* position) -> void;
 
   /** @brief An IK chain's world-space goal rotation for its end joint; takes effect by its rotation weight. */
-  static auto animator_set_ik_rotation(std::uint64_t uuid, managed::string chain, math::quaternion* rotation) -> void;
+  static auto animator_set_ik_rotation(std::uint64_t uuid, managed::utf8_view chain, math::quaternion* rotation) -> void;
 
   /** @brief Where an IK chain's middle joint should point (a knee, an elbow), world space. */
-  static auto animator_set_ik_hint(std::uint64_t uuid, managed::string chain, math::vector3* position) -> void;
+  static auto animator_set_ik_hint(std::uint64_t uuid, managed::utf8_view chain, math::vector3* position) -> void;
 
-  static auto animator_clear_ik_hint(std::uint64_t uuid, managed::string chain) -> void;
+  static auto animator_clear_ik_hint(std::uint64_t uuid, managed::utf8_view chain) -> void;
 
   /** @brief How far an IK chain follows its goal position and rotation, 0 to 1 each. */
-  static auto animator_set_ik_weights(std::uint64_t uuid, managed::string chain, std::float_t position_weight, std::float_t rotation_weight) -> void;
+  static auto animator_set_ik_weights(std::uint64_t uuid, managed::utf8_view chain, std::float_t position_weight, std::float_t rotation_weight) -> void;
 
   /** @brief Turns a chain's automatic foot placement on or off, e.g. off for a body sinking into the ground or a ragdoll. */
-  static auto animator_set_foot_placement(std::uint64_t uuid, managed::string chain, managed::bool32 enabled) -> void;
+  static auto animator_set_foot_placement(std::uint64_t uuid, managed::utf8_view chain, managed::bool32 enabled) -> void;
 
   /** @brief A joint's world position in the node's last evaluated pose (like Unity's Animator.GetBoneTransform); false, leaving the output alone, if the node has no pose or no such joint. */
-  static auto animator_get_joint_position(std::uint64_t uuid, managed::string joint, math::vector3* out_position) -> managed::bool32;
+  static auto animator_get_joint_position(std::uint64_t uuid, managed::utf8_view joint, math::vector3* out_position) -> managed::bool32;
 
   /** @brief The look-at goal (world space) and how much the head turns toward it, 0 to 1. */
   static auto animator_set_look_at(std::uint64_t uuid, math::vector3* position, std::float_t weight) -> void;
 
   /** @brief The current state of one layer (0 is the base layer); empty for an unknown layer. */
-  static auto animator_get_layer_state_name(std::uint64_t uuid, std::int32_t layer) -> managed::string;
+  static auto animator_get_layer_state_name(std::uint64_t uuid, std::int32_t layer, managed::utf8_buffer result) -> std::int32_t;
 
   static auto animator_get_layer_count(std::uint64_t uuid) -> std::int32_t;
 
   /** @brief A layer's index by name, -1 if the graph has none by that name. */
-  static auto animator_get_layer_index(std::uint64_t uuid, managed::string name) -> std::int32_t;
+  static auto animator_get_layer_index(std::uint64_t uuid, managed::utf8_view name) -> std::int32_t;
 
   /** @brief A layer's runtime weight; always 1 for the base layer. */
   static auto animator_get_layer_weight(std::uint64_t uuid, std::int32_t layer) -> std::float_t;
@@ -380,19 +380,19 @@ struct interop {
   /** @brief Sets a layer's runtime weight, clamped to [0, 1]; the base layer ignores it. */
   static auto animator_set_layer_weight(std::uint64_t uuid, std::int32_t layer, std::float_t weight) -> void;
 
-  static auto animator_set_float(std::uint64_t uuid, managed::string name, std::float_t value) -> void;
+  static auto animator_set_float(std::uint64_t uuid, managed::utf8_view name, std::float_t value) -> void;
 
-  static auto animator_set_bool(std::uint64_t uuid, managed::string name, managed::bool32 value) -> void;
+  static auto animator_set_bool(std::uint64_t uuid, managed::utf8_view name, managed::bool32 value) -> void;
 
-  static auto animator_set_int(std::uint64_t uuid, managed::string name, std::int32_t value) -> void;
+  static auto animator_set_int(std::uint64_t uuid, managed::utf8_view name, std::int32_t value) -> void;
 
-  static auto animator_set_trigger(std::uint64_t uuid, managed::string name) -> void;
+  static auto animator_set_trigger(std::uint64_t uuid, managed::utf8_view name) -> void;
 
-  static auto animator_get_float(std::uint64_t uuid, managed::string name) -> std::float_t;
+  static auto animator_get_float(std::uint64_t uuid, managed::utf8_view name) -> std::float_t;
 
-  static auto animator_get_bool(std::uint64_t uuid, managed::string name) -> managed::bool32;
+  static auto animator_get_bool(std::uint64_t uuid, managed::utf8_view name) -> managed::bool32;
 
-  static auto animator_get_int(std::uint64_t uuid, managed::string name) -> std::int32_t;
+  static auto animator_get_int(std::uint64_t uuid, managed::utf8_view name) -> std::int32_t;
 
   static auto rigidbody_get_linear_velocity(std::uint64_t uuid, math::vector3* velocity) -> void;
 
@@ -420,9 +420,9 @@ struct interop {
 
   static auto rigidbody_add_torque(std::uint64_t uuid, math::vector3* torque) -> void;
 
-  static auto node_find_by_name(managed::string name) -> std::uint64_t;
+  static auto node_find_by_name(managed::utf8_view name) -> std::uint64_t;
 
-  static auto node_create(managed::string name) -> std::uint64_t;
+  static auto node_create(managed::utf8_view name) -> std::uint64_t;
 
   /**
    * @brief Instantiates the prefab at @p path (project-relative) as a new subtree under @p parent_uuid (0 = top level).
@@ -432,7 +432,7 @@ struct interop {
    *
    * @return The new root's uuid, or 0 if @p path isn't a valid prefab.
    */
-  static auto node_instantiate_prefab(managed::string path, std::uint64_t parent_uuid) -> std::uint64_t;
+  static auto node_instantiate_prefab(managed::utf8_view path, std::uint64_t parent_uuid) -> std::uint64_t;
 
   static auto node_destroy(std::uint64_t uuid) -> void;
 
@@ -444,19 +444,19 @@ struct interop {
 
 
   /** @brief Saves the active scene to @p path (project-relative) and registers it as a scene asset. */
-  static auto scene_save(managed::string path) -> void;
+  static auto scene_save(managed::utf8_view path) -> void;
 
   /** @brief Replaces the active scene with an empty one containing a default camera. Unsaved changes are discarded. */
   static auto scene_new() -> void;
 
   /** @brief Queues a load by scene-list name or path (see project::resolve_scene); outside the list, a path is still tried as-is. Returns the operation id and writes the scene's handle. */
-  static auto scene_load_by_name(managed::string name_or_path, std::uint32_t mode, std::uint32_t* out_handle) -> std::uint32_t;
+  static auto scene_load_by_name(managed::utf8_view name_or_path, std::uint32_t mode, std::uint32_t* out_handle) -> std::uint32_t;
 
   /** @brief Queues a load by build index in the project's scene list; 0 (no operation) for a bad index. */
   static auto scene_load_by_index(std::int32_t build_index, std::uint32_t mode, std::uint32_t* out_handle) -> std::uint32_t;
 
   /** @brief scene_load_by_name, through scenes_module::load_scene_async. */
-  static auto scene_load_async_by_name(managed::string name_or_path, std::uint32_t mode, std::uint32_t* out_handle) -> std::uint32_t;
+  static auto scene_load_async_by_name(managed::utf8_view name_or_path, std::uint32_t mode, std::uint32_t* out_handle) -> std::uint32_t;
 
   /** @brief scene_load_by_index, through scenes_module::load_scene_async. */
   static auto scene_load_async_by_index(std::int32_t build_index, std::uint32_t mode, std::uint32_t* out_handle) -> std::uint32_t;
@@ -483,15 +483,15 @@ struct interop {
   static auto scene_set_active(std::uint32_t handle) -> managed::bool32;
 
   /** @brief A loaded scene by name (case-insensitive), path, or build index; invalid_scene_handle when none is loaded. */
-  static auto scene_find_by_name(managed::string name) -> std::uint32_t;
+  static auto scene_find_by_name(managed::utf8_view name) -> std::uint32_t;
 
-  static auto scene_find_by_path(managed::string path) -> std::uint32_t;
+  static auto scene_find_by_path(managed::utf8_view path) -> std::uint32_t;
 
   static auto scene_find_by_build_index(std::int32_t build_index) -> std::uint32_t;
 
-  static auto scene_get_name(std::uint32_t handle) -> managed::string;
+  static auto scene_get_name(std::uint32_t handle, managed::utf8_buffer result) -> std::int32_t;
 
-  static auto scene_get_path(std::uint32_t handle) -> managed::string;
+  static auto scene_get_path(std::uint32_t handle, managed::utf8_buffer result) -> std::int32_t;
 
   static auto scene_get_build_index(std::uint32_t handle) -> std::int32_t;
 
@@ -507,7 +507,7 @@ struct interop {
   static auto scene_count_in_build_settings() -> std::int32_t;
 
   /** @brief Sets which .particle_effect asset (project-relative @p path) the node's ParticleEffect plays. */
-  static auto particle_effect_load(std::uint64_t uuid, managed::string path) -> void;
+  static auto particle_effect_load(std::uint64_t uuid, managed::utf8_view path) -> void;
 
   static auto particle_effect_play(std::uint64_t uuid) -> void;
 
@@ -522,7 +522,7 @@ struct interop {
   static auto particle_effect_get_is_playing(std::uint64_t uuid) -> managed::bool32;
 
   /** @brief Loads a project-relative audio clip; 0 when it can't be resolved. */
-  static auto audio_clip_load(managed::string path) -> std::uint64_t;
+  static auto audio_clip_load(managed::utf8_view path) -> std::uint64_t;
 
   static auto audio_clip_is_loaded(std::uint64_t clip_uuid) -> managed::bool32;
 
@@ -544,10 +544,10 @@ struct interop {
   static auto audio_source_set_clip(std::uint64_t uuid, std::uint64_t clip_uuid) -> void;
 
   /** @brief The output mixer group's name; "Master" when unset or unknown. */
-  static auto audio_source_get_output_group(std::uint64_t uuid) -> managed::string;
+  static auto audio_source_get_output_group(std::uint64_t uuid, managed::utf8_buffer result) -> std::int32_t;
 
   /** @brief Routes to the first mixer group named @p name; false (and unchanged) if there is none. */
-  static auto audio_source_set_output_group(std::uint64_t uuid, managed::string name) -> managed::bool32;
+  static auto audio_source_set_output_group(std::uint64_t uuid, managed::utf8_view name) -> managed::bool32;
 
   /** @brief Restarts from the beginning, like Unity's AudioSource.Play. */
   static auto audio_source_play(std::uint64_t uuid) -> void;
@@ -575,12 +575,12 @@ struct interop {
   static auto audio_play_clip_at_point(std::uint64_t clip_uuid, math::vector3* position, std::float_t volume) -> void;
 
   /** @brief Overrides the first mixer group named @p name for this session; false if there is none. */
-  static auto audio_set_mixer_group_volume(managed::string name, std::float_t volume) -> managed::bool32;
+  static auto audio_set_mixer_group_volume(managed::utf8_view name, std::float_t volume) -> managed::bool32;
 
   /** @brief The group's own volume including any session override; 1 for an unknown group. */
-  static auto audio_get_mixer_group_volume(managed::string name) -> std::float_t;
+  static auto audio_get_mixer_group_volume(managed::utf8_view name) -> std::float_t;
 
-  static auto audio_reset_mixer_group_volume(managed::string name) -> void;
+  static auto audio_reset_mixer_group_volume(managed::utf8_view name) -> void;
 
   static auto input_is_key_pressed(platform::key key) -> managed::bool32;
 
@@ -604,11 +604,11 @@ struct interop {
 
   static auto input_set_mouse_mode(platform::mouse_mode mode) -> void;
 
-  static auto input_get_key_label(platform::key key) -> managed::string;
+  static auto input_get_key_label(platform::key key, managed::utf8_buffer result) -> std::int32_t;
 
   static auto input_is_gamepad_connected(std::int32_t device) -> managed::bool32;
 
-  static auto input_get_gamepad_name(std::int32_t device) -> managed::string;
+  static auto input_get_gamepad_name(std::int32_t device, managed::utf8_buffer result) -> std::int32_t;
 
   static auto input_is_gamepad_button_pressed(std::int32_t device, platform::gamepad_button button) -> managed::bool32;
 
@@ -618,7 +618,7 @@ struct interop {
 
   static auto input_get_gamepad_axis(std::int32_t device, platform::gamepad_axis axis) -> std::float_t;
 
-  static auto input_add_gamepad_mappings(managed::string mappings) -> managed::bool32;
+  static auto input_add_gamepad_mappings(managed::utf8_view mappings) -> managed::bool32;
 
   static auto input_is_action_pressed(std::uint64_t action, managed::bool32 exact_match) -> managed::bool32;
 
@@ -637,9 +637,9 @@ struct interop {
   /** @brief This frame's first pressed event (see input::input_module::pressed_event), while the game has input. */
   static auto input_try_get_pressed_event(input_event_data* event) -> managed::bool32;
 
-  static auto input_event_get_display_string(const input_event_data* event) -> managed::string;
+  static auto input_event_get_display_string(const input_event_data* event, managed::utf8_buffer result) -> std::int32_t;
 
-  static auto input_map_add_action(managed::string name, std::float_t deadzone) -> managed::bool32;
+  static auto input_map_add_action(managed::utf8_view name, std::float_t deadzone) -> managed::bool32;
 
   static auto input_map_erase_action(std::uint64_t action) -> managed::bool32;
 
@@ -647,7 +647,7 @@ struct interop {
 
   static auto input_map_get_action_count() -> std::int32_t;
 
-  static auto input_map_get_action_name(std::int32_t index) -> managed::string;
+  static auto input_map_get_action_name(std::int32_t index, managed::utf8_buffer result) -> std::int32_t;
 
   static auto input_map_action_add_event(std::uint64_t action, const input_event_data* event) -> managed::bool32;
 
@@ -932,7 +932,7 @@ struct interop {
   static auto terrain_generate(std::uint32_t width, std::uint32_t depth, std::float_t cell_size, std::float_t frequency, std::float_t amplitude, std::uint32_t octaves) -> void;
 
   /** @brief See terrain_module::load; @p path is relative to the assets directory. */
-  static auto terrain_load(managed::string path, std::float_t cell_size, std::float_t height_scale) -> managed::bool32;
+  static auto terrain_load(managed::utf8_view path, std::float_t cell_size, std::float_t height_scale) -> managed::bool32;
 
   /** @brief Terrain height at @p world_xz, 0 if no terrain exists. */
   static auto terrain_sample_height(math::vector2* world_xz, std::float_t* out_height) -> void;
@@ -980,7 +980,7 @@ struct interop {
   static auto instanced_mesh_renderer_set_mesh(std::uint64_t uuid, std::uint64_t mesh_uuid) -> void;
 
   /** @brief Loads a mesh asset by project-relative path. Returns its uuid, or 0 if the path isn't a mesh. */
-  static auto mesh_load(managed::string path) -> std::uint64_t;
+  static auto mesh_load(managed::utf8_view path) -> std::uint64_t;
 
   /** @brief The built-in primitive mesh of a primitive_mesh_kind. Returns its uuid, or 0 for an unknown kind. */
   static auto mesh_primitive(std::uint32_t kind) -> std::uint64_t;
@@ -992,12 +992,12 @@ struct interop {
   static auto instanced_mesh_renderer_set_instances(std::uint64_t uuid, scenes::instance_data* instances, std::uint32_t count) -> void;
 
   /** @brief Loads a .material by project-relative path. Returns its uuid, or 0 if the path isn't a material. */
-  static auto material_load(managed::string path) -> std::uint64_t;
+  static auto material_load(managed::utf8_view path) -> std::uint64_t;
 
   /** @brief Absolute path of the active project's assets directory, for scripts reading their own data files. */
-  static auto project_get_assets_directory() -> managed::string;
+  static auto project_get_assets_directory(managed::utf8_buffer result) -> std::int32_t;
 
-  static auto texture_load(managed::string path, std::uint32_t format) -> std::uint64_t;
+  static auto texture_load(managed::utf8_view path, std::uint32_t format) -> std::uint64_t;
 
   /** @brief Allocates an empty compute-writable storage image. format: 0 = RGBA8, 1 = R32 float, 2 = R8 unorm (Sbx.Core.TextureFormat order). */
   static auto texture_create_storage_image(std::uint32_t width, std::uint32_t height, std::uint32_t format) -> std::uint64_t;
@@ -1031,7 +1031,7 @@ struct interop {
    *
    * @return The texture's handle, or 0 if the path isn't a render texture.
    */
-  static auto render_texture_load(managed::string path) -> std::uint64_t;
+  static auto render_texture_load(managed::utf8_view path) -> std::uint64_t;
 
   /** @brief A 2D texture array of the given layers, each exactly width x height. Returns 0 (and logs why) if any layer doesn't fit. */
   static auto texture2d_array_create(std::uint64_t* layer_uuids, std::uint32_t layer_count, std::uint32_t width, std::uint32_t height) -> std::uint64_t;
@@ -1050,7 +1050,7 @@ struct interop {
    *
    * @return False (and logs) on null pixels, zero size, or a failed write.
    */
-  static auto debug_write_png(managed::string path, std::uint32_t width, std::uint32_t height, const std::uint8_t* rgba_pixels) -> managed::bool32;
+  static auto debug_write_png(managed::utf8_view path, std::uint32_t width, std::uint32_t height, const std::uint8_t* rgba_pixels) -> managed::bool32;
 
   /**
    * @brief Whether a loaded texture's pixels have finished uploading. False for an unknown uuid, always true for storage images.
@@ -1060,7 +1060,7 @@ struct interop {
   static auto texture_is_resident(std::uint64_t texture_uuid) -> managed::bool32;
 
   /** @brief Loads a TTF as an SDF atlas font by project-relative path. Returns its uuid, or 0 on failure; glyphs arrive asynchronously (see font_is_resident). */
-  static auto font_load(managed::string path) -> std::uint64_t;
+  static auto font_load(managed::utf8_view path) -> std::uint64_t;
 
   static auto font_is_resident(std::uint64_t font_uuid) -> managed::bool32;
 
@@ -1098,19 +1098,19 @@ struct interop {
   static auto material_set_generic_texture(std::uint64_t material_uuid, std::uint32_t index, std::uint64_t texture_uuid) -> void;
 
   /** @brief Whether the material's shader graph has a property named @p reference; false while the graph isn't resident. */
-  static auto material_has_property(std::uint64_t material_uuid, managed::string reference) -> managed::bool32;
+  static auto material_has_property(std::uint64_t material_uuid, managed::utf8_view reference) -> managed::bool32;
 
   /** @brief Writes a value property's own packed components (as many of x/y/z/w as its type has). False for an unknown reference or a texture property. */
-  static auto material_set_property(std::uint64_t material_uuid, managed::string reference, std::float_t x, std::float_t y, std::float_t z, std::float_t w) -> managed::bool32;
+  static auto material_set_property(std::uint64_t material_uuid, managed::utf8_view reference, std::float_t x, std::float_t y, std::float_t z, std::float_t w) -> managed::bool32;
 
   /** @brief Sets a texture property. False for an unknown reference or a value property. */
-  static auto material_set_property_texture(std::uint64_t material_uuid, managed::string reference, std::uint64_t texture_uuid) -> managed::bool32;
+  static auto material_set_property_texture(std::uint64_t material_uuid, managed::utf8_view reference, std::uint64_t texture_uuid) -> managed::bool32;
 
   /** @brief Puts a texture array into a texture property's slot; the shader reads it as texture_arrays[index]. False for an unknown reference or a value property. */
-  static auto material_set_property_texture_array(std::uint64_t material_uuid, managed::string reference, std::uint64_t array_uuid) -> managed::bool32;
+  static auto material_set_property_texture_array(std::uint64_t material_uuid, managed::utf8_view reference, std::uint64_t array_uuid) -> managed::bool32;
 
   /** @brief Puts a font's SDF atlas into a texture property's slot. False for an unknown reference or a value property. */
-  static auto material_set_property_font(std::uint64_t material_uuid, managed::string reference, std::uint64_t font_uuid) -> managed::bool32;
+  static auto material_set_property_font(std::uint64_t material_uuid, managed::utf8_view reference, std::uint64_t font_uuid) -> managed::bool32;
 
   // Script compute: every object is an opaque id into scripting_module::resources().
   // Functions returning bool log the reason and return false on misuse; the C# wrappers turn that into an exception.
@@ -1130,16 +1130,16 @@ struct interop {
   static auto compute_buffer_release(std::uint64_t id) -> void;
 
   /** @brief Compiles and reflects a project-relative .slang path with a `compute_main` entry point. Returns 0 (and logs) if the file is missing, fails to compile, or its push_data doesn't fit the push-constant range. */
-  static auto compute_shader_load(managed::string path) -> std::uint64_t;
+  static auto compute_shader_load(managed::utf8_view path) -> std::uint64_t;
 
   /** @brief Sets a scalar/vector field. kind must match the field's reflected kind; data points at exactly that field's size in bytes. */
-  static auto compute_shader_set_value(std::uint64_t id, managed::string name, std::uint32_t kind, const void* data) -> managed::bool32;
+  static auto compute_shader_set_value(std::uint64_t id, managed::utf8_view name, std::uint32_t kind, const void* data) -> managed::bool32;
 
   /** @brief Sets a sampled_texture (storage = false) or storage_texture (storage = true) field. */
-  static auto compute_shader_set_texture(std::uint64_t id, managed::string name, std::uint64_t texture_uuid, managed::bool32 storage) -> managed::bool32;
+  static auto compute_shader_set_texture(std::uint64_t id, managed::utf8_view name, std::uint64_t texture_uuid, managed::bool32 storage) -> managed::bool32;
 
   /** @brief Sets a pointer field to the buffer's device address. The buffer's stride must equal the pointee's reflected stride. */
-  static auto compute_shader_set_buffer(std::uint64_t id, managed::string name, std::uint64_t buffer_id) -> managed::bool32;
+  static auto compute_shader_set_buffer(std::uint64_t id, managed::utf8_view name, std::uint64_t buffer_id) -> managed::bool32;
 
   /** @brief Drops the shader's parameter state. The compiled shader/pipeline stay cached engine-side by path. */
   static auto compute_shader_release(std::uint64_t id) -> void;
@@ -1193,10 +1193,10 @@ struct interop {
   static auto ui_image_set_tint(std::uint64_t uuid, math::color* value) -> void;
 
   /** @brief Loads the sprite at a project-relative @p path. */
-  static auto ui_image_load_sprite(std::uint64_t uuid, managed::string path) -> void;
+  static auto ui_image_load_sprite(std::uint64_t uuid, managed::utf8_view path) -> void;
 
-  static auto ui_text_get_text(std::uint64_t uuid) -> managed::string;
-  static auto ui_text_set_text(std::uint64_t uuid, managed::string value) -> void;
+  static auto ui_text_get_text(std::uint64_t uuid, managed::utf8_buffer result) -> std::int32_t;
+  static auto ui_text_set_text(std::uint64_t uuid, managed::utf8_view value) -> void;
   static auto ui_text_get_font_size(std::uint64_t uuid, std::float_t* out_value) -> void;
   static auto ui_text_set_font_size(std::uint64_t uuid, std::float_t value) -> void;
   static auto ui_text_get_color(std::uint64_t uuid, math::color* out_value) -> void;
@@ -1213,13 +1213,13 @@ struct interop {
 
   static auto ui_text_set_alignment(std::uint64_t uuid, std::uint32_t horizontal, std::uint32_t vertical) -> void;
 
-  static auto ui_input_field_get_text(std::uint64_t uuid) -> managed::string;
+  static auto ui_input_field_get_text(std::uint64_t uuid, managed::utf8_buffer result) -> std::int32_t;
 
-  static auto ui_input_field_set_text(std::uint64_t uuid, managed::string value) -> void;
+  static auto ui_input_field_set_text(std::uint64_t uuid, managed::utf8_view value) -> void;
 
-  static auto ui_input_field_get_placeholder(std::uint64_t uuid) -> managed::string;
+  static auto ui_input_field_get_placeholder(std::uint64_t uuid, managed::utf8_buffer result) -> std::int32_t;
 
-  static auto ui_input_field_set_placeholder(std::uint64_t uuid, managed::string value) -> void;
+  static auto ui_input_field_set_placeholder(std::uint64_t uuid, managed::utf8_view value) -> void;
 
   /** @brief Reads the content type, the character limit (0 = none) and flags: 1 multi line, 2 read only, 4 interactable. */
   static auto ui_input_field_get_options(std::uint64_t uuid, std::uint32_t* out_content_type, std::uint32_t* out_character_limit, std::uint32_t* out_flags) -> void;
@@ -1232,10 +1232,10 @@ struct interop {
   static auto ui_input_field_set_editing(std::uint64_t uuid, managed::bool32 is_editing) -> void;
 
   /** @brief The options joined with newlines. */
-  static auto ui_dropdown_get_options(std::uint64_t uuid) -> managed::string;
+  static auto ui_dropdown_get_options(std::uint64_t uuid, managed::utf8_buffer result) -> std::int32_t;
 
   /** @brief Replaces the options with the newline-separated lines of @p value. */
-  static auto ui_dropdown_set_options(std::uint64_t uuid, managed::string value) -> void;
+  static auto ui_dropdown_set_options(std::uint64_t uuid, managed::utf8_view value) -> void;
 
   static auto ui_dropdown_get_value(std::uint64_t uuid) -> std::int32_t;
 
@@ -1246,7 +1246,7 @@ struct interop {
   static auto ui_text_set_formatting(std::uint64_t uuid, std::uint32_t rich_text, std::uint32_t wrap, std::uint32_t overflow) -> void;
 
   /** @brief Loads the font at a project-relative @p path. */
-  static auto ui_text_load_font(std::uint64_t uuid, managed::string path) -> void;
+  static auto ui_text_load_font(std::uint64_t uuid, managed::utf8_view path) -> void;
 
   static auto ui_button_get_interactable(std::uint64_t uuid) -> managed::bool32;
   static auto ui_button_set_interactable(std::uint64_t uuid, managed::bool32 value) -> void;

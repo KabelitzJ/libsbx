@@ -1,6 +1,8 @@
+using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Text;
+using Sbx.Managed.Interop;
 
 namespace Sbx.Core
 {
@@ -105,7 +107,9 @@ namespace Sbx.Core
     public string ToDisplayString()
     {
       var native = ToNative();
-      unsafe { return InternalCalls.Strings.InputEvent_GetDisplayString(&native) ?? string.Empty; }
+      var displayStringUtf8 = new Utf8Result(stackalloc byte[Utf8Result.StackSize]);
+      unsafe { while (!displayStringUtf8.Fits(InternalCalls.InputEvent_GetDisplayString(&native, displayStringUtf8.Buffer))) { } }
+      return displayStringUtf8.ToString();
     }
 
     public override string ToString() => ToDisplayString();
@@ -199,7 +203,8 @@ namespace Sbx.Core
     /** Adds an action with no events; false if one with that name exists. */
     public static bool AddAction(string name, float deadzone = DefaultDeadzone)
     {
-      unsafe { return InternalCalls.Strings.InputMap_AddAction(name, deadzone); }
+      var nameUtf8 = new Utf8Arg(name, stackalloc byte[Utf8Arg.StackSize]);
+      unsafe { return InternalCalls.InputMap_AddAction(nameUtf8.View, deadzone); }
     }
 
     public static bool EraseAction(InputAction action)
@@ -219,10 +224,13 @@ namespace Sbx.Core
       {
         var count = InternalCalls.InputMap_GetActionCount();
         var names = new string[count];
+        Span<byte> stack = stackalloc byte[Utf8Result.StackSize];
 
         for (var index = 0; index < count; ++index)
         {
-          names[index] = InternalCalls.Strings.InputMap_GetActionName(index) ?? string.Empty;
+          var actionNameUtf8 = new Utf8Result(stack);
+          while (!actionNameUtf8.Fits(InternalCalls.InputMap_GetActionName(index, actionNameUtf8.Buffer))) { }
+          names[index] = actionNameUtf8.ToString();
         }
 
         return names;

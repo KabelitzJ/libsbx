@@ -220,8 +220,8 @@ auto interop::compute_buffer_release(std::uint64_t id) -> void {
   registry.erase(entry);
 }
 
-auto interop::compute_shader_load(managed::string path) -> std::uint64_t {
-  const auto relative = std::filesystem::path{std::string{path}};
+auto interop::compute_shader_load(managed::utf8_view path) -> std::uint64_t {
+  const auto relative = std::filesystem::path{path.view()};
 
   if (!filesystem::file_exists(core::engine::project().assets_directory() / relative)) {
     utility::logger<"scripting">::error("compute_shader_load: '{}' does not exist", relative.generic_string());
@@ -271,7 +271,7 @@ auto interop::compute_shader_load(managed::string path) -> std::uint64_t {
   return id;
 }
 
-auto interop::compute_shader_set_value(std::uint64_t id, managed::string name, std::uint32_t kind, const void* data) -> managed::bool32 {
+auto interop::compute_shader_set_value(std::uint64_t id, managed::utf8_view name, std::uint32_t kind, const void* data) -> managed::bool32 {
   auto* state = find_shader(id, "compute_shader_set_value");
 
   if (!state || !data) {
@@ -285,7 +285,7 @@ auto interop::compute_shader_set_value(std::uint64_t id, managed::string name, s
     return false;
   }
 
-  const auto index = find_field(*state, std::string{name}, expected);
+  const auto index = find_field(*state, name.str(), expected);
 
   if (!index) {
     return false;
@@ -296,14 +296,14 @@ auto interop::compute_shader_set_value(std::uint64_t id, managed::string name, s
   return true;
 }
 
-auto interop::compute_shader_set_texture(std::uint64_t id, managed::string name, std::uint64_t texture_uuid, managed::bool32 storage) -> managed::bool32 {
+auto interop::compute_shader_set_texture(std::uint64_t id, managed::utf8_view name, std::uint64_t texture_uuid, managed::bool32 storage) -> managed::bool32 {
   auto* state = find_shader(id, "compute_shader_set_texture");
 
   if (!state) {
     return false;
   }
 
-  const auto field_name = std::string{name};
+  const auto field_name = name.str();
   const auto index = find_field(*state, field_name, storage ? push_constant_field::kind::storage_texture : push_constant_field::kind::sampled_texture);
 
   if (!index) {
@@ -335,7 +335,7 @@ auto interop::compute_shader_set_texture(std::uint64_t id, managed::string name,
   return true;
 }
 
-auto interop::compute_shader_set_buffer(std::uint64_t id, managed::string name, std::uint64_t buffer_id) -> managed::bool32 {
+auto interop::compute_shader_set_buffer(std::uint64_t id, managed::utf8_view name, std::uint64_t buffer_id) -> managed::bool32 {
   auto* state = find_shader(id, "compute_shader_set_buffer");
   auto* buffer_state = find_buffer(buffer_id, "compute_shader_set_buffer");
 
@@ -343,7 +343,7 @@ auto interop::compute_shader_set_buffer(std::uint64_t id, managed::string name, 
     return false;
   }
 
-  const auto field_name = std::string{name};
+  const auto field_name = name.str();
   const auto index = find_field(*state, field_name, push_constant_field::kind::buffer);
 
   if (!index) {

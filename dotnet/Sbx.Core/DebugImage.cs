@@ -1,4 +1,5 @@
 using Sbx.Core.Math;
+using Sbx.Managed.Interop;
 
 namespace Sbx.Core
 {
@@ -32,7 +33,8 @@ namespace Sbx.Core
       {
         fixed (byte* ptr = bytes)
         {
-          return InternalCalls.Strings.Debug_WritePng(path, (uint)width, (uint)height, ptr);
+          var pathUtf8 = new Utf8Arg(path, stackalloc byte[Utf8Arg.StackSize]);
+          return InternalCalls.Debug_WritePng(pathUtf8.View, (uint)width, (uint)height, ptr);
         }
       }
     }

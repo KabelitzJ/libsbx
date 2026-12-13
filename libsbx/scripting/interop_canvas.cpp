@@ -245,7 +245,7 @@ auto interop::ui_image_set_tint(std::uint64_t uuid, math::color* value) -> void 
   component->tint = *value;
 }
 
-auto interop::ui_image_load_sprite(std::uint64_t uuid, managed::string path) -> void {
+auto interop::ui_image_load_sprite(std::uint64_t uuid, managed::utf8_view path) -> void {
   auto component = component_of<canvas::ui_image>(uuid);
 
   if (!component) {
@@ -254,27 +254,27 @@ auto interop::ui_image_load_sprite(std::uint64_t uuid, managed::string path) -> 
 
   auto& assets_module = core::engine::get_module<assets::assets_module>();
 
-  component->sprite = assets_module.load_texture(std::filesystem::path{std::string{path}});
+  component->sprite = assets_module.load_texture(std::filesystem::path{path.view()});
 }
 
-auto interop::ui_text_get_text(std::uint64_t uuid) -> managed::string {
+auto interop::ui_text_get_text(std::uint64_t uuid, managed::utf8_buffer result) -> std::int32_t {
   auto component = component_of<canvas::ui_text>(uuid);
 
   if (!component) {
-    return managed::string::create("");
+    return result.write("");
   }
 
-  return managed::string::create(component->text);
+  return result.write(component->text);
 }
 
-auto interop::ui_text_set_text(std::uint64_t uuid, managed::string value) -> void {
+auto interop::ui_text_set_text(std::uint64_t uuid, managed::utf8_view value) -> void {
   auto component = component_of<canvas::ui_text>(uuid);
 
   if (!component) {
     return;
   }
 
-  component->text = std::string{value};
+  component->text = value.str();
 }
 
 auto interop::ui_text_get_font_size(std::uint64_t uuid, std::float_t* out_value) -> void {
@@ -297,7 +297,7 @@ auto interop::ui_text_set_font_size(std::uint64_t uuid, std::float_t value) -> v
   component->font_size = value;
 }
 
-auto interop::ui_text_load_font(std::uint64_t uuid, managed::string path) -> void {
+auto interop::ui_text_load_font(std::uint64_t uuid, managed::utf8_view path) -> void {
   auto component = component_of<canvas::ui_text>(uuid);
 
   if (!component) {
@@ -306,7 +306,7 @@ auto interop::ui_text_load_font(std::uint64_t uuid, managed::string path) -> voi
 
   auto& assets_module = core::engine::get_module<assets::assets_module>();
 
-  component->font = assets_module.load_font(std::filesystem::path{std::string{path}});
+  component->font = assets_module.load_font(std::filesystem::path{path.view()});
 }
 
 auto interop::ui_text_get_color(std::uint64_t uuid, math::color* out_value) -> void {
@@ -761,44 +761,44 @@ auto interop::ui_text_set_alignment(std::uint64_t uuid, std::uint32_t horizontal
   component->vertical_align = static_cast<canvas::text_align>(vertical);
 }
 
-auto interop::ui_input_field_get_text(std::uint64_t uuid) -> managed::string {
+auto interop::ui_input_field_get_text(std::uint64_t uuid, managed::utf8_buffer result) -> std::int32_t {
   auto component = component_of<canvas::ui_input_field>(uuid);
 
   if (!component) {
-    return managed::string::create("");
+    return result.write("");
   }
 
-  return managed::string::create(component->text);
+  return result.write(component->text);
 }
 
-auto interop::ui_input_field_set_text(std::uint64_t uuid, managed::string value) -> void {
+auto interop::ui_input_field_set_text(std::uint64_t uuid, managed::utf8_view value) -> void {
   auto component = component_of<canvas::ui_input_field>(uuid);
 
   if (!component) {
     return;
   }
 
-  component->text = std::string{value};
+  component->text = value.str();
 }
 
-auto interop::ui_input_field_get_placeholder(std::uint64_t uuid) -> managed::string {
+auto interop::ui_input_field_get_placeholder(std::uint64_t uuid, managed::utf8_buffer result) -> std::int32_t {
   auto component = component_of<canvas::ui_input_field>(uuid);
 
   if (!component) {
-    return managed::string::create("");
+    return result.write("");
   }
 
-  return managed::string::create(component->placeholder);
+  return result.write(component->placeholder);
 }
 
-auto interop::ui_input_field_set_placeholder(std::uint64_t uuid, managed::string value) -> void {
+auto interop::ui_input_field_set_placeholder(std::uint64_t uuid, managed::utf8_view value) -> void {
   auto component = component_of<canvas::ui_input_field>(uuid);
 
   if (!component) {
     return;
   }
 
-  component->placeholder = std::string{value};
+  component->placeholder = value.str();
 }
 
 auto interop::ui_input_field_get_options(std::uint64_t uuid, std::uint32_t* out_content_type, std::uint32_t* out_character_limit, std::uint32_t* out_flags) -> void {
@@ -845,24 +845,24 @@ auto interop::ui_input_field_set_editing(std::uint64_t uuid, managed::bool32 is_
   }
 }
 
-auto interop::ui_dropdown_get_options(std::uint64_t uuid) -> managed::string {
+auto interop::ui_dropdown_get_options(std::uint64_t uuid, managed::utf8_buffer result) -> std::int32_t {
   auto component = component_of<canvas::ui_dropdown>(uuid);
 
   if (!component) {
-    return managed::string::create("");
+    return result.write("");
   }
 
-  return managed::string::create(std::views::join_with(component->options, '\n') | std::ranges::to<std::string>());
+  return result.write(std::views::join_with(component->options, '\n') | std::ranges::to<std::string>());
 }
 
-auto interop::ui_dropdown_set_options(std::uint64_t uuid, managed::string value) -> void {
+auto interop::ui_dropdown_set_options(std::uint64_t uuid, managed::utf8_view value) -> void {
   auto component = component_of<canvas::ui_dropdown>(uuid);
 
   if (!component) {
     return;
   }
 
-  const auto text = std::string{value};
+  const auto text = value.str();
 
   component->options.clear();
 

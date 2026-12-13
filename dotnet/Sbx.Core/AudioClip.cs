@@ -1,3 +1,5 @@
+using Sbx.Managed.Interop;
+
 namespace Sbx.Core
 {
 
@@ -24,7 +26,8 @@ namespace Sbx.Core
     public static AudioClip? Load(string path)
     {
       ulong uuid;
-      unsafe { uuid = InternalCalls.Strings.AudioClip_Load(path); }
+      var pathUtf8 = new Utf8Arg(path, stackalloc byte[Utf8Arg.StackSize]);
+      unsafe { uuid = InternalCalls.AudioClip_Load(pathUtf8.View); }
       return uuid != 0 ? new AudioClip(uuid) : null;
     }
 

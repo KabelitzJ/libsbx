@@ -72,6 +72,15 @@ namespace Sbx.Core.Components
       unsafe { InternalCalls.MeshRenderer_SetMaterial(UUID, (uint)submeshIndex, material?.UUID ?? 0); }
     }
 
+    /**
+     * Draws a material over every submesh, on top of their own materials, for highlights and hit flashes; pass null to remove it.
+     * Use a blended material: it draws in the transparent pass, at full detail.
+     */
+    public void SetMaterialOverlay(Material? material)
+    {
+      unsafe { InternalCalls.MeshRenderer_SetMaterialOverlay(UUID, material?.UUID ?? 0); }
+    }
+
     /** Above 1 keeps this object's detail longer, below 1 switches it to coarser levels sooner; multiplies the mesh's and the project's LOD bias. */
     public float LodBias
     {

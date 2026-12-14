@@ -108,6 +108,7 @@ auto recycle_packet_storage(render_packet& previous) -> render_packet {
   recycle(packet.transforms, previous.transforms);
   recycle(packet.lights, previous.lights);
   recycle(packet.local_shadow_views, previous.local_shadow_views);
+  recycle(packet.local_shadow_caster_masks, previous.local_shadow_caster_masks);
   recycle(packet.local_shadow_dirty, previous.local_shadow_dirty);
   recycle(packet.particle_billboard_instances, previous.particle_billboard_instances);
   recycle(packet.particle_billboard_commands, previous.particle_billboard_commands);
@@ -803,6 +804,10 @@ auto scene_renderer_module::_extract_static_meshes(scenes::scene& scene, render_
         _selected_entries.push_back(transparent_entry{renderer.mesh, index, material, compute_pipeline_id(*material), instance, node_layer.index});
       }
 
+      if (renderer.material_overlay.is_valid()) {
+        _transparent_entries.push_back(transparent_entry{renderer.mesh, index, renderer.material_overlay, compute_pipeline_id(*renderer.material_overlay), instance, node_layer.index});
+      }
+
       if (material->alpha() == assets::alpha_mode::blend) {
         _transparent_entries.push_back(transparent_entry{renderer.mesh, index, material, compute_pipeline_id(*material), instance, node_layer.index});
       } else {
@@ -1050,6 +1055,15 @@ auto scene_renderer_module::_extract_skinned(scenes::scene& scene, render_packet
       // Already single-instance with its own transform, so the outline can share it.
       if (selected) {
         packet.selected_commands.push_back(command);
+      }
+
+      if (renderer.material_overlay.is_valid()) {
+        auto overlay = command;
+        overlay.material = renderer.material_overlay;
+        overlay.pipeline_id = compute_pipeline_id(*renderer.material_overlay);
+        overlay.resident = command.resident && assets_module.is_resident(renderer.material_overlay);
+
+        packet.transparent_commands.push_back(std::move(overlay));
       }
 
       if (material->alpha() == assets::alpha_mode::blend) {
@@ -1689,6 +1703,7 @@ auto scene_renderer_module::_select_local_shadows(scenes::scene& scene, render_p
     std::float_t range;
     std::float_t depth_bias;
     std::float_t normal_bias;
+    scenes::layer_mask caster_mask;
   }; // struct candidate
 
   _spot_shadow_indices.clear();
@@ -1754,7 +1769,8 @@ auto scene_renderer_module::_select_local_shadows(scenes::scene& scene, render_p
       .outer_angle = light.outer_angle,
       .range = light.range,
       .depth_bias = light.shadow_depth_bias,
-      .normal_bias = light.shadow_normal_bias
+      .normal_bias = light.shadow_normal_bias,
+      .caster_mask = light.shadow_caster_mask
     });
   }
 
@@ -1780,7 +1796,8 @@ auto scene_renderer_module::_select_local_shadows(scenes::scene& scene, render_p
       .outer_angle = 0.0f,
       .range = light.range,
       .depth_bias = light.shadow_depth_bias,
-      .normal_bias = light.shadow_normal_bias
+      .normal_bias = light.shadow_normal_bias,
+      .caster_mask = light.shadow_caster_mask
     });
   }
 
@@ -1881,6 +1898,8 @@ auto scene_renderer_module::_select_local_shadows(scenes::scene& scene, render_p
         .atlas_rect = math::vector4{static_cast<std::float_t>(origin.x()) / atlas_size, static_cast<std::float_t>(origin.y()) / atlas_size, resolution / atlas_size, resolution / atlas_size},
         .bias = math::vector4{entry.depth_bias, entry.normal_bias, 2.0f * std::tan(half_fov) / resolution, 0.0f}
       });
+
+      packet.local_shadow_caster_masks.push_back(entry.caster_mask);
 
       _local_shadow_bounds.push_back(math::vector4{entry.position, entry.range});
     }

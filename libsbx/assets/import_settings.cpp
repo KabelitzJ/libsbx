@@ -36,6 +36,7 @@ auto decode_import_settings(asset_type type, const YAML::Node& node) -> import_s
     mesh->included_primitives = node["included_primitives"].as<std::vector<std::size_t>>(mesh->included_primitives);
     mesh->included_animations = node["included_animations"].as<std::vector<std::size_t>>(mesh->included_animations);
     mesh->scale_factor = node["scale_factor"].as<std::float_t>(mesh->scale_factor);
+    mesh->rotation_y = node["rotation_y"].as<std::float_t>(mesh->rotation_y);
     mesh->generate_lods = node["generate_lods"].as<bool>(mesh->generate_lods);
     mesh->lod_count = node["lod_count"].as<std::uint32_t>(mesh->lod_count);
     mesh->lod_reduction = node["lod_reduction"].as<std::float_t>(mesh->lod_reduction);
@@ -94,6 +95,7 @@ auto encode_import_settings(const import_settings& settings) -> YAML::Node {
     // Written only when changed, so .meta files and cook hashes from before these existed stay as they were.
     const auto defaults = mesh_import_options{};
 
+    if (mesh->rotation_y != defaults.rotation_y) node["rotation_y"] = mesh->rotation_y;
     if (mesh->lod_count != defaults.lod_count) node["lod_count"] = mesh->lod_count;
     if (mesh->lod_reduction != defaults.lod_reduction) node["lod_reduction"] = mesh->lod_reduction;
     if (mesh->lod_max_error != defaults.lod_max_error) node["lod_max_error"] = mesh->lod_max_error;

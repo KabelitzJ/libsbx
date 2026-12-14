@@ -77,6 +77,10 @@ auto write_mesh_renderer(std::string_view key, ecs::registry& registry, ecs::ent
     component["lod_bias"] = renderer.lod_bias;
   }
 
+  if (renderer.material_overlay.is_valid() && renderer.material_overlay->id() != math::uuid::nil()) {
+    component["material_overlay"] = context.key_of(renderer.material_overlay);
+  }
+
   components.push_back(component);
 }
 
@@ -93,6 +97,10 @@ auto read_mesh_renderer(node& target, const YAML::Node& entry, const deserializa
 
   if (entry["lod_bias"]) {
     renderer.lod_bias = entry["lod_bias"].as<std::float_t>();
+  }
+
+  if (entry["material_overlay"]) {
+    renderer.material_overlay = context.load<assets::material>(entry["material_overlay"]);
   }
 
   if (const auto submeshes = entry["submeshes"]) {

@@ -20,7 +20,9 @@
 #include <libsbx/utility/fourcc.hpp>
 #include <libsbx/utility/logger.hpp>
 
+#include <libsbx/math/angle.hpp>
 #include <libsbx/math/matrix_cast.hpp>
+#include <libsbx/math/quaternion.hpp>
 
 #include <libsbx/core/engine.hpp>
 #include <libsbx/filesystem/packed_files.hpp>
@@ -517,6 +519,10 @@ auto asset_cooker::_cook_mesh(const std::filesystem::path& source, const math::u
   auto submeshes = std::vector<cooked_submesh>{};
   auto mesh_volume = math::volume{};
 
+  // The import rotation turns the whole model about the up axis: vertices, root joints and root joint animation keys, with the inverse bind matrices undoing it for skinned vertices.
+  const auto root_rotation = math::quaternion{math::vector3::up, math::angle{math::degree{options.rotation_y}}};
+  const auto inverse_root_matrix = math::matrix_cast<math::matrix4x4>(math::quaternion::inverted(root_rotation));
+
   // One skeleton per mesh: the first skinned node's skin wins, later skins only warn.
   // Skinned vertices stay in the inverse-bind space; placement comes from the joint hierarchy, so node transforms aren't baked in.
   auto joints = std::vector<skeleton::joint>{};
@@ -646,6 +652,13 @@ auto asset_cooker::_cook_mesh(const std::filesystem::path& source, const math::u
       for (auto row = std::size_t{0u}; row < 3u; ++row) {
         joint.inverse_bind_matrix[3u][row] *= options.scale_factor;
       }
+
+      joint.inverse_bind_matrix = joint.inverse_bind_matrix * inverse_root_matrix;
+
+      if (joint.parent_index < 0) {
+        joint.bind_local_translation = root_rotation * joint.bind_local_translation;
+        joint.bind_local_rotation = root_rotation * joint.bind_local_rotation;
+      }
     }
   }
 
@@ -690,7 +703,7 @@ auto asset_cooker::_cook_mesh(const std::filesystem::path& source, const math::u
 
       fastgltf::iterateAccessorWithIndex<fastgltf::math::fvec3>(gltf, position_accessor, [&](fastgltf::math::fvec3 value, std::size_t index) {
         const auto world_position = world * fastgltf::math::fvec4{value[0], value[1], value[2], 1.0f};
-        const auto point = math::vector3{world_position[0], world_position[1], world_position[2]} * options.scale_factor;
+        const auto point = root_rotation * (math::vector3{world_position[0], world_position[1], world_position[2]} * options.scale_factor);
 
         auto& current = vertices[vertex_start + index];
         current.position[0] = point.x();
@@ -706,15 +719,16 @@ auto asset_cooker::_cook_mesh(const std::filesystem::path& source, const math::u
 
       if (has_explicit_normal) {
         fastgltf::iterateAccessorWithIndex<fastgltf::math::fvec3>(gltf, gltf.accessors[normal->accessorIndex], [&](fastgltf::math::fvec3 value, std::size_t index) {
-          const auto world_normal = world * fastgltf::math::fvec4{value[0], value[1], value[2], 0.0f};
+          const auto transformed = world * fastgltf::math::fvec4{value[0], value[1], value[2], 0.0f};
+          const auto world_normal = root_rotation * math::vector3{transformed[0], transformed[1], transformed[2]};
 
-          auto length = std::sqrt(world_normal[0] * world_normal[0] + world_normal[1] * world_normal[1] + world_normal[2] * world_normal[2]);
+          auto length = world_normal.length();
           length = (length > 0.0f) ? length : 1.0f;
 
           auto& current = vertices[vertex_start + index];
-          current.normal[0] = world_normal[0] / length;
-          current.normal[1] = world_normal[1] / length;
-          current.normal[2] = world_normal[2] / length;
+          current.normal[0] = world_normal.x() / length;
+          current.normal[1] = world_normal.y() / length;
+          current.normal[2] = world_normal.z() / length;
         });
       }
 
@@ -723,15 +737,16 @@ auto asset_cooker::_cook_mesh(const std::filesystem::path& source, const math::u
 
       if (has_explicit_tangent) {
         fastgltf::iterateAccessorWithIndex<fastgltf::math::fvec4>(gltf, gltf.accessors[tangent->accessorIndex], [&](fastgltf::math::fvec4 value, std::size_t index) {
-          const auto world_tangent = world * fastgltf::math::fvec4{value[0], value[1], value[2], 0.0f};
+          const auto transformed = world * fastgltf::math::fvec4{value[0], value[1], value[2], 0.0f};
+          const auto world_tangent = root_rotation * math::vector3{transformed[0], transformed[1], transformed[2]};
 
-          auto length = std::sqrt(world_tangent[0] * world_tangent[0] + world_tangent[1] * world_tangent[1] + world_tangent[2] * world_tangent[2]);
+          auto length = world_tangent.length();
           length = (length > 0.0f) ? length : 1.0f;
 
           auto& current = vertices[vertex_start + index];
-          current.tangent[0] = world_tangent[0] / length;
-          current.tangent[1] = world_tangent[1] / length;
-          current.tangent[2] = world_tangent[2] / length;
+          current.tangent[0] = world_tangent.x() / length;
+          current.tangent[1] = world_tangent.y() / length;
+          current.tangent[2] = world_tangent.z() / length;
           current.tangent[3] = value[3];
         });
       }
@@ -876,6 +891,7 @@ auto asset_cooker::_cook_mesh(const std::filesystem::path& source, const math::u
         }
 
         auto& channel = find_or_create_channel(static_cast<std::uint32_t>(joint_entry->second));
+        const auto channel_rotation = joints[joint_entry->second].parent_index < 0 ? root_rotation : math::quaternion::identity;
 
         auto times = std::vector<std::float_t>{};
         fastgltf::iterateAccessor<std::float_t>(gltf, gltf.accessors[sampler.inputAccessor], [&](std::float_t value) {
@@ -888,7 +904,7 @@ auto asset_cooker::_cook_mesh(const std::filesystem::path& source, const math::u
             auto index = std::size_t{0u};
             fastgltf::iterateAccessor<fastgltf::math::fvec3>(gltf, gltf.accessors[sampler.outputAccessor], [&](fastgltf::math::fvec3 value) {
               if (index < times.size()) {
-                channel.translation_keys.push_back({times[index], math::vector3{value[0], value[1], value[2]} * options.scale_factor});
+                channel.translation_keys.push_back({times[index], channel_rotation * (math::vector3{value[0], value[1], value[2]} * options.scale_factor)});
               }
               ++index;
             });
@@ -899,7 +915,7 @@ auto asset_cooker::_cook_mesh(const std::filesystem::path& source, const math::u
             auto index = std::size_t{0u};
             fastgltf::iterateAccessor<fastgltf::math::fvec4>(gltf, gltf.accessors[sampler.outputAccessor], [&](fastgltf::math::fvec4 value) {
               if (index < times.size()) {
-                channel.rotation_keys.push_back({times[index], math::quaternion::wxyz(value[3], value[0], value[1], value[2])});
+                channel.rotation_keys.push_back({times[index], channel_rotation * math::quaternion::wxyz(value[3], value[0], value[1], value[2])});
               }
               ++index;
             });

@@ -417,6 +417,16 @@ auto draw_mesh_renderer_section(editor_state& state, sbx::scenes::scene& target,
     ImGui::PopID();
   }
 
+  if (renderer.mesh.is_valid()) {
+    changed |= draw_property_row("Material Overlay", [&] {
+      return draw_material_picker(state, "##overlay_picker_popup", renderer.material_overlay, {}, true, mesh_renderer_preview_size);
+    });
+
+    if (ImGui::IsItemHovered()) {
+      ImGui::SetTooltip("Drawn again over every submesh, for highlights and hit flashes. Use a blended material.");
+    }
+  }
+
   if (changed) {
     state.push_command(target, std::make_unique<modify_component_command<sbx::scenes::mesh_renderer>>(node.id(), before, renderer, "Edit Mesh Renderer"));
   }
@@ -1070,7 +1080,7 @@ auto draw_directional_light_section(editor_state& state, sbx::scenes::scene& tar
   bracket_edit(state, target, node, light, pending, "Edit Directional Light");
 }
 
-// The shadow rows spot and point lights share: Casts Shadows, the tile resolution and both biases.
+// The shadow rows spot and point lights share: Casts Shadows, the tile resolution, both biases and the shadow casters.
 template<typename Light>
 auto draw_local_light_shadow_rows(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node, Light& light, std::optional<Light>& pending, const char* command_name) -> void {
   {
@@ -1101,6 +1111,18 @@ auto draw_local_light_shadow_rows(editor_state& state, sbx::scenes::scene& targe
   bracket_edit(state, target, node, light, pending, command_name);
   ImGui::DragFloat("Shadow Normal Bias", &light.shadow_normal_bias, 0.05f, 0.0f, 3.0f);
   bracket_edit(state, target, node, light, pending, command_name);
+
+  {
+    const auto before = light;
+
+    if (draw_layer_mask_field(state, "Shadow Casters", light.shadow_caster_mask)) {
+      state.push_command(target, std::make_unique<modify_component_command<Light>>(node.id(), before, light, command_name));
+    }
+
+    if (ImGui::IsItemHovered()) {
+      ImGui::SetTooltip("The layers whose objects cast this light's shadows. Leave out the carrier's layer for a lamp on a character.");
+    }
+  }
 
   ImGui::EndDisabled();
 }

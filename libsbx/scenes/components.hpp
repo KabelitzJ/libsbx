@@ -285,6 +285,7 @@ struct mesh_renderer {
   assets::mesh_handle mesh{};
   std::vector<assets::material_handle> materials{};
   std::float_t lod_bias{1.0f}; // multiplies the mesh's and the project's LOD bias: above 1 keeps detail longer, below 1 switches to coarser levels sooner
+  assets::material_handle material_overlay{}; // drawn again over every submesh in the transparent pass, for highlights and hit flashes; give it a blended material, since it draws at full detail over whatever level the mesh shows
 }; // struct mesh_renderer
 
 /**
@@ -534,6 +535,7 @@ struct point_light {
   std::float_t shadow_depth_bias{1.0f}; // See spot_light::shadow_depth_bias.
   std::float_t shadow_normal_bias{1.0f}; // See spot_light::shadow_normal_bias.
   std::uint32_t shadow_resolution{512u}; // Each face's tile side in texels: 256, 512, 1024 or 2048.
+  layer_mask shadow_caster_mask{}; // See spot_light::shadow_caster_mask.
 }; // struct point_light
 
 struct spot_light {
@@ -546,6 +548,7 @@ struct spot_light {
   std::float_t shadow_depth_bias{1.0f}; // In shadow-map texels, along the light direction.
   std::float_t shadow_normal_bias{1.0f}; // 1.0 = just enough receiver offset to cover the PCF footprint on a flat surface.
   std::uint32_t shadow_resolution{512u}; // The atlas tile's side in texels: 256, 512, 1024 or 2048.
+  layer_mask shadow_caster_mask{}; // the layers whose objects cast this light's shadows; leave out a carrier's own layer so a lamp it holds isn't blocked by its body
 }; // struct spot_light
 
 /**

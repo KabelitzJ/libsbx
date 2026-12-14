@@ -147,9 +147,11 @@ auto frustum_cull_pass::_cull_view(render_context& context, const std::vector<dr
   const auto dest_transforms = context.culled_transform_address + view * context.culled_transform_view_stride * sizeof(transform_data);
   const auto indirect_args = context.culled_indirect_args_address + view * context.culled_indirect_args_view_stride * sizeof(VkDrawIndexedIndirectCommand);
 
-  // The camera and its sun cascades draw only the layers in its culling mask; local light tiles are shared by every camera, and lights ignore masks.
-  const auto& culling_mask = context.view->camera.culling_mask;
-  const auto is_masked = cascade_index == 0xFFFFFFFFu || cascade_index == late_camera_view || cascade_index < shadow_cascade_count;
+  // The camera and its sun cascades draw only the layers in its culling mask; a local light tile, shared by every camera, draws the layers in its light's shadow_caster_mask.
+  const auto is_camera_view = cascade_index == 0xFFFFFFFFu || cascade_index == late_camera_view || cascade_index < shadow_cascade_count;
+  const auto& caster_masks = context.packet->local_shadow_caster_masks;
+  const auto local_tile = is_camera_view ? 0u : cascade_index - shadow_cascade_count;
+  const auto culling_mask = is_camera_view ? context.view->camera.culling_mask : (local_tile < caster_masks.size() ? caster_masks[local_tile] : scenes::layer_mask::everything());
 
   // Commands of both kinds interleave, so only rebind on change.
   auto bound = memory::observer_ptr<graphics::compute_pipeline>{};
@@ -165,7 +167,7 @@ auto frustum_cull_pass::_cull_view(render_context& context, const std::vector<dr
     }
 
     // Left at zero instances: _prepare_frame reset every command's args.
-    if (is_masked && !culling_mask.test(command.layer)) {
+    if (!culling_mask.test(command.layer)) {
       continue;
     }
 

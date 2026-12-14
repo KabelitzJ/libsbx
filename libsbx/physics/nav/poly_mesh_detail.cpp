@@ -1014,7 +1014,7 @@ auto get_height_data(const compact_heightfield& chf, const std::uint16_t* poly, 
 
     for (auto j = std::int32_t{0}; j < nverts; ++j) {
       verts[static_cast<std::size_t>(j * 3 + 0)] += orig.x();
-      verts[static_cast<std::size_t>(j * 3 + 1)] += orig.y() + chf.cell_height;
+      verts[static_cast<std::size_t>(j * 3 + 1)] += orig.y();
       verts[static_cast<std::size_t>(j * 3 + 2)] += orig.z();
     }
 

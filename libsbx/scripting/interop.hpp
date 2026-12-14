@@ -254,6 +254,18 @@ struct fog_volume_component_data {
 
 static_assert(sizeof(fog_volume_component_data) == 60u, "fog_volume_component_data must stay byte-mirrored with Sbx.Core.Components.FogVolumeData");
 
+/** @brief Mirrors Sbx.Core.Components.SpotLight's SpotLightData: the scripted fields of scenes::spot_light. */
+struct spot_light_component_data {
+  math::color color;
+  std::float_t intensity;
+  std::float_t range;
+  std::float_t inner_angle;
+  std::float_t outer_angle;
+  std::uint32_t casts_shadows;
+}; // struct spot_light_component_data
+
+static_assert(sizeof(spot_light_component_data) == 36u, "spot_light_component_data must stay byte-mirrored with Sbx.Core.Components.SpotLightData");
+
 /** @brief Mirrors Sbx.Core.Components.ReflectionProbe's ReflectionProbeData: the runtime-tunable part of scenes::reflection_probe (the bake stays editor-side). */
 struct reflection_probe_component_data {
   math::vector3 box_extents;
@@ -779,6 +791,12 @@ struct interop {
 
   static auto fog_volume_set(std::uint64_t uuid, const fog_volume_component_data* value) -> void;
 
+  /** @brief The node's spot light color, intensity, range, cone angles and shadow flag; the managed side edits a copy and writes it back. */
+  static auto spot_light_get(std::uint64_t uuid, spot_light_component_data* out_value) -> void;
+
+  /** @brief Writes the fields spot_light_get reads, keeping the outer angle at least the inner one. */
+  static auto spot_light_set(std::uint64_t uuid, const spot_light_component_data* value) -> void;
+
   /** @brief The node whose world environment the camera uses instead of the scene's, or 0 for the scene's. */
   static auto camera_get_environment(std::uint64_t uuid) -> std::uint64_t;
 
@@ -963,6 +981,9 @@ struct interop {
 
   /** @brief Sets the node's mesh_renderer LOD bias (at least 0.01); no-op without one. */
   static auto mesh_renderer_set_lod_bias(std::uint64_t uuid, std::float_t bias) -> void;
+
+  /** @brief Sets the material drawn over every submesh of the node's mesh_renderer; material_uuid 0 clears it, no-op without a mesh_renderer. */
+  static auto mesh_renderer_set_material_overlay(std::uint64_t uuid, std::uint64_t material_uuid) -> void;
 
   /** @brief The node's instanced_mesh_renderer LOD bias; 1 without one. */
   static auto instanced_mesh_renderer_get_lod_bias(std::uint64_t uuid) -> std::float_t;

@@ -53,6 +53,9 @@ struct mesh_import_options {
   /** @brief Uniform scale baked into positions, joint translations and animation translation keys. */
   std::float_t scale_factor{1.0f};
 
+  /** @brief Degrees the whole model turns about the up axis, baked into vertices, root joints and their animation keys; 180 turns a model that faces +Z to face forward (-Z). */
+  std::float_t rotation_y{0.0f};
+
   bool generate_lods{true};
 
   /** @brief The most simplified levels to cook below full detail (at most 4); fewer when simplifying stops paying off. */

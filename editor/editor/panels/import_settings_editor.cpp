@@ -200,6 +200,12 @@ auto import_settings_editor::_draw_mesh(sbx::assets::mesh_import_options& settin
     changed = true;
   }
 
+  changed |= ImGui::DragFloat("Rotation Y", &settings.rotation_y, 1.0f, -180.0f, 180.0f, "%.0f deg");
+
+  if (ImGui::IsItemHovered()) {
+    ImGui::SetTooltip("Turns the model about the up axis at import. 180 makes a model that faces +Z face forward.");
+  }
+
   changed |= ImGui::Checkbox("Generate LODs", &settings.generate_lods);
 
   ImGui::BeginDisabled(!settings.generate_lods);

@@ -265,6 +265,8 @@ scripting_module::scripting_module() {
   register_internal_call<"WorldEnvironment_SetVolumetricFog", &interop::world_environment_set_volumetric_fog>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"FogVolume_Get", &interop::fog_volume_get>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"FogVolume_Set", &interop::fog_volume_set>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"SpotLight_Get", &interop::spot_light_get>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"SpotLight_Set", &interop::spot_light_set>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Camera_GetEnvironment", &interop::camera_get_environment>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Camera_SetEnvironment", &interop::camera_set_environment>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Decal_Get", &interop::decal_get>(_core_assembly, "Sbx.Core.InternalCalls");
@@ -331,6 +333,7 @@ scripting_module::scripting_module() {
   register_internal_call<"MeshRenderer_SetMaterial", &interop::mesh_renderer_set_material>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"MeshRenderer_GetLodBias", &interop::mesh_renderer_get_lod_bias>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"MeshRenderer_SetLodBias", &interop::mesh_renderer_set_lod_bias>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"MeshRenderer_SetMaterialOverlay", &interop::mesh_renderer_set_material_overlay>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"InstancedMeshRenderer_GetLodBias", &interop::instanced_mesh_renderer_get_lod_bias>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"InstancedMeshRenderer_SetLodBias", &interop::instanced_mesh_renderer_set_lod_bias>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"InstancedMeshRenderer_SetGeometry", &interop::instanced_mesh_renderer_set_geometry>(_core_assembly, "Sbx.Core.InternalCalls");
@@ -1227,6 +1230,7 @@ auto scripting_module::_register_managed_components() -> void {
   interop::register_managed_component<scenes::camera>("Sbx.Core.Camera", _core_assembly);
   interop::register_managed_component<scenes::decal>("Sbx.Core.Components.Decal", _core_assembly);
   interop::register_managed_component<scenes::fog_volume>("Sbx.Core.Components.FogVolume", _core_assembly);
+  interop::register_managed_component<scenes::spot_light>("Sbx.Core.Components.SpotLight", _core_assembly);
   interop::register_managed_component<scenes::world_environment>("Sbx.Core.Components.WorldEnvironment", _core_assembly);
   interop::register_managed_component<scenes::reflection_probe>("Sbx.Core.Components.ReflectionProbe", _core_assembly);
   interop::register_managed_component<physics::rigidbody>("Sbx.Core.Physics.Rigidbody", _core_assembly);

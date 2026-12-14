@@ -238,6 +238,8 @@ namespace Sbx.Core
     internal static delegate* unmanaged<ulong, Components.VolumetricFogSettings*, void> WorldEnvironment_SetVolumetricFog;
     internal static delegate* unmanaged<ulong, Components.FogVolumeData*, void> FogVolume_Get;
     internal static delegate* unmanaged<ulong, Components.FogVolumeData*, void> FogVolume_Set;
+    internal static delegate* unmanaged<ulong, Components.SpotLightData*, void> SpotLight_Get;
+    internal static delegate* unmanaged<ulong, Components.SpotLightData*, void> SpotLight_Set;
     internal static delegate* unmanaged<ulong, ulong> Camera_GetEnvironment;
     internal static delegate* unmanaged<ulong, ulong, void> Camera_SetEnvironment;
     internal static delegate* unmanaged<ulong, Components.DecalData*, void> Decal_Get;
@@ -295,6 +297,7 @@ namespace Sbx.Core
     internal static delegate* unmanaged<ulong, uint, ulong, void> MeshRenderer_SetMaterial;
     internal static delegate* unmanaged<ulong, float> MeshRenderer_GetLodBias;
     internal static delegate* unmanaged<ulong, float, void> MeshRenderer_SetLodBias;
+    internal static delegate* unmanaged<ulong, ulong, void> MeshRenderer_SetMaterialOverlay;
     internal static delegate* unmanaged<ulong, float> InstancedMeshRenderer_GetLodBias;
     internal static delegate* unmanaged<ulong, float, void> InstancedMeshRenderer_SetLodBias;
     internal static delegate* unmanaged<ulong, Vector3*, Vector3*, Vector2*, Color*, uint, uint*, uint, void> InstancedMeshRenderer_SetGeometry;

@@ -349,6 +349,9 @@ struct render_packet {
   // Local light shadow tiles: shadow view shadow_cascade_count + i uses local_shadow_views[i] and culls shadow_caster_commands.
   std::vector<local_shadow_view> local_shadow_views{};
 
+  // Per local shadow view: the layers whose shadow casters it draws, from its light's shadow_caster_mask.
+  std::vector<scenes::layer_mask> local_shadow_caster_masks{};
+
   // Every active decal whose textures are resident, in sort order.
   std::vector<decal_data> decals{};
 

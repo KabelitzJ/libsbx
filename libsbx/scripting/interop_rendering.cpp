@@ -1130,6 +1130,50 @@ auto interop::fog_volume_get(std::uint64_t uuid, fog_volume_component_data* out_
   };
 }
 
+auto interop::spot_light_get(std::uint64_t uuid, spot_light_component_data* out_value) -> void {
+  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+  auto& scene = scenes_module.active_scene();
+
+  auto node = scene.find(math::uuid::from_value(uuid));
+
+  if (!node.is_valid() || !out_value || !node.has_component<scenes::spot_light>()) {
+    utility::logger<"scripting">::error("SpotLight: node {} has no spot light", uuid);
+    return;
+  }
+
+  const auto& light = node.get_component<scenes::spot_light>();
+
+  *out_value = spot_light_component_data{
+    .color = light.color,
+    .intensity = light.intensity,
+    .range = light.range,
+    .inner_angle = light.inner_angle,
+    .outer_angle = light.outer_angle,
+    .casts_shadows = light.casts_shadows ? 1u : 0u
+  };
+}
+
+auto interop::spot_light_set(std::uint64_t uuid, const spot_light_component_data* value) -> void {
+  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+  auto& scene = scenes_module.active_scene();
+
+  auto node = scene.find(math::uuid::from_value(uuid));
+
+  if (!node.is_valid() || !value || !node.has_component<scenes::spot_light>()) {
+    utility::logger<"scripting">::error("SpotLight: node {} has no spot light", uuid);
+    return;
+  }
+
+  auto& light = node.get_component<scenes::spot_light>();
+
+  light.color = value->color;
+  light.intensity = std::max(value->intensity, 0.0f);
+  light.range = std::max(value->range, 0.0f);
+  light.inner_angle = std::max(value->inner_angle, 0.0f);
+  light.outer_angle = std::max(value->outer_angle, light.inner_angle);
+  light.casts_shadows = value->casts_shadows != 0u;
+}
+
 auto interop::fog_volume_set(std::uint64_t uuid, const fog_volume_component_data* value) -> void {
   auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
   auto& scene = scenes_module.active_scene();
@@ -1297,6 +1341,18 @@ auto interop::mesh_renderer_set_lod_bias(std::uint64_t uuid, std::float_t bias) 
 
   if (auto renderer = node.is_valid() ? node.try_get_component<scenes::mesh_renderer>() : nullptr) {
     renderer->lod_bias = std::max(bias, 0.01f);
+  }
+}
+
+auto interop::mesh_renderer_set_material_overlay(std::uint64_t uuid, std::uint64_t material_uuid) -> void {
+  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+
+  auto& scene = scenes_module.active_scene();
+
+  auto node = scene.find(math::uuid::from_value(uuid));
+
+  if (auto renderer = node.is_valid() ? node.try_get_component<scenes::mesh_renderer>() : nullptr) {
+    renderer->material_overlay = material_uuid != 0u ? core::engine::get_module<assets::assets_module>().load_material(math::uuid::from_value(material_uuid)) : assets::material_handle{};
   }
 }
 

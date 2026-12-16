@@ -94,6 +94,17 @@ namespace sbx::render {
 
 inline constexpr auto skinned_bounds_padding_factor = 0.2f;
 
+// Grows by half again beyond what's needed, so a scene that keeps growing doesn't reallocate every frame.
+auto grow_capacity(std::size_t& capacity, std::size_t needed) -> bool {
+  if (needed <= capacity) {
+    return false;
+  }
+
+  capacity = std::max(needed, capacity + capacity / 2u);
+
+  return true;
+}
+
 // A fresh packet that takes over the previous one's cleared vector storage, so a steady scene stops reallocating.
 auto recycle_packet_storage(render_packet& previous) -> render_packet {
   auto packet = render_packet{};
@@ -981,33 +992,46 @@ auto scene_renderer_module::_extract_skinned(scenes::scene& scene, render_packet
 
   auto skin_scratch_cursor = std::uint32_t{0u};
 
+  const auto is_skinnable = [](const scenes::mesh_renderer& renderer, const scenes::skeleton_pose& pose) {
+    return renderer.mesh.is_valid() && pose.skeleton.is_valid() && pose.skinning_matrices.size() == pose.skeleton->joints().size() && renderer.mesh->vertex_count() != 0u && renderer.mesh->has_skin_data();
+  };
+
+  auto required_joints = std::size_t{0u};
+  auto required_vertices = std::size_t{0u};
+
+  for (const auto [entity, renderer, pose] : scene.query<scenes::mesh_renderer, scenes::skeleton_pose>(ecs::exclude<scenes::inactive>).each()) {
+    if (is_skinnable(renderer, pose)) {
+      required_joints += pose.skinning_matrices.size();
+      required_vertices += renderer.mesh->vertex_count();
+    }
+  }
+
+  // The buffers grow here rather than in record(), because the draw commands below carry final scratch addresses.
+  // The render thread is idle during prepare().
+  if (grow_capacity(_joint_palette_slot_capacity, required_joints)) {
+    create_slotted_buffer(_joint_palette_buffer, _joint_palette_addresses, sizeof(math::matrix4x4), _joint_palette_slot_capacity, graphics::buffer_usage::device_address | graphics::buffer_usage::storage, graphics::memory_usage::host_write, "Skin Joint Palette");
+  }
+
+  if (grow_capacity(_skin_scratch_slot_capacity, required_vertices)) {
+    create_slotted_buffer(_skin_scratch_buffer, _skin_scratch_addresses, sizeof(assets::vertex), _skin_scratch_slot_capacity, graphics::buffer_usage::device_address | graphics::buffer_usage::storage, graphics::memory_usage::device_local, "Skin Scratch Vertices");
+
+    for (auto& [key, view] : _views) {
+      view->set_skin_scratch_buffer(_skin_scratch_buffer);
+    }
+  }
+
   // prepare() runs before this packet's frame begins, so this is the frame_index record() will see.
   const auto& frame_context = core::engine::get_module<graphics::graphics_module>().frame_context();
   const auto skin_scratch_address = _skin_scratch_addresses[utility::fast_mod(frame_context.frame_index(), graphics::swapchain::max_frames_in_flight)];
 
   // animation_module posed these in post_update; a pose added since (a mesh just assigned) has no matrices until next frame.
   for (const auto [entity, world, renderer, pose, node_layer] : scene.query<scenes::world_transform, scenes::mesh_renderer, scenes::skeleton_pose, scenes::layer>(ecs::exclude<scenes::inactive>).each()) {
-    if (!renderer.mesh.is_valid() || !pose.skeleton.is_valid() || pose.skinning_matrices.size() != pose.skeleton->joints().size()) {
+    if (!is_skinnable(renderer, pose)) {
       continue;
     }
 
     const auto instance_vertex_count = renderer.mesh->vertex_count();
-
-    if (instance_vertex_count == 0u || !renderer.mesh->has_skin_data()) {
-      continue;
-    }
-
     const auto joint_offset = static_cast<std::uint32_t>(packet.joint_matrices.size());
-
-    // Past either per-frame budget the instance can't be skinned; say so once instead of letting characters vanish without a trace.
-    if ((skin_scratch_cursor + instance_vertex_count) > skin_scratch_vertex_capacity || (joint_offset + pose.skinning_matrices.size()) > joint_palette_capacity) {
-      if (!_warned_skin_overflow) {
-        _warned_skin_overflow = true;
-        utility::logger<"render">::warn("Too many skinned meshes this frame ({} vertices of {}, {} joints of {}); the rest aren't drawn", skin_scratch_cursor + instance_vertex_count, skin_scratch_vertex_capacity, joint_offset + pose.skinning_matrices.size(), joint_palette_capacity);
-      }
-
-      continue;
-    }
 
     packet.joint_matrices.insert(packet.joint_matrices.end(), pose.skinning_matrices.begin(), pose.skinning_matrices.end());
 
@@ -1624,31 +1648,8 @@ auto scene_renderer_module::_ensure_resources() -> void {
   create_slotted_buffer(_fog_volume_buffer, _fog_volume_addresses, sizeof(fog_volume_data), max_fog_volumes, graphics::buffer_usage::device_address | graphics::buffer_usage::storage, graphics::memory_usage::host_write, "Fog Volumes");
   create_slotted_buffer(_probe_buffer, _probe_addresses, sizeof(probe_data), _probe_slot_capacity, graphics::buffer_usage::device_address | graphics::buffer_usage::storage, graphics::memory_usage::host_write, "Reflection Probes");
 
-  _joint_palette_buffer = registry.emplace<graphics::buffer>(graphics::buffer::create_info{
-    .size = sizeof(math::matrix4x4) * joint_palette_capacity * graphics::swapchain::max_frames_in_flight,
-    .usage = graphics::buffer_usage::device_address | graphics::buffer_usage::storage,
-    .memory = graphics::memory_usage::host_write,
-    .name = "Skin Joint Palette"
-  });
-
-  const auto joint_palette_base = registry.get<graphics::buffer>(_joint_palette_buffer).address();
-
-  for (auto slot = std::size_t{0u}; slot < graphics::swapchain::max_frames_in_flight; ++slot) {
-    _joint_palette_addresses[slot] = joint_palette_base + slot * joint_palette_capacity * sizeof(math::matrix4x4);
-  }
-
-  _skin_scratch_buffer = registry.emplace<graphics::buffer>(graphics::buffer::create_info{
-    .size = sizeof(assets::vertex) * skin_scratch_vertex_capacity * graphics::swapchain::max_frames_in_flight,
-    .usage = graphics::buffer_usage::device_address | graphics::buffer_usage::storage,
-    .memory = graphics::memory_usage::device_local,
-    .name = "Skin Scratch Vertices"
-  });
-
-  const auto skin_scratch_base = registry.get<graphics::buffer>(_skin_scratch_buffer).address();
-
-  for (auto slot = std::size_t{0u}; slot < graphics::swapchain::max_frames_in_flight; ++slot) {
-    _skin_scratch_addresses[slot] = skin_scratch_base + slot * skin_scratch_vertex_capacity * sizeof(assets::vertex);
-  }
+  create_slotted_buffer(_joint_palette_buffer, _joint_palette_addresses, sizeof(math::matrix4x4), _joint_palette_slot_capacity, graphics::buffer_usage::device_address | graphics::buffer_usage::storage, graphics::memory_usage::host_write, "Skin Joint Palette");
+  create_slotted_buffer(_skin_scratch_buffer, _skin_scratch_addresses, sizeof(assets::vertex), _skin_scratch_slot_capacity, graphics::buffer_usage::device_address | graphics::buffer_usage::storage, graphics::memory_usage::device_local, "Skin Scratch Vertices");
 
   _local_shadow_atlas_image = registry.emplace<graphics::image>(graphics::image::create_info{
     .extent = math::vector3u{local_shadow_atlas_resolution, local_shadow_atlas_resolution, 1u},
@@ -2315,29 +2316,19 @@ auto scene_renderer_module::_gather_reflection_probes(render_packet& packet) -> 
 }
 
 auto scene_renderer_module::_ensure_scene_capacity(const render_packet& packet) -> void {
-  // Grows by half again beyond what's needed, so a scene that keeps growing doesn't reallocate every frame.
-  const auto grow = [](std::size_t& capacity, std::size_t needed) {
-    if (needed <= capacity) {
-      return false;
-    }
-
-    capacity = std::max(needed, capacity + capacity / 2u);
-    return true;
-  };
-
-  if (grow(_transform_slot_capacity, packet.transforms.size())) {
+  if (grow_capacity(_transform_slot_capacity, packet.transforms.size())) {
     create_slotted_buffer(_transform_buffer, _transform_addresses, sizeof(transform_data), _transform_slot_capacity, graphics::buffer_usage::device_address | graphics::buffer_usage::storage, graphics::memory_usage::host_write, "Instance Transforms");
   }
 
-  if (grow(_probe_slot_capacity, packet.probes.size())) {
+  if (grow_capacity(_probe_slot_capacity, packet.probes.size())) {
     create_slotted_buffer(_probe_buffer, _probe_addresses, sizeof(probe_data), _probe_slot_capacity, graphics::buffer_usage::device_address | graphics::buffer_usage::storage, graphics::memory_usage::host_write, "Reflection Probes");
   }
 
-  if (grow(_decal_slot_capacity, packet.decals.size())) {
+  if (grow_capacity(_decal_slot_capacity, packet.decals.size())) {
     create_slotted_buffer(_decal_buffer, _decal_addresses, sizeof(decal_data), _decal_slot_capacity, graphics::buffer_usage::device_address | graphics::buffer_usage::storage, graphics::memory_usage::host_write, "Decals");
   }
 
-  if (grow(_local_shadow_view_slot_capacity, packet.local_shadow_views.size())) {
+  if (grow_capacity(_local_shadow_view_slot_capacity, packet.local_shadow_views.size())) {
     create_slotted_buffer(_local_shadow_view_buffer, _local_shadow_view_addresses, sizeof(local_shadow_view), _local_shadow_view_slot_capacity, graphics::buffer_usage::device_address | graphics::buffer_usage::storage, graphics::memory_usage::host_write, "Local Shadow Views");
   }
 }
@@ -2400,12 +2391,12 @@ auto scene_renderer_module::_upload_scene(render_context& context) -> scene_fram
     probe_buffer.write(probes.data(), probes.size() * sizeof(probe_data), context.slot * _probe_slot_capacity * sizeof(probe_data));
   }
 
-  const auto joint_count = std::min(static_cast<std::uint32_t>(packet.joint_matrices.size()), joint_palette_capacity);
+  const auto joint_count = static_cast<std::uint32_t>(packet.joint_matrices.size());
 
   if (joint_count > 0u) {
     auto& joint_palette_buffer = registry.get<graphics::buffer>(_joint_palette_buffer);
 
-    joint_palette_buffer.write(packet.joint_matrices.data(), joint_count * sizeof(math::matrix4x4), context.slot * joint_palette_capacity * sizeof(math::matrix4x4));
+    joint_palette_buffer.write(packet.joint_matrices.data(), joint_count * sizeof(math::matrix4x4), context.slot * _joint_palette_slot_capacity * sizeof(math::matrix4x4));
   }
 
   context.transform_address = _transform_addresses[context.slot];

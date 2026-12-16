@@ -42,7 +42,9 @@ auto corridor_set_corridor(path_corridor& corridor, const math::vector3& target,
     return false;
   }
 
-  auto merged = std::vector<poly_reference>{};
+  thread_local auto merged = std::vector<poly_reference>{};
+
+  merged.clear();
   merged.reserve((visited.size() - *furthest_visited) + (path.size() - (*furthest_path + 1)));
 
   for (auto vi = visited.size(); vi > *furthest_visited; --vi) {
@@ -53,7 +55,7 @@ auto corridor_set_corridor(path_corridor& corridor, const math::vector3& target,
     merged.push_back(path[i]);
   }
 
-  path = std::move(merged);
+  path.assign(merged.begin(), merged.end());
 
   return true;
 }
@@ -65,7 +67,9 @@ auto corridor_set_corridor(path_corridor& corridor, const math::vector3& target,
     return corridor.position;
   }
 
-  const auto walk = move_along_surface(mesh, corridor.path.front(), corridor.position, new_position);
+  thread_local auto walk = surface_move_result{};
+
+  move_along_surface(mesh, corridor.path.front(), corridor.position, new_position, walk);
 
   if (merge_corridor_start_moved(corridor.path, walk.visited)) {
     const auto height = sample_height_on_poly(mesh, corridor.path.front(), walk.position);

@@ -94,6 +94,15 @@ public:
   ~render_view();
 
   /**
+   * @brief Adopts a replaced skin scratch buffer and rebuilds the graph, whose barriers name it by handle.
+   *
+   * The render thread must be idle.
+   *
+   * @param buffer The new scene-wide skin scratch buffer.
+   */
+  auto set_skin_scratch_buffer(graphics::buffer_handle buffer) -> void;
+
+  /**
    * @brief Rebuilds the graph for a new MSAA sample count; the targets follow on the next record.
    *
    * The caller must wait for the device first, since in-flight frames still use the old passes.

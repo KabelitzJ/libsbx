@@ -686,6 +686,15 @@ auto render_view::_build_graph() -> void {
   _graph.initialize_gpu_queries(graphics_module.physical_device(), graphics_module.logical_device());
 }
 
+auto render_view::set_skin_scratch_buffer(graphics::buffer_handle buffer) -> void {
+  _shared.skin_scratch_buffer = buffer;
+
+  // A view that has never recorded has no targets yet; its first compile picks the handle up.
+  if (_target_extent != math::vector2u{0u, 0u}) {
+    _graph.compile(_build_graph_resources());
+  }
+}
+
 auto render_view::_build_graph_resources() const -> graph_resources {
   return graph_resources{
     .extent = _target_extent,

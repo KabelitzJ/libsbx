@@ -44,6 +44,7 @@ target_sources(
     "${PROJECT_SOURCE_DIR}/graphics/sample_count_test.cpp"
 
     "${PROJECT_SOURCE_DIR}/physics/broadphase_contributor_test.cpp"
+    "${PROJECT_SOURCE_DIR}/physics/crowd_test.cpp"
     "${PROJECT_SOURCE_DIR}/physics/physics_queries_test.cpp"
 
     "${PROJECT_SOURCE_DIR}/scenes/prefab_prototype_test.cpp"

@@ -560,12 +560,15 @@ auto physics_module::_reset(scenes::scene& scene) -> void {
 }
 
 auto physics_module::bake_navmesh(scenes::scene& scene, const physics::nav_settings& settings) -> bool {
+  SBX_PROFILE_SCOPE("physics_module::bake_navmesh");
+
   _pending_nav_settings = settings;
 
   auto result = build_navmesh(settings, scene);
 
   if (result.success) {
     _navmesh = std::move(result.mesh);
+    _crowd.revalidate(scene, *_navmesh);
   } else {
     _navmesh.reset();
   }
@@ -579,12 +582,13 @@ auto physics_module::request_agent_move(scenes::node agent_node, const math::vec
   }
 
   auto agent = agent_node.try_get_component<nav_agent>();
+  auto transform = agent_node.try_get_component<scenes::local_transform>();
 
-  if (!agent) {
+  if (!agent || !transform) {
     return false;
   }
 
-  return _crowd.request_move_target(*agent, *_navmesh, target);
+  return _crowd.request_move_target(*agent, transform->position, *_navmesh, target);
 }
 
 auto physics_module::_narrowphase(scenes::scene& scene) -> void {

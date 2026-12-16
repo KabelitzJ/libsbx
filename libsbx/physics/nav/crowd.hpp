@@ -4,6 +4,7 @@
 #define LIBSBX_PHYSICS_NAV_CROWD_HPP_
 
 #include <cstddef>
+#include <utility>
 #include <vector>
 
 #include <libsbx/utility/noncopyable.hpp>
@@ -30,7 +31,9 @@ public:
 
   crowd() = default;
 
-  auto request_move_target(nav_agent& agent, const navmesh& mesh, const math::vector3& target) -> bool;
+  auto request_move_target(nav_agent& agent, const math::vector3& position, const navmesh& mesh, const math::vector3& target) -> bool;
+
+  auto revalidate(scenes::scene& scene, const navmesh& mesh) -> void;
 
   auto update(scenes::scene& scene, const navmesh& mesh, std::float_t dt) -> void;
 
@@ -52,6 +55,7 @@ private:
   std::vector<agent_frame_state> _agents{};
   std::vector<straight_path_point> _corners{};
   std::vector<math::vector3> _displacement{};
+  std::vector<std::pair<std::float_t, scenes::node>> _neighbor_candidates{};
 
 }; // class crowd
 

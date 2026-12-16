@@ -32,7 +32,7 @@ struct surface_move_result {
   std::vector<poly_reference> visited{};
 }; // struct surface_move_result
 
-[[nodiscard]] auto move_along_surface(const navmesh& mesh, poly_reference start_ref, const math::vector3& start_pos, const math::vector3& end_pos) -> surface_move_result;
+auto move_along_surface(const navmesh& mesh, poly_reference start_ref, const math::vector3& start_pos, const math::vector3& end_pos, surface_move_result& result) -> void;
 
 struct raycast_result {
   std::float_t t{0.0f};

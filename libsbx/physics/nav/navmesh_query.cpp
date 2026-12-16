@@ -4,7 +4,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <deque>
 #include <limits>
 #include <optional>
 #include <queue>
@@ -268,33 +267,40 @@ auto find_straight_path(const navmesh& mesh, const math::vector3& start_pos, con
   return dx * dx + dz * dz;
 }
 
-[[nodiscard]] auto move_along_surface(const navmesh& mesh, poly_reference start_ref, const math::vector3& start_pos, const math::vector3& end_pos) -> surface_move_result {
-  auto result = surface_move_result{};
+struct surface_search_node {
+  poly_reference reference{};
+  std::size_t parent{};
+}; // struct surface_search_node
+
+auto move_along_surface(const navmesh& mesh, poly_reference start_ref, const math::vector3& start_pos, const math::vector3& end_pos, surface_move_result& result) -> void {
+  result.visited.clear();
 
   if (start_ref == null_poly_reference) {
     result.position = start_pos;
 
-    return result;
+    return;
   }
 
-  auto came_from = std::unordered_map<poly_reference, poly_reference>{};
-  auto visited = std::unordered_set<poly_reference>{start_ref};
-  auto queue = std::deque<poly_reference>{start_ref};
+  thread_local auto queue = std::vector<surface_search_node>{};
+
+  queue.clear();
+  queue.push_back(surface_search_node{start_ref, 0u});
 
   const auto search_center = (start_pos + end_pos) * 0.5f;
   const auto half_distance = distance_xz(start_pos, end_pos) * 0.5f + 0.001f;
   const auto search_radius_sqr = half_distance * half_distance;
 
   auto best_ref = poly_reference{null_poly_reference};
+  auto best_index = std::size_t{0};
   auto best_pos = start_pos;
   auto best_distance = std::numeric_limits<std::float_t>::max();
 
-  while (!queue.empty()) {
-    const auto current = queue.front();
-    queue.pop_front();
+  for (auto head = std::size_t{0}; head < queue.size(); ++head) {
+    const auto current = queue[head].reference;
 
     if (point_in_poly_xz(mesh, current, end_pos)) {
       best_ref = current;
+      best_index = head;
       best_pos = end_pos;
 
       break;
@@ -315,15 +321,14 @@ auto find_straight_path(const navmesh& mesh, const math::vector3& start_pos, con
         if (distance < best_distance) {
           best_distance = distance;
           best_ref = current;
+          best_index = head;
           best_pos = math::vector3{a.x() + (b.x() - a.x()) * t, a.y(), a.z() + (b.z() - a.z()) * t};
         }
-      } else if (!visited.contains(neighbor)) {
+      } else if (std::ranges::none_of(queue, [neighbor](const auto& node) { return node.reference == neighbor; })) {
         auto t = 0.0f;
 
         if (distance_point_segment_sqr_xz(search_center, a, b, t) <= search_radius_sqr) {
-          visited.insert(neighbor);
-          came_from[neighbor] = current;
-          queue.push_back(neighbor);
+          queue.push_back(surface_search_node{neighbor, head});
         }
       }
     }
@@ -333,25 +338,20 @@ auto find_straight_path(const navmesh& mesh, const math::vector3& start_pos, con
     result.position = start_pos;
     result.visited.push_back(start_ref);
 
-    return result;
+    return;
   }
 
   result.position = best_pos;
 
-  auto node = best_ref;
-  result.visited.push_back(node);
+  for (auto index = best_index; ; index = queue[index].parent) {
+    result.visited.push_back(queue[index].reference);
 
-  auto entry = came_from.find(node);
-
-  while (entry != came_from.end()) {
-    node = entry->second;
-    result.visited.push_back(node);
-    entry = came_from.find(node);
+    if (index == 0u) {
+      break;
+    }
   }
 
   std::reverse(result.visited.begin(), result.visited.end());
-
-  return result;
 }
 
 [[nodiscard]] auto intersect_segment_poly_xz(const math::vector3& p0, const math::vector3& p1, const navmesh& mesh, poly_reference ref, std::float_t& tmin, std::float_t& tmax, std::int32_t& seg_min, std::int32_t& seg_max) -> bool {

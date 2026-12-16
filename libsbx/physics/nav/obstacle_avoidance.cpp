@@ -139,8 +139,8 @@ auto normalize_2d(math::vector3& v) -> void {
   return math::vector3{v.x() * c - v.z() * s, 0.0f, v.x() * s + v.z() * c};
 }
 
-[[nodiscard]] auto build_adaptive_pattern(const math::vector3& desired_velocity) -> std::vector<std::array<std::float_t, 2>> {
-  auto pattern = std::vector<std::array<std::float_t, 2>>{};
+auto build_adaptive_pattern(const math::vector3& desired_velocity, std::vector<std::array<std::float_t, 2>>& pattern) -> void {
+  pattern.clear();
 
   constexpr auto nd = avoidance_adaptive_divs;
   constexpr auto nr = avoidance_adaptive_rings;
@@ -179,8 +179,6 @@ auto normalize_2d(math::vector3& v) -> void {
       pattern.push_back(next2);
     }
   }
-
-  return pattern;
 }
 
 [[nodiscard]] auto process_sample(const math::vector3& candidate, const math::vector3& position, const math::vector3& own_velocity, const math::vector3& desired_velocity, std::float_t radius, std::float_t inv_max_speed, std::span<const avoidance_circle_obstacle> neighbors, std::span<const math::vector3> neighbor_dp, std::span<const math::vector3> neighbor_np, std::span<const boundary_segment> walls, std::span<const std::uint8_t> wall_touching, std::float_t min_penalty) -> std::float_t {
@@ -248,8 +246,15 @@ auto normalize_2d(math::vector3& v) -> void {
 [[nodiscard]] auto sample_avoidance_velocity(const math::vector3& position, const math::vector3& own_velocity, const math::vector3& desired_velocity, std::float_t radius, std::float_t max_speed, std::span<const avoidance_circle_obstacle> neighbors, std::span<const boundary_segment> walls) -> math::vector3 {
   const auto inv_max_speed = max_speed > 0.0f ? 1.0f / max_speed : std::numeric_limits<std::float_t>::max();
 
-  auto neighbor_dp = std::vector<math::vector3>{};
-  auto neighbor_np = std::vector<math::vector3>{};
+  thread_local auto neighbor_dp = std::vector<math::vector3>{};
+  thread_local auto neighbor_np = std::vector<math::vector3>{};
+  thread_local auto wall_touching = std::vector<std::uint8_t>{};
+  thread_local auto pattern = std::vector<std::array<std::float_t, 2>>{};
+
+  neighbor_dp.clear();
+  neighbor_np.clear();
+  wall_touching.clear();
+
   neighbor_dp.reserve(neighbors.size());
   neighbor_np.reserve(neighbors.size());
 
@@ -266,7 +271,6 @@ auto normalize_2d(math::vector3& v) -> void {
     neighbor_np.push_back(np);
   }
 
-  auto wall_touching = std::vector<std::uint8_t>{};
   wall_touching.reserve(walls.size());
 
   for (const auto& wall : walls) {
@@ -274,7 +278,7 @@ auto normalize_2d(math::vector3& v) -> void {
     wall_touching.push_back(closest_point_on_segment_sqr_xz(position, wall.start, wall.end, t) < 0.0001f ? 1 : 0);
   }
 
-  const auto pattern = build_adaptive_pattern(desired_velocity);
+  build_adaptive_pattern(desired_velocity, pattern);
 
   auto search_radius = max_speed * (1.0f - avoidance_vel_bias);
   auto center = math::vector3{desired_velocity.x() * avoidance_vel_bias, 0.0f, desired_velocity.z() * avoidance_vel_bias};

@@ -1,0 +1,5 @@
+apiRules:
+  - exclude:
+      uidRegex: ^Sbx\.Managed
+  - exclude:
+      uidRegex: ^Sbx\.Core\.InternalCalls

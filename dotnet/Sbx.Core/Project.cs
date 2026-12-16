@@ -2,9 +2,10 @@ using Sbx.Managed.Interop;
 
 namespace Sbx.Core
 {
+  /// <summary>Information about the open project.</summary>
   public static class Project
   {
-    /** Absolute path of the active project's assets directory -- for reading a script's own data files (System.IO) that aren't engine assets. */
+    /// <summary>Absolute path of the active project's assets directory: for reading a script's own data files (System.IO) that aren't engine assets.</summary>
     public static string AssetsDirectory
     {
       get

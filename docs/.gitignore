@@ -1,3 +1,5 @@
 */
 !Doxyfile
 !theme/
+!manual/
+!manual/**/

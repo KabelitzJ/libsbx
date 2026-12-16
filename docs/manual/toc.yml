@@ -1,0 +1,20 @@
+- name: Introduction
+  href: index.md
+- name: Getting started
+  href: getting-started.md
+- name: Scripting
+  items:
+    - name: Lifecycle and callbacks
+      href: scripting/lifecycle.md
+    - name: Nodes and components
+      href: scripting/nodes-and-components.md
+    - name: Inspector fields
+      href: scripting/inspector-fields.md
+    - name: Input
+      href: scripting/input.md
+    - name: Physics
+      href: scripting/physics.md
+    - name: Scenes and prefabs
+      href: scripting/scenes-and-prefabs.md
+    - name: Time
+      href: scripting/time.md

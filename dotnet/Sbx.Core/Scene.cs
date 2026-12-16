@@ -3,18 +3,18 @@ using Sbx.Managed.Interop;
 namespace Sbx.Core
 {
 
-  /**
-   * A loaded scene, like Unity's Scene. Name, Path and BuildIndex are captured when the value is
-   * created, so they stay readable after the scene unloads; IsLoaded is always live.
-   */
+  /// <summary>A loaded scene. Name, Path and BuildIndex are captured when the value is created, so they stay readable after the scene unloads. IsLoaded is always live.</summary>
   public readonly struct Scene : IEquatable<Scene>
   {
     internal const uint InvalidHandle = 0xFFFFFFFFu;
 
+    /// <summary>Identifies the loaded scene.</summary>
     public uint Handle { get; }
+    /// <summary>The scene's name.</summary>
     public string Name { get; }
+    /// <summary>The scene's path.</summary>
     public string Path { get; }
-    /** Position in the project's scene list; -1 when the scene isn't in it. */
+    /// <summary>Position in the project's scene list, -1 when the scene is not in it.</summary>
     public int BuildIndex { get; }
 
     internal Scene(uint handle)
@@ -47,15 +47,17 @@ namespace Sbx.Core
       Path = path ?? string.Empty;
     }
 
-    /** False for a scene that was never found (e.g. GetSceneByName on a scene that isn't loaded). */
+    /// <summary>False for a scene that was never found, e.g. GetSceneByName on a scene that is not loaded.</summary>
     public bool IsValid => Handle != InvalidHandle;
 
+    /// <summary>Whether the scene is loaded right now.</summary>
     public bool IsLoaded
     {
       get { unsafe { return IsValid && InternalCalls.Scene_IsLoaded(Handle); } }
     }
 
-    /** The scene's top-level nodes. */
+    /// <summary>Lists the scene's top-level nodes.</summary>
+    /// <returns>The nodes, empty for an invalid scene.</returns>
     public Node[] GetRootNodes()
     {
       if (!IsValid)
@@ -94,21 +96,33 @@ namespace Sbx.Core
       }
     }
 
+    /// <inheritdoc/>
     public bool Equals(Scene other) => Handle == other.Handle;
 
+    /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is Scene other && Equals(other);
 
+    /// <inheritdoc/>
     public override int GetHashCode() => Handle.GetHashCode();
 
+    /// <summary>Whether both refer to the same scene.</summary>
+    /// <param name="lhs">Left scene.</param>
+    /// <param name="rhs">Right scene.</param>
+    /// <returns>True if they do.</returns>
     public static bool operator ==(Scene lhs, Scene rhs) => lhs.Equals(rhs);
 
+    /// <summary>Whether they refer to different scenes.</summary>
+    /// <param name="lhs">Left scene.</param>
+    /// <param name="rhs">Right scene.</param>
+    /// <returns>True if they do.</returns>
     public static bool operator !=(Scene lhs, Scene rhs) => !lhs.Equals(rhs);
 
+    /// <inheritdoc/>
     public override string ToString() => IsValid ? Name : "(invalid scene)";
 
   } // struct Scene
 
-  /** A queued scene load or unload, like Unity's AsyncOperation. Poll it, e.g. once per Update, to drive a loading screen. */
+  /// <summary>A queued scene load or unload. Poll it, e.g. once per OnUpdate, to drive a loading screen.</summary>
   public sealed class AsyncOperation
   {
     private readonly uint _id;
@@ -120,22 +134,22 @@ namespace Sbx.Core
       _sceneHandle = sceneHandle;
     }
 
-    /** The scene being loaded or unloaded, looked up on each read: its name is known once a load is done. */
+    /// <summary>The scene being loaded or unloaded, looked up on each read. Its name is known once a load is done.</summary>
     public Scene Scene => new Scene(_sceneHandle);
 
-    /** True once applied, or once rejected (an unknown scene, the last loaded scene, ...). */
+    /// <summary>True once the operation was applied or rejected (unknown scene, unloading the last scene, ...).</summary>
     public bool IsDone
     {
       get { unsafe { return _id == 0 || InternalCalls.Scene_IsOperationDone(_id); } }
     }
 
-    /** 0 to 1. An async load reaches 0.9 when its assets are ready, then waits for AllowSceneActivation; 1 once done. */
+    /// <summary>0 to 1. An async load reaches 0.9 when its assets are ready, then waits for AllowSceneActivation, and is 1 once done.</summary>
     public float Progress
     {
       get { unsafe { return _id == 0 ? 1.0f : InternalCalls.Scene_GetOperationProgress(_id); } }
     }
 
-    /** False holds a loaded async scene at 0.9, e.g. until a loading screen's fade finishes. Also holds back async loads started after it. */
+    /// <summary>False holds a loaded async scene at 0.9, e.g. until a fade finishes. Also holds back async loads started after it.</summary>
     public bool AllowSceneActivation
     {
       get { unsafe { return _id == 0 || InternalCalls.Scene_GetAllowActivation(_id); } }

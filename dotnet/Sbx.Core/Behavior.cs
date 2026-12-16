@@ -5,9 +5,14 @@ using Sbx.Managed.Interop;
 
 namespace Sbx.Core
 {
+  /// <summary>
+  /// Base class of every game script. Derive from it and override the callbacks you need.
+  /// Scripts run only while the game runs (Play mode or a built game), and the order between scripts is not defined.
+  /// </summary>
   public abstract class Behavior : Component
   {
 
+    /// <summary>Creates the instance. Do setup in <see cref="OnCreate"/> instead of a constructor: the script has no node yet here.</summary>
     protected Behavior()
     {
       UUID = 0;
@@ -31,6 +36,7 @@ namespace Sbx.Core
       }
     }
 
+    /// <summary>The node this script is on, or null if it has none yet.</summary>
     protected Node? Node
     {
       get
@@ -39,21 +45,36 @@ namespace Sbx.Core
       }
     }
 
+    /// <summary>Same as <see cref="Sbx.Core.Node.AddComponent{T}"/> on this script's node.</summary>
+    /// <typeparam name="T">The component or script type.</typeparam>
+    /// <returns>The component, or null if this script has no node.</returns>
     public T? AddComponent<T>() where T : Component, new()
     {
       return Node?.AddComponent<T>();
     }
 
+    /// <summary>Whether this script's node has the engine component. Always false for script types, use <see cref="GetComponent{T}"/> for those.</summary>
+    /// <typeparam name="T">The component or script type.</typeparam>
+    /// <returns>True if the node has the component.</returns>
     public bool HasComponent<T>() where T : Component
     {
       return Node != null && Node.HasComponent<T>();
     }
 
+    /// <summary>Whether this script's node has the engine component. Always false for script types.</summary>
+    /// <param name="type">The engine component type.</param>
+    /// <returns>True if the node has the component.</returns>
     public bool HasComponent(Type type)
     {
       return Node != null && Node.HasComponent(type);
     }
 
+    /// <summary>
+    /// Gets an engine component or another script on the same node.
+    /// Scripts are matched by their exact type, not by base class.
+    /// </summary>
+    /// <typeparam name="T">The component or script type.</typeparam>
+    /// <returns>The component or script, or null if the node has none.</returns>
     public T? GetComponent<T>() where T : Component, new()
     {
       var componentType = typeof(T);
@@ -66,113 +87,144 @@ namespace Sbx.Core
       return Node?.GetComponent<T>();
     }
 
+    /// <summary>
+    /// Called once when the script starts: when Play starts, when its scene or prefab is loaded, or when it is added at runtime.
+    /// Scripts that start together are all constructed before the first OnCreate, so <see cref="GetComponent{T}"/> finds them.
+    /// Called on inactive nodes too.
+    /// </summary>
     public virtual void OnCreate()
     {
       
     }
 
+    /// <summary>Called once per frame. Not called while the node is inactive.</summary>
     public virtual void OnUpdate()
     {
       
     }
 
+    /// <summary>
+    /// Called before every physics step, at the fixed timestep, so zero or several times per frame. Not called while the node is inactive.
+    /// Use <see cref="Time.FixedDeltaTime"/> here.
+    /// </summary>
     public virtual void OnFixedUpdate()
     {
       
     }
 
+    /// <summary>Called once when the script goes away: its node is destroyed, its scene unloads, the script is removed or Play stops.</summary>
     public virtual void OnDestroy()
     {
       
     }
 
+    /// <summary>Called when this node's collider starts touching another one.</summary>
+    /// <param name="collision">The other node and the contact.</param>
     public virtual void OnCollisionEnter(Collision collision)
     {
       
     }
 
+    /// <summary>Called when this node's collider stops touching another one.</summary>
+    /// <param name="collision">The other node and the contact.</param>
     public virtual void OnCollisionExit(Collision collision)
     {
       
     }
 
+    /// <summary>Called when an overlap involving a trigger collider begins.</summary>
+    /// <param name="collision">The other node and the contact.</param>
     public virtual void OnTriggerEnter(Collision collision)
     {
       
     }
 
+    /// <summary>Called when an overlap involving a trigger collider ends.</summary>
+    /// <param name="collision">The other node and the contact.</param>
     public virtual void OnTriggerExit(Collision collision)
     {
     }
 
-    /** Called on a CharacterController's node for each surface its Move/SimpleMove ran into. */
+    /// <summary>Called on a CharacterController's node for each surface its Move or SimpleMove ran into.</summary>
+    /// <param name="hit">What was hit, where, and how the controller was moving.</param>
     public virtual void OnControllerColliderHit(ControllerColliderHit hit)
     {
 
     }
 
-    /** Called on an animated node's scripts for each animation event its clips play past, after the frame's poses are evaluated. */
+    /// <summary>Called on an animated node's scripts for each animation event its clips play past, after the frame's poses are evaluated.</summary>
+    /// <param name="animationEvent">The event's name, parameters and source clip.</param>
     public virtual void OnAnimationEvent(AnimationEvent animationEvent)
     {
 
     }
 
-    /**
-     * Called on an animated node's scripts with ApplyRootMotion on, after the frame's poses: overriding it takes the root motion over, and the engine no longer applies it.
-     * Read Animator.DeltaPosition and DeltaRotation and move the node (or CharacterController.Move) yourself.
-     */
+    /// <summary>
+    /// Called on an animated node's scripts with ApplyRootMotion on, after the frame's poses.
+    /// Overriding it takes the root motion over and the engine no longer applies it: read Animator.DeltaPosition and DeltaRotation and move the node yourself.
+    /// </summary>
     public virtual void OnAnimatorMove()
     {
 
     }
 
-    /** Called on an animated node's scripts before its pose is evaluated, when its Animator has IK chains or a look-at joint: the place to set IK goals for the frame. */
+    /// <summary>Called on an animated node's scripts before its pose is evaluated, when its Animator has IK chains or a look-at joint. Set IK goals for the frame here.</summary>
+    /// <param name="layer">Currently always 0.</param>
     public virtual void OnAnimatorIK(int layer)
     {
 
     }
 
-    /** Called on every running script after a scene loads (after its own scripts' OnCreate). */
+    /// <summary>Called on every running script after a scene loads, after that scene's own scripts ran OnCreate.</summary>
+    /// <param name="scene">The loaded scene.</param>
+    /// <param name="mode">How it was loaded.</param>
     public virtual void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
 
     }
 
-    /** Called on every running script after a scene unloads. */
+    /// <summary>Called on every running script after a scene unloads.</summary>
+    /// <param name="scene">The unloaded scene.</param>
     public virtual void OnSceneUnloaded(Scene scene)
     {
 
     }
 
-    /** Called on every running script when the active scene changes. */
+    /// <summary>Called on every running script when the active scene changes.</summary>
+    /// <param name="previous">The scene that was active.</param>
+    /// <param name="current">The scene that is active now.</param>
     public virtual void OnActiveSceneChanged(Scene previous, Scene current)
     {
 
     }
 
-    /** Called on every running script when a gamepad connects or disconnects. */
+    /// <summary>Called on every running script when a gamepad connects or disconnects.</summary>
+    /// <param name="device">The gamepad slot, 0 to Input.GamepadCount - 1.</param>
+    /// <param name="connected">True if it was connected.</param>
     public virtual void OnGamepadConnectionChanged(int device, bool connected)
     {
 
     }
 
+    /// <summary>Called on a UIButton's scripts when it is clicked.</summary>
     public virtual void OnClick()
     {
       
     }
 
+    /// <summary>Called on a UI control's scripts when the user changes its value.</summary>
     public virtual void OnValueChanged()
     {
 
     }
 
-    /** Called on a UIInputField's scripts when Enter submits it (Ctrl+Enter in a multi-line field). */
+    /// <summary>Called on a UIInputField's scripts when Enter submits it (Ctrl+Enter in a multi-line field).</summary>
     public virtual void OnSubmit()
     {
 
     }
 
-    /** Called on a UIInputField's scripts when editing ends, after OnSubmit if it was submitted. */
+    /// <summary>Called on a UIInputField's scripts when editing ends, after OnSubmit if it was submitted.</summary>
     public virtual void OnEndEdit()
     {
 

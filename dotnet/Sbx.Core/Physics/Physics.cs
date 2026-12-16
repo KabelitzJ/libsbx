@@ -4,22 +4,29 @@ using Sbx.Core.Math;
 namespace Sbx.Core.Physics
 {
 
-  /** Scene-wide physics queries -- not a Component, unlike Rigidbody/MeshRenderer/etc. */
+  /// <summary>
+  /// Raycasts, shape casts and overlap tests against the active scene.
+  /// Valid only while the game runs.
+  /// </summary>
   public static class Physics
   {
 
-    /**
-     * Raycasts against the active scene's broadphase: shape_collider/convex mesh_collider
-     * primitives and terrain (see the native physics_module::raycast). Returns false (hit left
-     * default) if nothing was hit within maxDistance. Hits every layer -- see the overload below
-     * to filter by layerMask.
-     */
+    /// <summary>Casts a ray against colliders and terrain on every layer.</summary>
+    /// <param name="ray">Origin and direction.</param>
+    /// <param name="maxDistance">How far to look, in world units.</param>
+    /// <param name="hit">The nearest hit, default when the method returns false.</param>
+    /// <returns>True if something was hit within maxDistance.</returns>
     public static bool Raycast(Ray ray, float maxDistance, out RaycastHit hit)
     {
       return Raycast(ray, maxDistance, out hit, LayerMask.Everything);
     }
 
-    /** Same as the other Raycast overload, but only considers colliders on a layer included in layerMask. */
+    /// <summary>Casts a ray against colliders and terrain on the given layers.</summary>
+    /// <param name="ray">Origin and direction.</param>
+    /// <param name="maxDistance">How far to look, in world units.</param>
+    /// <param name="hit">The nearest hit, default when the method returns false.</param>
+    /// <param name="layerMask">Only colliders on these layers count.</param>
+    /// <returns>True if something was hit within maxDistance.</returns>
     public static bool Raycast(Ray ray, float maxDistance, out RaycastHit hit, LayerMask layerMask)
     {
       unsafe
@@ -37,13 +44,26 @@ namespace Sbx.Core.Physics
       }
     }
 
-    /** Every node whose collider overlaps the sphere. Hits every layer -- see the overload below to filter by layerMask. */
+    /// <summary>
+    /// Every node whose collider overlaps the sphere.
+    /// Hits every layer, the overload with a layerMask filters.
+    /// </summary>
+    /// <param name="center">Center, world space.</param>
+    /// <param name="radius">Radius in world units.</param>
+    /// <returns>The nodes.</returns>
     public static Node[] OverlapSphere(Vector3 center, float radius)
     {
       return OverlapSphere(center, radius, LayerMask.Everything);
     }
 
-    /** Every node on a layer in layerMask whose collider overlaps the sphere. Allocates; prefer OverlapSphereNonAlloc for per-frame queries. */
+    /// <summary>
+    /// Every node on a layer in layerMask whose collider overlaps the sphere.
+    /// Allocates; prefer OverlapSphereNonAlloc for per-frame queries.
+    /// </summary>
+    /// <param name="center">Center, world space.</param>
+    /// <param name="radius">Radius in world units.</param>
+    /// <param name="layerMask">Only colliders on these layers count.</param>
+    /// <returns>The nodes.</returns>
     public static Node[] OverlapSphere(Vector3 center, float radius, LayerMask layerMask)
     {
       Span<ulong> uuids = stackalloc ulong[64];
@@ -66,7 +86,15 @@ namespace Sbx.Core.Physics
       return results;
     }
 
-    /** Fills results with up to results.Length overlapping nodes and returns how many were written. Allocates nothing for buffers up to 256. */
+    /// <summary>
+    /// Fills results with up to results.Length overlapping nodes and returns how many were written.
+    /// Allocates nothing for buffers up to 256.
+    /// </summary>
+    /// <param name="center">Center, world space.</param>
+    /// <param name="radius">Radius in world units.</param>
+    /// <param name="results">Filled with up to results.Length nodes.</param>
+    /// <param name="layerMask">Only colliders on these layers count.</param>
+    /// <returns>How many were written.</returns>
     public static int OverlapSphereNonAlloc(Vector3 center, float radius, Node[] results, LayerMask layerMask)
     {
       Span<ulong> uuids = results.Length <= 256 ? stackalloc ulong[results.Length] : new ulong[results.Length];
@@ -81,56 +109,138 @@ namespace Sbx.Core.Physics
       return written;
     }
 
-    /** Sweeps a sphere from origin along direction; hit.Distance is how far it travels before touching. */
+    /// <summary>Sweeps a sphere against every layer. hit.Distance is how far it travels before touching.</summary>
+    /// <param name="origin">Start center.</param>
+    /// <param name="radius">Radius in world units.</param>
+    /// <param name="direction">Direction to sweep along.</param>
+    /// <param name="maxDistance">How far to look, in world units.</param>
+    /// <param name="hit">The nearest hit, default when the method returns false.</param>
+    /// <returns>True if something was hit.</returns>
     public static bool SphereCast(Vector3 origin, float radius, Vector3 direction, float maxDistance, out RaycastHit hit)
     {
       return ShapeCast(PhysicsShape.Sphere(origin, radius), direction, maxDistance, LayerMask.Everything, out hit);
     }
 
+    /// <summary>Sweeps a sphere against the given layers.</summary>
+    /// <param name="origin">Start center.</param>
+    /// <param name="radius">Radius in world units.</param>
+    /// <param name="direction">Direction to sweep along.</param>
+    /// <param name="maxDistance">How far to look, in world units.</param>
+    /// <param name="hit">The nearest hit, default when the method returns false.</param>
+    /// <param name="layerMask">Only colliders on these layers count.</param>
+    /// <returns>True if something was hit.</returns>
     public static bool SphereCast(Vector3 origin, float radius, Vector3 direction, float maxDistance, out RaycastHit hit, LayerMask layerMask)
     {
       return ShapeCast(PhysicsShape.Sphere(origin, radius), direction, maxDistance, layerMask, out hit);
     }
 
-    /** Sweeps a box (orientation held fixed) from center along direction. */
+    /// <summary>Sweeps a box, its rotation held fixed.</summary>
+    /// <param name="center">Center, world space.</param>
+    /// <param name="halfExtents">Half of the box size per axis.</param>
+    /// <param name="orientation">Rotation of the shape.</param>
+    /// <param name="direction">Direction to sweep along.</param>
+    /// <param name="maxDistance">How far to look, in world units.</param>
+    /// <param name="hit">The nearest hit, default when the method returns false.</param>
+    /// <returns>True if something was hit.</returns>
     public static bool BoxCast(Vector3 center, Vector3 halfExtents, Quaternion orientation, Vector3 direction, float maxDistance, out RaycastHit hit)
     {
       return ShapeCast(PhysicsShape.Box(center, halfExtents, orientation), direction, maxDistance, LayerMask.Everything, out hit);
     }
 
+    /// <summary>Sweeps a box, its rotation held fixed.</summary>
+    /// <param name="center">Center, world space.</param>
+    /// <param name="halfExtents">Half of the box size per axis.</param>
+    /// <param name="orientation">Rotation of the shape.</param>
+    /// <param name="direction">Direction to sweep along.</param>
+    /// <param name="maxDistance">How far to look, in world units.</param>
+    /// <param name="hit">The nearest hit, default when the method returns false.</param>
+    /// <param name="layerMask">Only colliders on these layers count.</param>
+    /// <returns>True if something was hit.</returns>
     public static bool BoxCast(Vector3 center, Vector3 halfExtents, Quaternion orientation, Vector3 direction, float maxDistance, out RaycastHit hit, LayerMask layerMask)
     {
       return ShapeCast(PhysicsShape.Box(center, halfExtents, orientation), direction, maxDistance, layerMask, out hit);
     }
 
-    /** Sweeps a capsule (local Y axis, height including caps) from center along direction. */
+    /// <summary>Sweeps a capsule whose axis is its local Y.</summary>
+    /// <param name="center">Center, world space.</param>
+    /// <param name="radius">Radius in world units.</param>
+    /// <param name="height">Full height including both caps.</param>
+    /// <param name="orientation">Rotation of the shape.</param>
+    /// <param name="direction">Direction to sweep along.</param>
+    /// <param name="maxDistance">How far to look, in world units.</param>
+    /// <param name="hit">The nearest hit, default when the method returns false.</param>
+    /// <returns>True if something was hit.</returns>
     public static bool CapsuleCast(Vector3 center, float radius, float height, Quaternion orientation, Vector3 direction, float maxDistance, out RaycastHit hit)
     {
       return ShapeCast(PhysicsShape.Capsule(center, radius, height, orientation), direction, maxDistance, LayerMask.Everything, out hit);
     }
 
+    /// <summary>Sweeps a capsule whose axis is its local Y.</summary>
+    /// <param name="center">Center, world space.</param>
+    /// <param name="radius">Radius in world units.</param>
+    /// <param name="height">Full height including both caps.</param>
+    /// <param name="orientation">Rotation of the shape.</param>
+    /// <param name="direction">Direction to sweep along.</param>
+    /// <param name="maxDistance">How far to look, in world units.</param>
+    /// <param name="hit">The nearest hit, default when the method returns false.</param>
+    /// <param name="layerMask">Only colliders on these layers count.</param>
+    /// <returns>True if something was hit.</returns>
     public static bool CapsuleCast(Vector3 center, float radius, float height, Quaternion orientation, Vector3 direction, float maxDistance, out RaycastHit hit, LayerMask layerMask)
     {
       return ShapeCast(PhysicsShape.Capsule(center, radius, height, orientation), direction, maxDistance, layerMask, out hit);
     }
 
-    /** Every node whose collider overlaps the box. Allocates. */
+    /// <summary>
+    /// Every node whose collider overlaps the box.
+    /// Allocates.
+    /// </summary>
+    /// <param name="center">Center, world space.</param>
+    /// <param name="halfExtents">Half of the box size per axis.</param>
+    /// <param name="orientation">Rotation of the shape.</param>
+    /// <param name="layerMask">Only colliders on these layers count.</param>
+    /// <returns>The nodes.</returns>
     public static Node[] OverlapBox(Vector3 center, Vector3 halfExtents, Quaternion orientation, LayerMask layerMask)
     {
       return OverlapShape(PhysicsShape.Box(center, halfExtents, orientation), layerMask);
     }
 
+    /// <summary>
+    /// Every node whose collider overlaps the box.
+    /// Allocates.
+    /// </summary>
+    /// <param name="center">Center, world space.</param>
+    /// <param name="halfExtents">Half of the box size per axis.</param>
+    /// <param name="orientation">Rotation of the shape.</param>
+    /// <returns>The nodes.</returns>
     public static Node[] OverlapBox(Vector3 center, Vector3 halfExtents, Quaternion orientation)
     {
       return OverlapBox(center, halfExtents, orientation, LayerMask.Everything);
     }
 
-    /** Every node whose collider overlaps the capsule (local Y axis, height including caps). Allocates. */
+    /// <summary>
+    /// Every node whose collider overlaps the capsule.
+    /// Allocates.
+    /// </summary>
+    /// <param name="center">Center, world space.</param>
+    /// <param name="radius">Radius in world units.</param>
+    /// <param name="height">Full height including both caps.</param>
+    /// <param name="orientation">Rotation of the shape.</param>
+    /// <param name="layerMask">Only colliders on these layers count.</param>
+    /// <returns>The nodes.</returns>
     public static Node[] OverlapCapsule(Vector3 center, float radius, float height, Quaternion orientation, LayerMask layerMask)
     {
       return OverlapShape(PhysicsShape.Capsule(center, radius, height, orientation), layerMask);
     }
 
+    /// <summary>
+    /// Every node whose collider overlaps the capsule.
+    /// Allocates.
+    /// </summary>
+    /// <param name="center">Center, world space.</param>
+    /// <param name="radius">Radius in world units.</param>
+    /// <param name="height">Full height including both caps.</param>
+    /// <param name="orientation">Rotation of the shape.</param>
+    /// <returns>The nodes.</returns>
     public static Node[] OverlapCapsule(Vector3 center, float radius, float height, Quaternion orientation)
     {
       return OverlapCapsule(center, radius, height, orientation, LayerMask.Everything);

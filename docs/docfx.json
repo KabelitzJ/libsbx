@@ -1,0 +1,19 @@
+{
+  "metadata": [
+    {
+      "src": [ { "src": "../dotnet", "files": [ "Sbx.Core/Sbx.Core.csproj" ] } ],
+      "dest": "_api",
+      "filter": "filterConfig.yml"
+    }
+  ],
+  "build": {
+    "content": [
+      { "files": [ "index.md", "toc.yml", "manual/**/*.{md,yml}" ] },
+      { "src": "_api", "files": [ "**/*.{yml,md}" ], "dest": "scripting" }
+    ],
+    "resource": [ { "files": [ "manual/images/**" ] } ],
+    "output": "_site",
+    "template": [ "default", "modern" ],
+    "globalMetadata": { "_appTitle": "libsbx", "_appName": "libsbx", "_enableSearch": true }
+  }
+}

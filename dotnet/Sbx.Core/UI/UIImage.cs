@@ -5,21 +5,19 @@ using Sbx.Managed.Interop;
 namespace Sbx.Core.UI
 {
 
-  /**
-   * A tinted rectangle (needs a RectTransform on the same node to be placed). Native canvas_module
-   * already draws a texture (canvas::ui_image::sprite) when one is assigned -- from script, use
-   * LoadSprite; assigning one at author time is also already exposed in the editor's UI Image
-   * inspector section, no scripting needed for that case.
-   */
+  /// <summary>A tinted rectangle or sprite, placed by a RectTransform on the same node.</summary>
   public class UIImage : Component
   {
 
+    /// <summary>Color multiplied with the sprite.</summary>
     public Color Tint
     {
       get { unsafe { Color value; InternalCalls.UIImage_GetTint(UUID, &value); return value; } }
       set { unsafe { InternalCalls.UIImage_SetTint(UUID, &value); } }
     }
 
+    /// <summary>Assigns a texture to draw.</summary>
+    /// <param name="path">Path relative to the assets directory.</param>
     public void LoadSprite(string path)
     {
       var pathUtf8 = new Utf8Arg(path, stackalloc byte[Utf8Arg.StackSize]);

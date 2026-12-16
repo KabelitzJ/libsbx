@@ -3,11 +3,14 @@ using Sbx.Core;
 namespace Sbx.Core.Components
 {
 
-  /** Where the scene is heard from. Without one, the active camera listens. */
+  /// <summary>
+  /// Where the scene is heard from.
+  /// Without one, the active camera listens.
+  /// </summary>
   public class AudioListener : Component
   {
 
-    /** Scales everything this listener hears. */
+    /// <summary>Scales everything this listener hears.</summary>
     public float Volume
     {
       get { unsafe { return InternalCalls.AudioListener_GetVolume(UUID); } }

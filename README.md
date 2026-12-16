@@ -6,6 +6,8 @@
 
 A modular, Vulkan-based game engine built with modern C++26
 
+**[Documentation](https://kabelitzj.github.io/sandbox/)**
+
 ![C++26](https://img.shields.io/badge/Language-C%2B%2B26-blue?logo=c%2B%2B&logoColor=blue)
 ![Version 0.3.0](https://img.shields.io/badge/Version-0.3.0-red?logo=git)
 ![MIT License](https://img.shields.io/badge/License-MIT-green?logo=opensourceinitiative&logoColor=green)
@@ -30,7 +32,7 @@ Sandbox (`libsbx`) is a game engine written from the ground up in **C++26**. It 
 - Anti-aliasing: MSAA (per project) and FXAA (per camera)
 - Node-based shader graph that generates Slang shaders, with live node previews
 - Skinned meshes with GPU compute skinning, driven by an animation state graph
-- GPU particle simulation and rendering (additive and alpha-blended)
+- Particle systems with CPU or GPU simulation (additive and alpha-blended)
 - Debug draw, editor grid, and selection outlines
 - ImGui-based editor UI, plus a retained-mode canvas UI (SDF text, widgets, screen- and world-space canvases)
 
@@ -77,6 +79,7 @@ All modules compile into one `libsbx` static (or shared, via `SBX_BUILD_SHARED`)
 
 | Module | Purpose |
 |---|---|
+| `animation` | Animator state machines, pose evaluation, root motion |
 | `assets` | Asset import, cooking, loading, manifests, residency, materials, meshes, prefabs, shader graphs, IBL baking |
 | `async` | Job system: worker pool, work-stealing deques, `parallel_for` |
 | `audio` | OpenAL Soft audio: clips, sources, listener, mixer groups |
@@ -87,9 +90,10 @@ All modules compile into one `libsbx` static (or shared, via `SBX_BUILD_SHARED`)
 | `ecs` | Entity-Component-System framework |
 | `filesystem` | Virtual filesystem abstraction over disk/archive sources |
 | `graphics` | Vulkan device/pipeline/resource layer, render graph primitives, bindless resources |
+| `input` | Named input actions, input map, keyboard/mouse/gamepad state |
 | `math` | Vectors, matrices, transforms, color, noise, UUIDs |
 | `memory` | Allocators, aligned storage, memory tracking |
-| `particles` | CPU-side particle spawning/simulation |
+| `particles` | Particle emitters: spawning and CPU simulation (GPU simulation runs in `render`) |
 | `physics` | Collision (GJK/EPA), contact solving, raycasts/shape casts, character controller, navmesh + crowd navigation |
 | `platform` | Windowing, input, process spawning |
 | `reflection` | Struct/enum reflection used by the editor and serializer |
@@ -103,9 +107,9 @@ All modules compile into one `libsbx` static (or shared, via `SBX_BUILD_SHARED`)
 
 ### Applications
 
-- **`runtime/`** — minimal executable that boots the engine and runs a project (`runtime --project <path/to/project>`).
-- **`editor/`** — ImGui-based editor: viewport with gizmos, hierarchy, inspector, asset browser and import settings, shader graph, animation graph, navigation baking, play mode, prefab editing, undo/redo, project settings, and statistics (`editor/editor/panels/`).
-- **`launcher/`** — lightweight project selector that launches the editor or runtime for a chosen project.
+- **`runtime/`**: minimal executable that boots the engine and runs a project (`runtime --project <path/to/project>`).
+- **`editor/`**: ImGui-based editor: viewport with gizmos, hierarchy, inspector, asset browser and import settings, shader graph, animation graph, navigation baking, play mode, prefab editing, undo/redo, project settings, and statistics (`editor/editor/panels/`).
+- **`launcher/`**: lightweight project selector that launches the editor or runtime for a chosen project.
 
 ## Getting Started
 
@@ -152,10 +156,17 @@ using module_list = sbx::core::module_list<
   sbx::core::projects_module,
   sbx::platform::platform_module,
   sbx::filesystem::filesystem_module,
+  sbx::input::input_module,
   sbx::graphics::graphics_module,
   sbx::render::presentation_module,
   sbx::assets::assets_module,
   sbx::scenes::scenes_module,
+  sbx::physics::physics_module,
+  sbx::terrain::terrain_module,
+  sbx::canvas::canvas_module,
+  sbx::particles::particles_module,
+  sbx::animation::animation_module,
+  sbx::audio::audio_module,
   sbx::scripting::scripting_module,
   sbx::render::scene_renderer_module
 >;
@@ -194,10 +205,7 @@ auto main(int argc, const char** argv) -> int {
 
 ## Contributing
 
-1. Fork the repository
-2. Create a feature branch
-3. Make your changes
-4. Open a pull request
+See [CONTRIBUTING.md](CONTRIBUTING.md) for how to build, test and submit changes, and for the code style and comment rules.
 
 Found a bug or have a suggestion? [Open an issue](https://github.com/KabelitzJ/sandbox/issues).
 

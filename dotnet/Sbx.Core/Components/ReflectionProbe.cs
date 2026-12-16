@@ -10,48 +10,55 @@ namespace Sbx.Core.Components
   [StructLayout(LayoutKind.Sequential)]
   internal struct ReflectionProbeData
   {
+    /// <summary>Half extents along the node's axes.</summary>
     public Vector3 BoxExtents;
+    /// <summary>How far inside the box the probe fades in from its faces.</summary>
     public float BlendDistance;
+    /// <summary>Brightness of the reflection.</summary>
     public float Intensity;
+    /// <summary>Where boxes overlap, higher wins, equal importance prefers the smaller box.</summary>
     public int Importance;
+    /// <summary>Corrects reflections for the box's walls, off treats the capture as infinitely far.</summary>
     public uint BoxProjection;
   } // struct ReflectionProbeData
 
-  /**
-   * Surfaces inside its box reflect its baked capture instead of the sky. The box is centered on the node and turns with it, ignoring its scale.
-   * Baking happens in the editor; these are the settings a script can change at runtime.
-   */
+  /// <summary>
+  /// Surfaces inside its box reflect its baked capture instead of the sky.
+  /// The box is centered on the node and turns with it, ignoring its scale.
+  /// Baking happens in the editor; these are the settings a script can change at runtime.
+  /// </summary>
   public class ReflectionProbe : Component
   {
 
-    /** Half extents along the node's axes. */
+    /// <summary>Half extents along the node's axes.</summary>
     public Vector3 BoxExtents
     {
       get => Get().BoxExtents;
       set { var data = Get(); data.BoxExtents = value; Set(data); }
     }
 
-    /** How far inside the box the probe fades in from its faces. */
+    /// <summary>How far inside the box the probe fades in from its faces.</summary>
     public float BlendDistance
     {
       get => Get().BlendDistance;
       set { var data = Get(); data.BlendDistance = value; Set(data); }
     }
 
+    /// <summary>Brightness of the reflection.</summary>
     public float Intensity
     {
       get => Get().Intensity;
       set { var data = Get(); data.Intensity = value; Set(data); }
     }
 
-    /** Where boxes overlap, higher wins; equal importance prefers the smaller box. */
+    /// <summary>Where boxes overlap, higher wins, equal importance prefers the smaller box.</summary>
     public int Importance
     {
       get => Get().Importance;
       set { var data = Get(); data.Importance = value; Set(data); }
     }
 
-    /** Corrects reflections for the box's walls; off treats the capture as infinitely far. */
+    /// <summary>Corrects reflections for the box's walls, off treats the capture as infinitely far.</summary>
     public bool BoxProjection
     {
       get => Get().BoxProjection != 0;

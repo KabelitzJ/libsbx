@@ -7,8 +7,11 @@ namespace Sbx.Core.Attributes
   [AttributeUsage(AttributeTargets.Field)]
   public class HeaderAttribute : Attribute
   {
+    /// <summary>The title.</summary>
     public string Text { get; set; }
 
+    /// <summary>Creates a header.</summary>
+    /// <param name="text">The title.</param>
     public HeaderAttribute(string text)
     {
       Text = text;

@@ -4,9 +4,11 @@ using Sbx.Managed.Interop;
 namespace Sbx.Core.Components
 {
 
+  /// <summary>The node's name as a component.</summary>
   public class Tag : Component
   {
 
+    /// <summary>The name.</summary>
     public string? Value
     {
       get
@@ -22,6 +24,7 @@ namespace Sbx.Core.Components
       }
     }
 
+    /// <inheritdoc/>
     public override string ToString()
     {
       return Value ?? "[Unknown]";

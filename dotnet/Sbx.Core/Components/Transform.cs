@@ -4,9 +4,11 @@ using Sbx.Core.Math;
 namespace Sbx.Core.Components
 {
 
+  /// <summary>A node's position, rotation and scale, relative to its parent.</summary>
 	public class Transform : Component
 	{
 
+    /// <summary>Position relative to the parent.</summary>
     public Vector3 Position
     {
       get
@@ -21,6 +23,7 @@ namespace Sbx.Core.Components
       }
     }
 
+    /// <summary>Position in world space.</summary>
     public Vector3 WorldPosition
     {
       get
@@ -31,6 +34,7 @@ namespace Sbx.Core.Components
       }
     }
 
+    /// <summary>Rotation relative to the parent.</summary>
     public Quaternion Rotation
     {
       get
@@ -45,6 +49,7 @@ namespace Sbx.Core.Components
       }
     }
 
+    /// <summary>The node's +X axis.</summary>
     public Vector3 Right
     {
       get
@@ -55,6 +60,7 @@ namespace Sbx.Core.Components
       }
     }
 
+    /// <summary>The node's -Z axis.</summary>
     public Vector3 Forward
     {
       get
@@ -65,6 +71,7 @@ namespace Sbx.Core.Components
       }
     }
 
+    /// <summary>The node's +Y axis.</summary>
     public Vector3 Up
     {
       get
@@ -75,6 +82,7 @@ namespace Sbx.Core.Components
       }
     }
 
+    /// <summary>Scale relative to the parent.</summary>
     public Vector3 Scale
     {
       get
@@ -89,33 +97,43 @@ namespace Sbx.Core.Components
       }
     }
 
+    /// <summary>Turns the node to face a point.</summary>
+    /// <param name="target">The point.</param>
     public void LookAt(Vector3 target)
     {
       unsafe { InternalCalls.Transform_LookAt(UUID, &target); }
     }
 
+    /// <inheritdoc/>
     public override bool Equals(object? obj) {
       return obj is Transform other && Equals(other);
     }
 
-		// Null-checked -- this is what "transform != null" (a plain reference null-check, not a value
-		// comparison) actually calls via operator!= below, and Transform is a reference type (a
-		// Component subclass), so a null "other" here is an expected, ordinary case, not a bug.
+    /// <inheritdoc/>
 		public bool Equals(Transform? other)     {
       if (other is null) { return false; }
       return Position == other.Position && Rotation == other.Rotation && Scale == other.Scale;
     }
 
+    /// <inheritdoc/>
 		public override int GetHashCode()     {
       return (Position, Rotation, Scale).GetHashCode();
     }
 
+    /// <summary>Whether both refer to the same node's transform, or both are null.</summary>
+    /// <param name="left">Left value.</param>
+    /// <param name="right">Right value.</param>
+    /// <returns>True if so.</returns>
 		public static bool operator ==(Transform? left, Transform? right)     {
       if (ReferenceEquals(left, right)) { return true; }
       if (left is null || right is null) { return false; }
       return left.Equals(right);
     }
 
+    /// <summary>The negation of the equality operator.</summary>
+    /// <param name="left">Left value.</param>
+    /// <param name="right">Right value.</param>
+    /// <returns>True if they differ.</returns>
 		public static bool operator !=(Transform? left, Transform? right)     {
       return !(left == right);
     }

@@ -7,8 +7,11 @@ namespace Sbx.Core.Attributes
   [AttributeUsage(AttributeTargets.Field)]
   public class TooltipAttribute : Attribute
   {
+    /// <summary>The help text.</summary>
     public string Text { get; set; }
 
+    /// <summary>Creates a tooltip.</summary>
+    /// <param name="text">The help text.</param>
     public TooltipAttribute(string text)
     {
       Text = text;

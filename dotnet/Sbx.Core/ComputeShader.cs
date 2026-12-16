@@ -6,18 +6,11 @@ using Sbx.Managed.Interop;
 namespace Sbx.Core
 {
 
-  /**
-   * A compute shader from a project-relative .slang path with a `[shader("compute")] compute_main`
-   * entry point and a `[[vk::push_constant]] ConstantBuffer<push_data>`. Parameters are set by
-   * push_data field name and type-checked against the field via reflection, so field order doesn't
-   * matter. Texture/sampler fields use the handle types from `#include <script_compute.slang>`;
-   * buffer fields are plain pointers. A sampler_handle field left unset gets a clamp-to-edge linear
-   * sampler. Every other field must be set before the first Dispatch; values persist across
-   * dispatches.
-   *
-   * Setters throw on an unknown field, a type mismatch, or a buffer whose element size differs
-   * from the pointee's stride; the log has the details.
-   */
+  /// <summary>
+  /// A compute shader from a project relative .slang file with a compute_main entry point and a push_data constant buffer.
+  /// Parameters are set by push_data field name and type checked against it.
+  /// Every field except samplers must be set before the first Dispatch, and values persist across dispatches.
+  /// </summary>
   public sealed class ComputeShader : IDisposable
   {
 
@@ -36,6 +29,7 @@ namespace Sbx.Core
 
     internal ulong Id => _id != 0 ? _id : throw new ObjectDisposedException(nameof(ComputeShader));
 
+    /// <summary>The shader's path.</summary>
     public string Path { get; }
 
     private ComputeShader(ulong id, string path)
@@ -44,7 +38,9 @@ namespace Sbx.Core
       Path = path;
     }
 
-    /** Compiles and reflects the shader. Null (with the reason logged) if it's missing or doesn't compile. */
+    /// <summary>Compiles and reflects a shader.</summary>
+    /// <param name="path">Path relative to the assets directory.</param>
+    /// <returns>The shader, or null if it is missing or does not compile, see the log.</returns>
     public static ComputeShader? Load(string path)
     {
       ulong id;
@@ -55,25 +51,71 @@ namespace Sbx.Core
       return id != 0 ? new ComputeShader(id, path) : null;
     }
 
+    /// <summary>Sets a float field.</summary>
+    /// <param name="name">Field name.</param>
+    /// <param name="value">The new value.</param>
+    /// <exception cref="System.ArgumentException">Unknown field or wrong type.</exception>
+    /// <exception cref="System.ObjectDisposedException">The shader was disposed.</exception>
     public unsafe void SetFloat(string name, float value) => SetValue(name, ValueKind.Float, &value);
 
+    /// <summary>Sets an int field.</summary>
+    /// <param name="name">Field name.</param>
+    /// <param name="value">The new value.</param>
+    /// <exception cref="System.ArgumentException">Unknown field or wrong type.</exception>
+    /// <exception cref="System.ObjectDisposedException">The shader was disposed.</exception>
     public unsafe void SetInt(string name, int value) => SetValue(name, ValueKind.Int, &value);
 
+    /// <summary>Sets a uint field.</summary>
+    /// <param name="name">Field name.</param>
+    /// <param name="value">The new value.</param>
+    /// <exception cref="System.ArgumentException">Unknown field or wrong type.</exception>
+    /// <exception cref="System.ObjectDisposedException">The shader was disposed.</exception>
     public unsafe void SetUInt(string name, uint value) => SetValue(name, ValueKind.UInt, &value);
 
+    /// <summary>Sets a float2 field.</summary>
+    /// <param name="name">Field name.</param>
+    /// <param name="value">The new value.</param>
+    /// <exception cref="System.ArgumentException">Unknown field or wrong type.</exception>
+    /// <exception cref="System.ObjectDisposedException">The shader was disposed.</exception>
     public unsafe void SetVector2(string name, Vector2 value) => SetValue(name, ValueKind.Float2, &value);
 
+    /// <summary>Sets a float3 field.</summary>
+    /// <param name="name">Field name.</param>
+    /// <param name="value">The new value.</param>
+    /// <exception cref="System.ArgumentException">Unknown field or wrong type.</exception>
+    /// <exception cref="System.ObjectDisposedException">The shader was disposed.</exception>
     public unsafe void SetVector3(string name, Vector3 value) => SetValue(name, ValueKind.Float3, &value);
 
-    /** For a float4 field. */
+    /// <summary>Sets a float4 field.</summary>
+    /// <param name="name">Field name.</param>
+    /// <param name="value">The new value.</param>
+    /// <exception cref="System.ArgumentException">Unknown field or wrong type.</exception>
+    /// <exception cref="System.ObjectDisposedException">The shader was disposed.</exception>
     public unsafe void SetColor(string name, Color value) => SetValue(name, ValueKind.Float4, &value);
 
-    /** For a sampled_texture field. Gate Load()'d textures on Texture2D.IsResident first. */
+    /// <summary>
+    /// Sets a sampled_texture field.
+    /// For loaded textures wait for IsResident.
+    /// </summary>
+    /// <param name="name">Field name.</param>
+    /// <param name="texture">The texture.</param>
+    /// <exception cref="System.ArgumentException">Unknown field or wrong type.</exception>
+    /// <exception cref="System.ObjectDisposedException">The shader was disposed.</exception>
     public void SetTexture(string name, Texture texture) => SetTextureImpl(name, texture, false);
 
-    /** For a storage_texture field; the texture must come from Texture2D.CreateStorageImage. */
+    /// <summary>Sets a storage_texture field to a texture from CreateStorageImage.</summary>
+    /// <param name="name">Field name.</param>
+    /// <param name="texture">The texture.</param>
+    /// <exception cref="System.ArgumentException">Unknown field or wrong type.</exception>
+    /// <exception cref="System.ObjectDisposedException">The shader was disposed.</exception>
     public void SetStorageTexture(string name, Texture2D texture) => SetTextureImpl(name, texture, true);
 
+    /// <summary>Binds a buffer to a pointer field.</summary>
+    /// <typeparam name="T">Element type.</typeparam>
+    /// <param name="name">Field name.</param>
+    /// <param name="buffer">The buffer.</param>
+    /// <exception cref="System.ArgumentException">Unknown field or the element size differs from the stride.</exception>
+    /// <exception cref="System.ObjectDisposedException">The shader was disposed.</exception>
     public void SetBuffer<T>(string name, ComputeBuffer<T> buffer) where T : unmanaged
     {
       bool ok;
@@ -84,6 +126,7 @@ namespace Sbx.Core
       ThrowIfFailed(ok, name);
     }
 
+    /// <summary>Frees the shader.</summary>
     public void Dispose()
     {
       if (_id == 0)

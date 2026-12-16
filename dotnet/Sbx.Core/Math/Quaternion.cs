@@ -3,17 +3,24 @@ using System.Runtime.InteropServices;
 
 namespace Sbx.Core.Math
 {
+  /// <summary>A rotation as a unit quaternion.</summary>
   [StructLayout(LayoutKind.Sequential, Pack = 4)]
   public struct Quaternion : IEquatable<Quaternion>
   {
 
+    /// <summary>No rotation.</summary>
     public static readonly Quaternion Identity = new Quaternion(0, 0, 0, 1);
 
+    /// <summary>X component.</summary>
     public float X;
+    /// <summary>Y component.</summary>
     public float Y;
+    /// <summary>Z component.</summary>
     public float Z;
+    /// <summary>Scalar component.</summary>
     public float W;
 
+    /// <summary>The vector part.</summary>
     public Vector3 XYZ
     {
       get => new Vector3(X, Y, Z);
@@ -25,11 +32,17 @@ namespace Sbx.Core.Math
       }
     }
     
+    /// <summary>The opposite rotation for a unit quaternion.</summary>
     public Quaternion Conjugate
     {
       get => new Quaternion(-X, -Y, -Z, W);
     }
 
+    /// <summary>Creates a quaternion from components.</summary>
+    /// <param name="x">X component.</param>
+    /// <param name="y">Y component.</param>
+    /// <param name="z">Z component.</param>
+    /// <param name="w">W component.</param>
     public Quaternion(float x, float y, float z, float w)
     {
       X = x;
@@ -38,6 +51,9 @@ namespace Sbx.Core.Math
       W = w;
     }
 
+    /// <summary>Creates a quaternion from a vector part and a scalar part.</summary>
+    /// <param name="xyz">Vector part.</param>
+    /// <param name="w">Scalar part.</param>
     public Quaternion(Vector3 xyz, float w)
     {
       X = xyz.X;
@@ -46,6 +62,11 @@ namespace Sbx.Core.Math
       W = w;
     }
 
+    /// <summary>
+    /// Creates a rotation from Euler angles in radians.
+    /// Note that FromEulerAngles takes degrees.
+    /// </summary>
+    /// <param name="euler">Radians per axis.</param>
     public Quaternion(Vector3 euler)
     {
       Vector3 cos = Vector3.Cos(euler * 0.5f);
@@ -57,6 +78,10 @@ namespace Sbx.Core.Math
       W = cos.X * cos.Y * cos.Z + sin.X * sin.Y * sin.Z;
     }
 
+    /// <summary>Rotates a vector, or combines two rotations so that b applies first.</summary>
+    /// <param name="q">The rotation.</param>
+    /// <param name="v">The amount.</param>
+    /// <returns>The result.</returns>
 		public static Vector3 operator*(Quaternion q, Vector3 v)
 		{
 			Vector3 qv = new Vector3(q.X, q.Y, q.Z);
@@ -66,6 +91,10 @@ namespace Sbx.Core.Math
 			return v + ((uv * q.W) + uuv) * 2.0f;
 		}
 
+    /// <summary>Rotates a vector, or combines two rotations so that b applies first.</summary>
+    /// <param name="a">First value.</param>
+    /// <param name="b">Second value.</param>
+    /// <returns>The result.</returns>
 		public static Quaternion operator*(Quaternion a, Quaternion b)
 		{
 			Quaternion result = new Quaternion();
@@ -78,11 +107,20 @@ namespace Sbx.Core.Math
 			return result;
 		}
 
+    /// <summary>Dot product of two quaternions.</summary>
+    /// <param name="a">First value.</param>
+    /// <param name="b">Second value.</param>
+    /// <returns>The dot product.</returns>
     public static float Dot(Quaternion a, Quaternion b)
     {
       return a.X * b.X + a.Y * b.Y + a.Z * b.Z + a.W * b.W;
     }
 
+    /// <summary>Normalized linear blend.</summary>
+    /// <param name="a">First value.</param>
+    /// <param name="b">Second value.</param>
+    /// <param name="t">Blend factor, 0 to 1.</param>
+    /// <returns>The blend.</returns>
     public static Quaternion Lerp(Quaternion a, Quaternion b, float t)
     {
       t = t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);
@@ -110,6 +148,11 @@ namespace Sbx.Core.Math
       return result;
     }
 
+    /// <summary>Spherical blend at constant angular speed.</summary>
+    /// <param name="a">First value.</param>
+    /// <param name="b">Second value.</param>
+    /// <param name="t">Blend factor, 0 to 1.</param>
+    /// <returns>The blend.</returns>
     public static Quaternion Slerp(Quaternion a, Quaternion b, float t)
     {
       t = System.Math.Clamp(t, 0.0f, 1.0f);
@@ -148,11 +191,19 @@ namespace Sbx.Core.Math
       );
     }
 
+    /// <summary>Creates a rotation from Euler angles in degrees.</summary>
+    /// <param name="euler">Pitch, yaw and roll in degrees.</param>
+    /// <returns>The rotation.</returns>
     public static Quaternion FromEulerAngles(Vector3 euler)
     {
       return FromEulerAngles(euler.X, euler.Y, euler.Z);
     }
 
+    /// <summary>Creates a rotation from pitch, yaw and roll in degrees.</summary>
+    /// <param name="pitch">Rotation about X in degrees.</param>
+    /// <param name="yaw">Rotation about Y in degrees.</param>
+    /// <param name="roll">Rotation about Z in degrees.</param>
+    /// <returns>The rotation.</returns>
     public static Quaternion FromEulerAngles(float pitch, float yaw, float roll)
     {
       float p = Angle.ToRadians(pitch * 0.5f);
@@ -174,6 +225,8 @@ namespace Sbx.Core.Math
       );
     }
 
+    /// <summary>The rotation as Euler angles in degrees.</summary>
+    /// <returns>Pitch, yaw and roll.</returns>
     public Vector3 EulerAngles()
     {
       Vector3 angles;
@@ -200,6 +253,10 @@ namespace Sbx.Core.Math
       return angles;
     }
 
+    /// <summary>A rotation about an axis.</summary>
+    /// <param name="axis">The rotation axis.</param>
+    /// <param name="angle">The angle in radians.</param>
+    /// <returns>The rotation.</returns>
     public static Quaternion FromAxisAngle(Vector3 axis, float angle)
     {
       axis = axis.Normalized();
@@ -215,6 +272,7 @@ namespace Sbx.Core.Math
       );
     }
 
+    /// <summary>Scales the quaternion to unit length.</summary>
     public void Normalize()
     {
       float mag = MathF.Sqrt(X * X + Y * Y + Z * Z + W * W);
@@ -228,26 +286,37 @@ namespace Sbx.Core.Math
       }
     }
 
+    /// <inheritdoc/>
     public override int GetHashCode()
     {
       return (W, X, Y, Z).GetHashCode();
     }
 
+    /// <inheritdoc/>
 		public override bool Equals(object obj) 
     {
       return obj is Quaternion other && Equals(other);
     }
 
+    /// <inheritdoc/>
 		public bool Equals(Quaternion right) 
     {
       return X == right.X && Y == right.Y && Z == right.Z && W == right.W;
     }
 
+    /// <summary>Component wise equality.</summary>
+    /// <param name="left">Left operand.</param>
+    /// <param name="right">Right operand.</param>
+    /// <returns>True if equal.</returns>
 		public static bool operator==(Quaternion left, Quaternion right) 
     {
       return left.Equals(right);
     }
     
+    /// <summary>Component wise inequality.</summary>
+    /// <param name="left">Left operand.</param>
+    /// <param name="right">Right operand.</param>
+    /// <returns>True if different.</returns>
 		public static bool operator!=(Quaternion left, Quaternion right) 
     {
       return !(left == right);

@@ -4,17 +4,20 @@ using Sbx.Core.Math;
 namespace Sbx.Core.Physics
 {
 
+  /// <summary>How a fast body is checked for collisions.</summary>
   public enum CollisionDetectionMode : uint
   {
-    /** Overlaps are found after moving; fast bodies can pass through thin geometry. */
+    /// <summary>Overlaps are found after moving; fast bodies can pass through thin geometry.</summary>
     Discrete = 0,
-    /** Fast dynamic bodies are swept against static geometry each step and stopped at the first hit. */
+    /// <summary>Fast dynamic bodies are swept against static geometry each step and stopped at the first hit.</summary>
     Continuous = 1,
   }
 
+  /// <summary>Lets the physics simulation move a node.</summary>
   public class Rigidbody : Component
   {
 
+    /// <summary>In world units per second.</summary>
     public Vector3 LinearVelocity
     {
       get
@@ -29,6 +32,7 @@ namespace Sbx.Core.Physics
       }
     }
 
+    /// <summary>In radians per second.</summary>
     public Vector3 AngularVelocity
     {
       get
@@ -43,7 +47,7 @@ namespace Sbx.Core.Physics
       }
     }
 
-    /** 0 reads back as infinite/immovable (a static or kinematic body) -- matches the engine's own rigidbody::inverse_mass convention. */
+    /// <summary>In kilograms. 0 means immovable, which is what static and kinematic bodies report.</summary>
     public float Mass
     {
       get
@@ -58,13 +62,14 @@ namespace Sbx.Core.Physics
       }
     }
 
-    /** Use Continuous for bullets and other fast, small bodies that must not tunnel through walls. */
+    /// <summary>Use Continuous for bullets and other fast, small bodies that must not tunnel through walls.</summary>
     public CollisionDetectionMode CollisionDetection
     {
       get { unsafe { return (CollisionDetectionMode)InternalCalls.Rigidbody_GetCollisionDetection(UUID); } }
       set { unsafe { InternalCalls.Rigidbody_SetCollisionDetection(UUID, (uint)value); } }
     }
 
+    /// <summary>Multiplies gravity for this body, 0 disables it.</summary>
     public float GravityScale
     {
       get
@@ -79,13 +84,15 @@ namespace Sbx.Core.Physics
       }
     }
 
-    /** Accumulates into this step's force_accumulator -- cleared by the solver after every fixed_update, so call this every FixedUpdate you want the force applied on. */
+    /// <summary>Adds a force for this physics step only, so call it every OnFixedUpdate it should act.</summary>
+    /// <param name="force">The force in newtons.</param>
     public void AddForce(Vector3 force)
     {
       unsafe { InternalCalls.Rigidbody_AddForce(UUID, &force); }
     }
 
-    /** Same accumulate-then-clear-each-step semantics as AddForce. */
+    /// <summary>Adds a torque for this physics step only.</summary>
+    /// <param name="torque">The torque in newton meters.</param>
     public void AddTorque(Vector3 torque)
     {
       unsafe { InternalCalls.Rigidbody_AddTorque(UUID, &torque); }

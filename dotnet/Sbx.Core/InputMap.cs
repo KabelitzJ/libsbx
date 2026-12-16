@@ -7,44 +7,57 @@ using Sbx.Managed.Interop;
 namespace Sbx.Core
 {
 
-  /** The modifiers a key or mouse button binding requires. */
+  /// <summary>The modifiers a key or mouse button binding requires.</summary>
   [System.Flags]
   public enum KeyModifiers
   {
+#pragma warning disable CS1591 // The value names are the documentation.
     None = 0,
     Shift = 1,
     Control = 2,
     Alt = 4,
     Super = 8
+#pragma warning restore CS1591
   }
 
-  /** A mouse wheel direction, bindable like a button. */
+  /// <summary>A mouse wheel direction, bindable like a button.</summary>
   public enum MouseWheel
   {
+#pragma warning disable CS1591 // The value names are the documentation.
     Up = 0,
     Down = 1,
     Left = 2,
     Right = 3
+#pragma warning restore CS1591
   }
 
-  /**
-   * An action name and its hash. Strings convert implicitly, so every query takes a name;
-   * store one in a static readonly field to hash the name only once.
-   */
+  /// <summary>
+  /// An action name and its hash. Strings convert implicitly, so every query takes a name.
+  /// Store one in a static readonly field to hash the name only once.
+  /// </summary>
   public readonly struct InputAction
   {
+    /// <summary>The action's name.</summary>
     public string Name { get; }
 
     internal ulong Hash { get; }
 
+    /// <summary>Creates a reference to the action with this name. It does not have to exist.</summary>
+    /// <param name="name">The name.</param>
+    /// <exception cref="System.ArgumentNullException">name is null.</exception>
     public InputAction(string name)
     {
       Name = name;
       Hash = HashName(name);
     }
 
+    /// <summary>Converts a name to an action reference.</summary>
+    /// <param name="name">The name.</param>
+    /// <returns>The reference.</returns>
+    /// <exception cref="System.ArgumentNullException">name is null.</exception>
     public static implicit operator InputAction(string name) => new InputAction(name);
 
+    /// <inheritdoc/>
     public override string ToString() => Name;
 
     /** The 64-bit fnv1a hash of the UTF-8 name, byte by byte as signed chars, matching the engine's action_hash. */
@@ -82,10 +95,10 @@ namespace Sbx.Core
     }
   }
 
-  /** Anything an action can be bound to. */
+  /// <summary>Anything an action can be bound to.</summary>
   public abstract class InputEvent
   {
-    /** Matches every connected gamepad. */
+    /// <summary>Matches every connected gamepad.</summary>
     public const int AnyDevice = -1;
 
     internal abstract NativeInputEvent ToNative();
@@ -103,7 +116,8 @@ namespace Sbx.Core
       };
     }
 
-    /** A short label for menus, e.g. "Ctrl+Shift+A", "Mouse Wheel Up", "Gamepad A", "Gamepad Left Stick X-". Keys use the current keyboard layout. */
+    /// <summary>A short label for menus, e.g. "Ctrl+Shift+A" or "Gamepad A". Keys use the current keyboard layout.</summary>
+    /// <returns>The label.</returns>
     public string ToDisplayString()
     {
       var native = ToNative();
@@ -112,15 +126,21 @@ namespace Sbx.Core
       return displayStringUtf8.ToString();
     }
 
+    /// <inheritdoc/>
     public override string ToString() => ToDisplayString();
   }
 
-  /** A key by its physical (US layout) position, with the modifiers that must be held. */
+  /// <summary>A key by its physical (US layout) position, with the modifiers that must be held.</summary>
   public sealed class InputEventKey : InputEvent
   {
+    /// <summary>The key.</summary>
     public KeyCode Key { get; }
+    /// <summary>Modifiers that must be held.</summary>
     public KeyModifiers Modifiers { get; }
 
+    /// <summary>Creates a key binding.</summary>
+    /// <param name="key">The key.</param>
+    /// <param name="modifiers">Modifiers that must be held.</param>
     public InputEventKey(KeyCode key, KeyModifiers modifiers = KeyModifiers.None)
     {
       Key = key;
@@ -130,12 +150,17 @@ namespace Sbx.Core
     internal override NativeInputEvent ToNative() => new NativeInputEvent(0, (int)Key, (int)Modifiers);
   }
 
-  /** A mouse button with the modifiers that must be held. */
+  /// <summary>A mouse button with the modifiers that must be held.</summary>
   public sealed class InputEventMouseButton : InputEvent
   {
+    /// <summary>The button.</summary>
     public MouseButton Button { get; }
+    /// <summary>Modifiers that must be held.</summary>
     public KeyModifiers Modifiers { get; }
 
+    /// <summary>Creates a mouse button binding.</summary>
+    /// <param name="button">The button.</param>
+    /// <param name="modifiers">Modifiers that must be held.</param>
     public InputEventMouseButton(MouseButton button, KeyModifiers modifiers = KeyModifiers.None)
     {
       Button = button;
@@ -145,12 +170,17 @@ namespace Sbx.Core
     internal override NativeInputEvent ToNative() => new NativeInputEvent(1, (int)Button, (int)Modifiers);
   }
 
-  /** A mouse wheel direction with the modifiers that must be held; pressed for the frames the wheel turns that way. */
+  /// <summary>A mouse wheel direction with the modifiers that must be held. Pressed for the frames the wheel turns that way.</summary>
   public sealed class InputEventMouseWheel : InputEvent
   {
+    /// <summary>The wheel direction.</summary>
     public MouseWheel Direction { get; }
+    /// <summary>Modifiers that must be held.</summary>
     public KeyModifiers Modifiers { get; }
 
+    /// <summary>Creates a wheel binding.</summary>
+    /// <param name="direction">The wheel direction.</param>
+    /// <param name="modifiers">Modifiers that must be held.</param>
     public InputEventMouseWheel(MouseWheel direction, KeyModifiers modifiers = KeyModifiers.None)
     {
       Direction = direction;
@@ -160,12 +190,17 @@ namespace Sbx.Core
     internal override NativeInputEvent ToNative() => new NativeInputEvent(2, (int)Direction, (int)Modifiers);
   }
 
-  /** A gamepad button on one gamepad, or on any with AnyDevice. */
+  /// <summary>A gamepad button on one gamepad, or on any with AnyDevice.</summary>
   public sealed class InputEventGamepadButton : InputEvent
   {
+    /// <summary>The button.</summary>
     public GamepadButton Button { get; }
+    /// <summary>The gamepad slot, or AnyDevice.</summary>
     public int Device { get; }
 
+    /// <summary>Creates a gamepad button binding.</summary>
+    /// <param name="button">The button.</param>
+    /// <param name="device">The gamepad slot, or AnyDevice.</param>
     public InputEventGamepadButton(GamepadButton button, int device = AnyDevice)
     {
       Button = button;
@@ -175,13 +210,20 @@ namespace Sbx.Core
     internal override NativeInputEvent ToNative() => new NativeInputEvent(3, (int)Button, device: Device);
   }
 
-  /** One direction (1 or -1) of a gamepad axis on one gamepad, or on any with AnyDevice. */
+  /// <summary>One direction of a gamepad axis on one gamepad, or on any with AnyDevice.</summary>
   public sealed class InputEventGamepadMotion : InputEvent
   {
+    /// <summary>The axis.</summary>
     public GamepadAxis Axis { get; }
+    /// <summary>Which side of the axis, 1 or -1.</summary>
     public float Direction { get; }
+    /// <summary>The gamepad slot, or AnyDevice.</summary>
     public int Device { get; }
 
+    /// <summary>Creates a gamepad axis binding.</summary>
+    /// <param name="axis">The axis.</param>
+    /// <param name="direction">Negative values mean -1, everything else 1.</param>
+    /// <param name="device">The gamepad slot, or AnyDevice.</param>
     public InputEventGamepadMotion(GamepadAxis axis, float direction, int device = AnyDevice)
     {
       Axis = axis;
@@ -192,32 +234,43 @@ namespace Sbx.Core
     internal override NativeInputEvent ToNative() => new NativeInputEvent(4, (int)Axis, device: Device, direction: Direction);
   }
 
-  /**
-   * The running game's actions. Changes here don't touch the project; SaveOverrides keeps them
-   * for the player in input.yaml, and LoadOverrides applies them again on the next run.
-   */
+  /// <summary>
+  /// The running game's input actions. Changes here do not touch the project.
+  /// SaveOverrides keeps them for the player in input.yaml, and LoadOverrides applies them again on the next run.
+  /// </summary>
   public static class InputMap
   {
+    /// <summary>The deadzone of a new action.</summary>
     public const float DefaultDeadzone = 0.2f;
 
-    /** Adds an action with no events; false if one with that name exists. */
+    /// <summary>Adds an action with no events.</summary>
+    /// <param name="name">The action's name.</param>
+    /// <param name="deadzone">Its deadzone, 0 to 1.</param>
+    /// <returns>False if an action with that name exists.</returns>
     public static bool AddAction(string name, float deadzone = DefaultDeadzone)
     {
       var nameUtf8 = new Utf8Arg(name, stackalloc byte[Utf8Arg.StackSize]);
       unsafe { return InternalCalls.InputMap_AddAction(nameUtf8.View, deadzone); }
     }
 
+    /// <summary>Removes an action.</summary>
+    /// <param name="action">The action, by name.</param>
+    /// <returns>False if there is no such action.</returns>
     public static bool EraseAction(InputAction action)
     {
       unsafe { return InternalCalls.InputMap_EraseAction(action.Hash); }
     }
 
+    /// <summary>Whether the action exists.</summary>
+    /// <param name="action">The action, by name.</param>
+    /// <returns>True if it does.</returns>
     public static bool HasAction(InputAction action)
     {
       unsafe { return InternalCalls.InputMap_HasAction(action.Hash); }
     }
 
-    /** Every action's name, in project order. */
+    /// <summary>Lists the actions.</summary>
+    /// <returns>Every action's name, in project order.</returns>
     public static string[] GetActions()
     {
       unsafe
@@ -237,24 +290,37 @@ namespace Sbx.Core
       }
     }
 
-    /** Binds an event; false if the action doesn't exist or already has it. */
+    /// <summary>Binds an event to an action.</summary>
+    /// <param name="action">The action, by name.</param>
+    /// <param name="inputEvent">The event.</param>
+    /// <returns>False if the action does not exist or already has the event.</returns>
     public static bool ActionAddEvent(InputAction action, InputEvent inputEvent)
     {
       var native = inputEvent.ToNative();
       unsafe { return InternalCalls.InputMap_ActionAddEvent(action.Hash, &native); }
     }
 
+    /// <summary>Unbinds one event.</summary>
+    /// <param name="action">The action, by name.</param>
+    /// <param name="inputEvent">The event.</param>
+    /// <returns>False if nothing was removed.</returns>
     public static bool ActionEraseEvent(InputAction action, InputEvent inputEvent)
     {
       var native = inputEvent.ToNative();
       unsafe { return InternalCalls.InputMap_ActionEraseEvent(action.Hash, &native); }
     }
 
+    /// <summary>Unbinds all events of an action.</summary>
+    /// <param name="action">The action, by name.</param>
+    /// <returns>False if there is no such action.</returns>
     public static bool ActionEraseEvents(InputAction action)
     {
       unsafe { return InternalCalls.InputMap_ActionEraseEvents(action.Hash); }
     }
 
+    /// <summary>Lists an action's bindings.</summary>
+    /// <param name="action">The action, by name.</param>
+    /// <returns>The bound events, empty if there is no such action.</returns>
     public static InputEvent[] ActionGetEvents(InputAction action)
     {
       unsafe
@@ -276,29 +342,38 @@ namespace Sbx.Core
       }
     }
 
+    /// <summary>Sets an action's deadzone.</summary>
+    /// <param name="action">The action, by name.</param>
+    /// <param name="deadzone">0 to 1.</param>
+    /// <returns>False if there is no such action.</returns>
     public static bool ActionSetDeadzone(InputAction action, float deadzone)
     {
       unsafe { return InternalCalls.InputMap_ActionSetDeadzone(action.Hash, deadzone); }
     }
 
+    /// <summary>An action's deadzone.</summary>
+    /// <param name="action">The action, by name.</param>
+    /// <returns>The deadzone.</returns>
     public static float ActionGetDeadzone(InputAction action)
     {
       unsafe { return InternalCalls.InputMap_ActionGetDeadzone(action.Hash); }
     }
 
-    /** Drops runtime changes and reloads the project's actions. */
+    /// <summary>Drops runtime changes and reloads the project's actions.</summary>
     public static void LoadFromProjectSettings()
     {
       unsafe { InternalCalls.InputMap_LoadFromProjectSettings(); }
     }
 
-    /** Writes the running actions to the player's input.yaml. */
+    /// <summary>Writes the running actions to the player's input.yaml.</summary>
+    /// <returns>True on success.</returns>
     public static bool SaveOverrides()
     {
       unsafe { return InternalCalls.InputMap_SaveOverrides(); }
     }
 
-    /** Applies the player's input.yaml over the running actions; false if there is none. */
+    /// <summary>Applies the player's input.yaml over the running actions.</summary>
+    /// <returns>False if there is none.</returns>
     public static bool LoadOverrides()
     {
       unsafe { return InternalCalls.InputMap_LoadOverrides(); }

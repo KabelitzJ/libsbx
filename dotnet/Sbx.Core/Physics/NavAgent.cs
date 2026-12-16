@@ -4,27 +4,39 @@ using Sbx.Core.Math;
 namespace Sbx.Core.Physics
 {
 
+  /// <summary>What a nav agent is doing.</summary>
   public enum NavAgentState
   {
+    /// <summary>Not walking.</summary>
     Idle,
+    /// <summary>Walking to its destination.</summary>
     Moving,
+    /// <summary>No path to the destination was found.</summary>
     TargetUnreachable
   }
 
+  /// <summary>Walks a node over the baked navmesh and avoids other agents.</summary>
   public class NavAgent : Component
   {
 
-    /** Finds a path over the baked navmesh and starts walking there -- see NavMesh.Bake. Returns false if there's no navmesh yet, or no path was found. */
+    /// <summary>
+    /// Finds a path over the baked navmesh and starts walking there: see NavMesh.Bake.
+    /// Returns false if there's no navmesh yet, or no path was found.
+    /// </summary>
+    /// <param name="target">Where to walk.</param>
+    /// <returns>False if there is no navmesh yet or no path.</returns>
     public bool SetDestination(Vector3 target)
     {
       unsafe { return InternalCalls.NavAgent_SetDestination(UUID, &target); }
     }
 
+    /// <summary>What the agent is doing.</summary>
     public NavAgentState State
     {
       get { unsafe { return (NavAgentState)InternalCalls.NavAgent_GetState(UUID); } }
     }
 
+    /// <summary>Current velocity in world units per second.</summary>
     public Vector3 Velocity
     {
       get
@@ -35,7 +47,7 @@ namespace Sbx.Core.Physics
       }
     }
 
-    /** Straight-line distance from the agent's current position to its current destination. */
+    /// <summary>Straight-line distance from the agent's current position to its current destination.</summary>
     public float RemainingDistance
     {
       get
@@ -46,6 +58,7 @@ namespace Sbx.Core.Physics
       }
     }
 
+    /// <summary>Agent radius used for avoidance.</summary>
     public float Radius
     {
       get
@@ -60,7 +73,7 @@ namespace Sbx.Core.Physics
       }
     }
 
-    /** Used to vertically cull crowd neighbors -- two agents whose height gap exceeds half the sum of their heights are never treated as colliding, even if close in X/Z (e.g. one on a ramp above the other). */
+    /// <summary>Used to vertically cull crowd neighbors: two agents whose height gap exceeds half the sum of their heights are never treated as colliding, even if close in X/Z (e.g. one on a ramp above the other).</summary>
     public float Height
     {
       get
@@ -75,7 +88,7 @@ namespace Sbx.Core.Physics
       }
     }
 
-    /** How far above the sampled navmesh surface this node's own pivot should sit -- half the height for a capsule centered on its own origin, 0 for a foot-pivoted model. */
+    /// <summary>How far above the sampled navmesh surface this node's own pivot should sit: half the height for a capsule centered on its own origin, 0 for a foot-pivoted model.</summary>
     public float BaseOffset
     {
       get
@@ -90,6 +103,7 @@ namespace Sbx.Core.Physics
       }
     }
 
+    /// <summary>Top speed in world units per second.</summary>
     public float Speed
     {
       get
@@ -104,6 +118,7 @@ namespace Sbx.Core.Physics
       }
     }
 
+    /// <summary>In world units per second squared.</summary>
     public float Acceleration
     {
       get
@@ -118,7 +133,7 @@ namespace Sbx.Core.Physics
       }
     }
 
-    /** Whether the agent turns its node to face where it walks (its -Z axis); turn it off to turn the node from a script. */
+    /// <summary>Whether the agent turns its node to face where it walks (its -Z axis); turn it off to turn the node from a script.</summary>
     public bool UpdateRotation
     {
       get { unsafe { return InternalCalls.NavAgent_GetUpdateRotation(UUID); } }

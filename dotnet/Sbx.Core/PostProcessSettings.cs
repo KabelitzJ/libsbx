@@ -3,100 +3,118 @@ using Sbx.Core.Math;
 
 namespace Sbx.Core
 {
+  /// <summary>Distance or screen band.</summary>
   public enum DepthOfFieldMode : uint
   {
-    /** Sharp around FocusDistance from the camera. */
+    /// <summary>Sharp around FocusDistance from the camera.</summary>
     Distance = 0,
-    /** Sharp in a horizontal band of the screen (tilt-shift), independent of depth. */
+    /// <summary>Sharp in a horizontal band of the screen (tilt-shift), independent of depth.</summary>
     ScreenBand = 1,
   }
 
+  /// <summary>Screen space anti-aliasing.</summary>
   public enum AntiAliasingMode : uint
   {
+    /// <summary>No anti-aliasing.</summary>
     None = 0,
-    /** Smooths every edge on screen, including shader and alpha-cutout ones, at the cost of some sharpness. Combines with RenderSettings.MsaaSamples. */
+    /// <summary>
+    /// Smooths every edge on screen, including shader and alpha-cutout ones, at the cost of some sharpness.
+    /// Combines with RenderSettings.MsaaSamples.
+    /// </summary>
     Fxaa = 1,
   }
 
-  /**
-   * A camera's post processing (Camera.PostProcess) -- everything the renderer does to its
-   * lit image before the UI. A copy: read it, change fields, assign it back. Every effect is off or
-   * neutral by default; see scenes::post_process_settings for what each one does.
-   *
-   * Mirrors scripting::post_process_data field for field (bools and enums are uints there, the
-   * lookup table a texture uuid -- hence the private backing fields).
-   */
+  /// <summary>
+  /// A camera's post processing, everything between the lit image and the UI.
+  /// It is a copy: read it, change fields and assign it back.
+  /// Every effect is off or neutral by default.
+  /// </summary>
   [StructLayout(LayoutKind.Sequential)]
   public struct PostProcessSettings
   {
-    /** EV stops, applied as exp2(Exposure) before tonemapping; 0 = unchanged. */
+    /// <summary>EV stops, applied as exp2(Exposure) before tonemapping; 0 = unchanged.</summary>
     public float Exposure;
 
     private uint _bloomEnabled;
+    /// <summary>Strength of the glow around bright areas.</summary>
     public float BloomIntensity;
+    /// <summary>Brightness above which pixels bloom.</summary>
     public float BloomThreshold;
+    /// <summary>Softness of the threshold.</summary>
     public float BloomKnee;
 
     private uint _depthOfFieldEnabled;
     private uint _depthOfFieldMode;
-    /** Distance mode: world units from the camera where it's sharpest. */
+    /// <summary>Distance mode: world units from the camera where it's sharpest.</summary>
     public float FocusDistance;
-    /** Distance mode: depth of the sharp zone (world units); the blur ramps in over as much again. */
+    /// <summary>Distance mode: depth of the sharp zone (world units); the blur ramps in over as much again.</summary>
     public float FocusRange;
-    /** Screen band mode: the sharp band's centre, as a fraction of the screen height from the top. */
+    /// <summary>Screen band mode: the sharp band's centre, as a fraction of the screen height from the top.</summary>
     public float BandCenter;
-    /** Screen band mode: the sharp band's height (fraction of the screen); the blur ramps in over as much again. */
+    /// <summary>Screen band mode: the sharp band's height (fraction of the screen); the blur ramps in over as much again.</summary>
     public float BandHeight;
-    /** Full blur radius, as a fraction of the screen height. */
+    /// <summary>Full blur radius, as a fraction of the screen height.</summary>
     public float MaxBlur;
-    /** Taps per pixel (1..64): quality vs cost. */
+    /// <summary>Taps per pixel (1..64): quality vs cost.</summary>
     public uint BlurSamples;
 
     private ulong _lut;
+    /// <summary>0 ignores the lookup table, 1 applies it fully.</summary>
     public float LutContribution;
+    /// <summary>Contrast adjustment.</summary>
     public float Contrast;
+    /// <summary>Saturation adjustment.</summary>
     public float Saturation;
 
     private uint _ambientOcclusionEnabled;
-    /** World units: how far away geometry still darkens a point. */
+    /// <summary>World units: how far away geometry still darkens a point.</summary>
     public float AmbientOcclusionRadius;
+    /// <summary>Strength of the darkening.</summary>
     public float AmbientOcclusionIntensity;
-    /** Hemisphere samples per (half-resolution) pixel, 1..32. */
+    /// <summary>Hemisphere samples per (half-resolution) pixel, 1..32.</summary>
     public uint AmbientOcclusionSamples;
 
     private uint _antiAliasing;
 
+    /// <summary>The anti-aliasing mode.</summary>
     public AntiAliasingMode AntiAliasing
     {
       get => (AntiAliasingMode)_antiAliasing;
       set => _antiAliasing = (uint)value;
     }
 
+    /// <summary>Whether ambient occlusion is on.</summary>
     public bool AmbientOcclusionEnabled
     {
       get => _ambientOcclusionEnabled != 0;
       set => _ambientOcclusionEnabled = value ? 1u : 0u;
     }
 
+    /// <summary>Whether bloom is on.</summary>
     public bool BloomEnabled
     {
       get => _bloomEnabled != 0;
       set => _bloomEnabled = value ? 1u : 0u;
     }
 
+    /// <summary>Whether depth of field is on.</summary>
     public bool DepthOfFieldEnabled
     {
       get => _depthOfFieldEnabled != 0;
       set => _depthOfFieldEnabled = value ? 1u : 0u;
     }
 
+    /// <summary>Distance or screen band.</summary>
     public DepthOfFieldMode DepthOfFieldMode
     {
       get => (DepthOfFieldMode)_depthOfFieldMode;
       set => _depthOfFieldMode = (uint)value;
     }
 
-    /** Colour grading lookup table (a size*size x size strip), or null for none. Always used unorm, however it was loaded. */
+    /// <summary>
+    /// Colour grading lookup table (a size*size x size strip), or null for none.
+    /// Always used unorm, however it was loaded.
+    /// </summary>
     public Texture? Lut
     {
       get => _lut != 0 ? Texture2D.FromHandle(_lut) as Texture2D : null;

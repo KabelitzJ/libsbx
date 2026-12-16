@@ -7,11 +7,16 @@ namespace Sbx.Core.Attributes
   [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
   public class InspectorAttribute : Attribute
   {
+    /// <summary>Label shown instead of the field name.</summary>
     public string DisplayName { get; set; } = "";
+    /// <summary>Shows the field disabled.</summary>
     public bool IsReadOnly { get; set; } = false;
 
+    /// <summary>Creates the attribute without a label.</summary>
     public InspectorAttribute() { }
 
+    /// <summary>Creates the attribute with a label.</summary>
+    /// <param name="displayName">The label.</param>
     public InspectorAttribute(string displayName)
     {
       DisplayName = displayName;

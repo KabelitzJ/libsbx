@@ -4,8 +4,10 @@ using Sbx.Managed.Interop;
 namespace Sbx.Core
 {
 
+  /// <summary>A mouse button.</summary>
   public enum MouseButton
   {
+#pragma warning disable CS1591 // The value names are the documentation.
     Button0 = 0,
     Button1 = 1,
     Button2 = 2,
@@ -15,10 +17,13 @@ namespace Sbx.Core
     Left = Button0,
     Right = Button1,
     Middle = Button2
+#pragma warning restore CS1591
   }
 
+  /// <summary>A keyboard key, by its physical (US layout) position. Use Input.GetKeyLabel for the label in the player's layout.</summary>
   public enum KeyCode
   {
+#pragma warning disable CS1591 // The value names are the documentation.
     Space = 32,
     Apostrophe = 39, // '
     Comma = 44,      // ,
@@ -149,21 +154,28 @@ namespace Sbx.Core
     RightAlt = 346,
     RightSuper = 347,
     Menu = 348
+#pragma warning restore CS1591
   }
 
-  /** How the window shows and constrains the cursor. */
+  /// <summary>How the window shows and constrains the cursor.</summary>
   public enum MouseMode : byte
   {
+    /// <summary>Shown and free.</summary>
     Visible = 0,
+    /// <summary>Invisible over the window, but free.</summary>
     Hidden = 1,
+    /// <summary>Hidden and locked, for mouse look. Read <see cref="Input.MouseDelta"/>.</summary>
     Captured = 2,
+    /// <summary>Shown and kept inside the window.</summary>
     Confined = 3,
+    /// <summary>Hidden and kept inside the window.</summary>
     ConfinedHidden = 4
   }
 
-  /** A gamepad button in the standard (SDL) layout. */
+  /// <summary>A gamepad button in the standard (SDL) layout.</summary>
   public enum GamepadButton
   {
+#pragma warning disable CS1591 // The value names are the documentation.
     A = 0,
     B = 1,
     X = 2,
@@ -179,54 +191,83 @@ namespace Sbx.Core
     DpadRight = 12,
     DpadDown = 13,
     DpadLeft = 14
+#pragma warning restore CS1591
   }
 
-  /** A gamepad axis in the standard (SDL) layout. */
+  /// <summary>A gamepad axis in the standard (SDL) layout.</summary>
   public enum GamepadAxis
   {
+#pragma warning disable CS1591 // The value names are the documentation.
     LeftX = 0,
     LeftY = 1,
     RightX = 2,
     RightY = 3,
     TriggerLeft = 4,
     TriggerRight = 5
+#pragma warning restore CS1591
   }
 
+  /// <summary>
+  /// Keyboard, mouse, gamepad and input action queries.
+  /// Prefer actions from the project's input map over raw keys.
+  /// Also note: IsXxxPressed means "went down this frame" and IsXxxDown means "is held".
+  /// Raw presses and releases last one frame, so OnFixedUpdate can miss them or see them twice: use the action queries there.
+  /// </summary>
   public static class Input
   {
-    /** The number of gamepad slots; device ids run from 0 to GamepadCount - 1. */
+    /// <summary>The number of gamepad slots. Device ids run from 0 to GamepadCount - 1.</summary>
     public const int GamepadCount = 16;
 
+    /// <summary>Whether the key went down this frame. False while the keyboard belongs to the editor or UI.</summary>
+    /// <param name="keycode">The key, by its physical (US layout) position.</param>
+    /// <returns>True if so.</returns>
 		public static bool IsKeyPressed(KeyCode keycode)
 		{
 			unsafe { return InternalCalls.Input_IsKeyPressed(keycode); }
 		}
 
+    /// <summary>Whether the key is held. False while the keyboard belongs to the editor or UI.</summary>
+    /// <param name="keycode">The key, by its physical (US layout) position.</param>
+    /// <returns>True if so.</returns>
 		public static bool IsKeyDown(KeyCode keycode)
 		{
 			unsafe { return InternalCalls.Input_IsKeyDown(keycode); }
 		}
 
+    /// <summary>Whether the key went up this frame. False while the keyboard belongs to the editor or UI.</summary>
+    /// <param name="keycode">The key, by its physical (US layout) position.</param>
+    /// <returns>True if so.</returns>
 		public static bool IsKeyReleased(KeyCode keycode)
 		{
 			unsafe { return InternalCalls.Input_IsKeyReleased(keycode); }
 		}
 
+    /// <summary>Whether the mouse button went down this frame. False while the mouse belongs to the editor or UI.</summary>
+    /// <param name="button">The mouse button.</param>
+    /// <returns>True if so.</returns>
 		public static bool IsMouseButtonPressed(MouseButton button)
 		{
 			unsafe { return InternalCalls.Input_IsMouseButtonPressed(button); }
 		}
 
+    /// <summary>Whether the mouse button is held. False while the mouse belongs to the editor or UI.</summary>
+    /// <param name="button">The mouse button.</param>
+    /// <returns>True if so.</returns>
 		public static bool IsMouseButtonDown(MouseButton button)
 		{
 			unsafe { return InternalCalls.Input_IsMouseButtonDown(button); }
 		}
 
+    /// <summary>Whether the mouse button went up this frame. False while the mouse belongs to the editor or UI.</summary>
+    /// <param name="button">The mouse button.</param>
+    /// <returns>True if so.</returns>
 		public static bool IsMouseButtonReleased(MouseButton button)
 		{
 			unsafe { return InternalCalls.Input_IsMouseButtonReleased(button); }
 		}
 
+    /// <summary>The cursor position.</summary>
+    /// <returns>The position in window pixels.</returns>
     public static Vector2 MousePosition()
     {
       Vector2 position;
@@ -234,6 +275,8 @@ namespace Sbx.Core
       return position;
     }
 
+    /// <summary>How far the wheel turned this frame.</summary>
+    /// <returns>The scroll amount, zero while the mouse belongs to the editor or UI.</returns>
     public static Vector2 ScrollDelta()
     {
       Vector2 scrollDelta;
@@ -241,7 +284,8 @@ namespace Sbx.Core
       return scrollDelta;
     }
 
-    /** The cursor's movement this frame in window pixels; keeps reporting movement in MouseMode.Captured. */
+    /// <summary>The cursor's movement this frame. Keeps reporting movement in MouseMode.Captured.</summary>
+    /// <returns>The movement in window pixels.</returns>
     public static Vector2 MouseDelta()
     {
       Vector2 mouseDelta;
@@ -249,7 +293,7 @@ namespace Sbx.Core
       return mouseDelta;
     }
 
-    /** Shows, hides, locks or confines the cursor. In the editor, Escape releases it while the game runs. */
+    /// <summary>Shows, hides, locks or confines the cursor. In the editor, Escape releases it while the game runs.</summary>
     public static MouseMode MouseMode
     {
       get
@@ -262,7 +306,9 @@ namespace Sbx.Core
       }
     }
 
-    /** The key's label in the current keyboard layout, for on-screen prompts. KeyCode names physical (US layout) positions. */
+    /// <summary>The key's label in the current keyboard layout, for on-screen prompts.</summary>
+    /// <param name="keycode">The key, by its physical (US layout) position.</param>
+    /// <returns>The label.</returns>
     public static string GetKeyLabel(KeyCode keycode)
     {
       var keyLabelUtf8 = new Utf8Result(stackalloc byte[Utf8Result.StackSize]);
@@ -270,12 +316,16 @@ namespace Sbx.Core
       return keyLabelUtf8.ToString();
     }
 
+    /// <summary>Whether a gamepad is connected in the slot.</summary>
+    /// <param name="device">The gamepad slot, 0 to GamepadCount - 1.</param>
+    /// <returns>True if so.</returns>
     public static bool IsGamepadConnected(int device)
     {
       unsafe { return InternalCalls.Input_IsGamepadConnected(device); }
     }
 
-    /** The device ids of every connected gamepad. */
+    /// <summary>Lists the connected gamepads.</summary>
+    /// <returns>Their device ids.</returns>
     public static int[] GetConnectedGamepads()
     {
       var devices = new System.Collections.Generic.List<int>();
@@ -291,7 +341,9 @@ namespace Sbx.Core
       return devices.ToArray();
     }
 
-    /** The gamepad's name, or an empty string if none is connected in that slot. */
+    /// <summary>The gamepad's name.</summary>
+    /// <param name="device">The gamepad slot, 0 to GamepadCount - 1.</param>
+    /// <returns>The name, or an empty string if no gamepad is in that slot.</returns>
     public static string GetGamepadName(int device)
     {
       var gamepadNameUtf8 = new Utf8Result(stackalloc byte[Utf8Result.StackSize]);
@@ -299,64 +351,103 @@ namespace Sbx.Core
       return gamepadNameUtf8.ToString();
     }
 
+    /// <summary>Whether the gamepad button went down this frame.</summary>
+    /// <param name="device">The gamepad slot, 0 to GamepadCount - 1.</param>
+    /// <param name="button">The button.</param>
+    /// <returns>True if so.</returns>
     public static bool IsGamepadButtonPressed(int device, GamepadButton button)
     {
       unsafe { return InternalCalls.Input_IsGamepadButtonPressed(device, button); }
     }
 
+    /// <summary>Whether the gamepad button is held.</summary>
+    /// <param name="device">The gamepad slot, 0 to GamepadCount - 1.</param>
+    /// <param name="button">The button.</param>
+    /// <returns>True if so.</returns>
     public static bool IsGamepadButtonDown(int device, GamepadButton button)
     {
       unsafe { return InternalCalls.Input_IsGamepadButtonDown(device, button); }
     }
 
+    /// <summary>Whether the gamepad button went up this frame.</summary>
+    /// <param name="device">The gamepad slot, 0 to GamepadCount - 1.</param>
+    /// <param name="button">The button.</param>
+    /// <returns>True if so.</returns>
     public static bool IsGamepadButtonReleased(int device, GamepadButton button)
     {
       unsafe { return InternalCalls.Input_IsGamepadButtonReleased(device, button); }
     }
 
-    /** The axis value with no deadzone: sticks -1 to 1 (positive right and down), triggers 0 to 1. */
+    /// <summary>The raw axis value, with no deadzone.</summary>
+    /// <param name="device">The gamepad slot, 0 to GamepadCount - 1.</param>
+    /// <param name="axis">The axis.</param>
+    /// <returns>Sticks: -1 to 1, positive right and down. Triggers: 0 to 1.</returns>
     public static float GetGamepadAxis(int device, GamepadAxis axis)
     {
       unsafe { return InternalCalls.Input_GetGamepadAxis(device, axis); }
     }
 
-    /** Whether the action is held. With exactMatch, a bound key or mouse button only counts with exactly its modifiers held. */
+    /// <summary>Whether the action is held.</summary>
+    /// <param name="action">The action, by name.</param>
+    /// <param name="exactMatch">Only count a bound key or mouse button with exactly its modifiers held.</param>
+    /// <returns>True if so.</returns>
     public static bool IsActionPressed(InputAction action, bool exactMatch = false)
     {
       unsafe { return InternalCalls.Input_IsActionPressed(action.Hash, exactMatch); }
     }
 
-    /** Whether the action went down this frame; asked from OnFixedUpdate, on the first fixed step after the press. */
+    /// <summary>Whether the action went down this frame. Asked from OnFixedUpdate, true on the first fixed step after the press.</summary>
+    /// <param name="action">The action, by name.</param>
+    /// <param name="exactMatch">Only count a bound key or mouse button with exactly its modifiers held.</param>
+    /// <returns>True if so.</returns>
     public static bool IsActionJustPressed(InputAction action, bool exactMatch = false)
     {
       unsafe { return InternalCalls.Input_IsActionJustPressed(action.Hash, exactMatch); }
     }
 
-    /** Whether the action went up this frame; asked from OnFixedUpdate, on the first fixed step after the release. */
+    /// <summary>Whether the action went up this frame. Asked from OnFixedUpdate, true on the first fixed step after the release.</summary>
+    /// <param name="action">The action, by name.</param>
+    /// <param name="exactMatch">Only count a bound key or mouse button with exactly its modifiers held.</param>
+    /// <returns>True if so.</returns>
     public static bool IsActionJustReleased(InputAction action, bool exactMatch = false)
     {
       unsafe { return InternalCalls.Input_IsActionJustReleased(action.Hash, exactMatch); }
     }
 
-    /** The action's strength past its deadzone, rescaled to 0 to 1; 0 or 1 for keys and buttons. */
+    /// <summary>The action's strength past its deadzone.</summary>
+    /// <param name="action">The action, by name.</param>
+    /// <param name="exactMatch">Only count a bound key or mouse button with exactly its modifiers held.</param>
+    /// <returns>0 to 1; only 0 or 1 for keys and buttons.</returns>
     public static float GetActionStrength(InputAction action, bool exactMatch = false)
     {
       unsafe { return InternalCalls.Input_GetActionStrength(action.Hash, exactMatch); }
     }
 
-    /** The action's strength with no deadzone. */
+    /// <summary>The action's strength with no deadzone.</summary>
+    /// <param name="action">The action, by name.</param>
+    /// <param name="exactMatch">Only count a bound key or mouse button with exactly its modifiers held.</param>
+    /// <returns>0 to 1.</returns>
     public static float GetActionRawStrength(InputAction action, bool exactMatch = false)
     {
       unsafe { return InternalCalls.Input_GetActionRawStrength(action.Hash, exactMatch); }
     }
 
-    /** GetActionStrength(positive) - GetActionStrength(negative). */
+    /// <summary>Two opposing actions as one axis.</summary>
+    /// <param name="negative">Action for the -1 side.</param>
+    /// <param name="positive">Action for the 1 side.</param>
+    /// <returns>Strength of positive minus strength of negative.</returns>
     public static float GetAxis(InputAction negative, InputAction positive)
     {
       unsafe { return InternalCalls.Input_GetAxis(negative.Hash, positive.Hash); }
     }
 
-    /** Four actions as a direction with a circular deadzone and a length of at most 1; a negative deadzone averages the actions' deadzones. */
+    /// <summary>Four actions as a direction with a circular deadzone, e.g. for movement.</summary>
+    /// <param name="negativeX">Action for -X.</param>
+    /// <param name="positiveX">Action for +X.</param>
+    /// <param name="negativeY">Action for -Y.</param>
+    /// <param name="positiveY">Action for +Y.</param>
+    /// <param name="deadzone">Circular deadzone; negative averages the four actions' deadzones.</param>
+    /// <returns>A vector with length at most 1.</returns>
     public static Vector2 GetVector(InputAction negativeX, InputAction positiveX, InputAction negativeY, InputAction positiveY, float deadzone = -1.0f)
     {
       Vector2 result;
@@ -364,7 +455,9 @@ namespace Sbx.Core
       return result;
     }
 
-    /** This frame's first key, mouse button, wheel turn, gamepad button or stick past half its range, for "press a key to rebind" screens. */
+    /// <summary>Gets this frame's first key, mouse button, wheel turn, gamepad button or stick past half its range, for "press a key to rebind" screens.</summary>
+    /// <param name="inputEvent">The event, or null.</param>
+    /// <returns>True if something was pressed.</returns>
     public static bool TryGetPressedEvent(out InputEvent? inputEvent)
     {
       NativeInputEvent native;
@@ -382,7 +475,9 @@ namespace Sbx.Core
       return inputEvent != null;
     }
 
-    /** Adds or replaces mappings in SDL_GameControllerDB format, one per line; true if every line parsed. */
+    /// <summary>Adds or replaces gamepad mappings.</summary>
+    /// <param name="mappings">Lines in SDL_GameControllerDB format.</param>
+    /// <returns>True if every line parsed.</returns>
     public static bool AddGamepadMappings(string mappings)
     {
       var mappingsUtf8 = new Utf8Arg(mappings, stackalloc byte[Utf8Arg.StackSize]);

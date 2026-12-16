@@ -9,59 +9,72 @@ namespace Sbx.Core.UI
   [StructLayout(LayoutKind.Sequential)]
   internal struct LayoutElementData
   {
+    /// <summary>Smallest width, negative means not set.</summary>
     public float MinWidth;
+    /// <summary>Smallest height, negative means not set.</summary>
     public float MinHeight;
+    /// <summary>Width the element wants, negative means not set.</summary>
     public float PreferredWidth;
+    /// <summary>Height the element wants, negative means not set.</summary>
     public float PreferredHeight;
+    /// <summary>Share of leftover width, negative means not set.</summary>
     public float FlexibleWidth;
+    /// <summary>Share of leftover height, negative means not set.</summary>
     public float FlexibleHeight;
+    /// <summary>Whether the parent layout group skips this element.</summary>
     public uint IgnoreLayout;
   }
 
-  /**
-   * Overrides how a parent layout group sizes this element. A negative value (the default) means
-   * "not set" -- the group falls back to the element's own content/rect. Every property reads the
-   * native component and writes the whole of it back.
-   */
+  /// <summary>
+  /// Overrides how a parent layout group sizes this element.
+  /// A negative value, the default, means the group uses the element's own content or rect.
+  /// </summary>
   public class LayoutElement : Component
   {
 
+    /// <summary>Smallest width, negative means not set.</summary>
     public float MinWidth
     {
       get => Get().MinWidth;
       set => Edit((ref LayoutElementData data) => data.MinWidth = value);
     }
 
+    /// <summary>Smallest height, negative means not set.</summary>
     public float MinHeight
     {
       get => Get().MinHeight;
       set => Edit((ref LayoutElementData data) => data.MinHeight = value);
     }
 
+    /// <summary>Width the element wants, negative means not set.</summary>
     public float PreferredWidth
     {
       get => Get().PreferredWidth;
       set => Edit((ref LayoutElementData data) => data.PreferredWidth = value);
     }
 
+    /// <summary>Height the element wants, negative means not set.</summary>
     public float PreferredHeight
     {
       get => Get().PreferredHeight;
       set => Edit((ref LayoutElementData data) => data.PreferredHeight = value);
     }
 
+    /// <summary>Share of leftover width, negative means not set.</summary>
     public float FlexibleWidth
     {
       get => Get().FlexibleWidth;
       set => Edit((ref LayoutElementData data) => data.FlexibleWidth = value);
     }
 
+    /// <summary>Share of leftover height, negative means not set.</summary>
     public float FlexibleHeight
     {
       get => Get().FlexibleHeight;
       set => Edit((ref LayoutElementData data) => data.FlexibleHeight = value);
     }
 
+    /// <summary>Whether the parent layout group skips this element.</summary>
     public bool IgnoreLayout
     {
       get => Get().IgnoreLayout != 0;

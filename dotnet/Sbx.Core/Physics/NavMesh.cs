@@ -4,15 +4,12 @@ using Sbx.Core.Math;
 namespace Sbx.Core.Physics
 {
 
-  /** Scene-wide navmesh baking/queries -- not a Component, same shape as Physics. */
+  /// <summary>Baking and queries for the navigation mesh.</summary>
   public static class NavMesh
   {
 
-    /**
-     * Bakes the navmesh from the active scene's current static geometry right now (see the
-     * native physics_module::bake_navmesh) -- replaces any previously baked navmesh. Returns
-     * false if the bake produced no usable polygons (e.g. no static colliders in the scene).
-     */
+    /// <summary>Bakes the navmesh from the active scene's static geometry, replacing any earlier one.</summary>
+    /// <returns>False if no usable polygons came out, e.g. without static colliders.</returns>
     public static bool Bake(
       float agentRadius = 0.3f,
       float agentHeight = 1.8f,
@@ -32,6 +29,7 @@ namespace Sbx.Core.Physics
       }
     }
 
+    /// <summary>Whether a navmesh has been baked.</summary>
     public static bool HasNavMesh
     {
       get
@@ -43,10 +41,10 @@ namespace Sbx.Core.Physics
       }
     }
 
-    /**
-     * The closest point on the navmesh to `point` (nearest polygon, then clamped to it).
-     * Returns false (result left as `point`) if there's no navmesh yet.
-     */
+    /// <summary>The closest point on the navmesh to a point.</summary>
+    /// <param name="point">World space point.</param>
+    /// <param name="result">The closest point, or the input point when there is no navmesh.</param>
+    /// <returns>False if there is no navmesh.</returns>
     public static bool SamplePosition(Vector3 point, out Vector3 result)
     {
       unsafe

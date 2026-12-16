@@ -3,6 +3,10 @@ using Sbx.Managed.Interop;
 namespace Sbx.Core
 {
 
+  /// <summary>
+  /// An object in a loaded scene: a name, a layer, a place in the hierarchy and a set of components.
+  /// Using a node after it was destroyed logs an error and does nothing.
+  /// </summary>
   public sealed class Node : Managed.INativeHandle
   {
     private static Dictionary<ulong, Node> _nodeCache = new Dictionary<ulong, Node>();
@@ -11,6 +15,7 @@ namespace Sbx.Core
 
     private ulong _uuid { get; }
 
+    /// <summary>The node's persistent id.</summary>
     public ulong UUID => _uuid;
 
     ulong Managed.INativeHandle.Handle => _uuid;
@@ -37,14 +42,19 @@ namespace Sbx.Core
       return node;
     }
 
+    /// <summary>Used by the engine to turn a stored id back into a node, e.g. for a Node field set in the inspector.</summary>
+    /// <param name="handle">The node's id.</param>
+    /// <returns>The node, or null for id 0.</returns>
     public static object? FromHandle(ulong handle) => Get(handle);
 
-    /** Keeps node's top-level node (with its children) alive across single-mode scene loads, like Unity's Object.DontDestroyOnLoad. */
+    /// <summary>Keeps the node's top-level node, with all its children, alive across single-mode scene loads.</summary>
+    /// <param name="node">The node.</param>
     public static void DontDestroyOnLoad(Node node)
     {
       unsafe { InternalCalls.Node_DontDestroyOnLoad(node.UUID); }
     }
 
+    /// <summary>The node's name. Names need not be unique.</summary>
     public string? Name
     {
       get
@@ -60,7 +70,8 @@ namespace Sbx.Core
       }
     }
 
-    /** Index (0-31) into the project's named layers; see LayerMask.FromLayer. */
+    /// <summary>Index of the node's layer among the project's named layers, 0 to 31. See LayerMask.FromLayer.</summary>
+    /// <exception cref="System.ArgumentOutOfRangeException">Set to a value outside 0 to 31.</exception>
     public int Layer
     {
       get
@@ -78,6 +89,9 @@ namespace Sbx.Core
       }
     }
 
+    /// <summary>Gets an engine component or a script on this node. Scripts are matched by their exact type, not by base class.</summary>
+    /// <typeparam name="T">The component or script type.</typeparam>
+    /// <returns>The component or script, or null if the node has none.</returns>
     public T? GetComponent<T>() where T : Component, new()
     {
       var componentType = typeof(T);
@@ -102,6 +116,9 @@ namespace Sbx.Core
       return component as T;
     }
 
+    /// <summary>Whether this node has the engine component. Always false for script types, use <see cref="GetComponent{T}"/> for those.</summary>
+    /// <typeparam name="T">The component or script type.</typeparam>
+    /// <returns>True if the node has the component.</returns>
     public bool HasComponent<T>() where T : Component
     {
       unsafe
@@ -110,6 +127,9 @@ namespace Sbx.Core
       }
     }
 
+    /// <summary>Whether this node has the engine component. Always false for script types.</summary>
+    /// <param name="type">The engine component type.</param>
+    /// <returns>True if the node has the component.</returns>
     public bool HasComponent(Type type)
     {
       unsafe
@@ -118,6 +138,12 @@ namespace Sbx.Core
       }
     }
 
+    /// <summary>
+    /// Adds an engine component or a script. If the node already has one of this type, returns it.
+    /// A script added while the game runs gets OnCreate before this returns.
+    /// </summary>
+    /// <typeparam name="T">The component or script type.</typeparam>
+    /// <returns>The component or script.</returns>
     public T? AddComponent<T>() where T : Component, new()
     {
       var componentType = typeof(T);
@@ -149,6 +175,9 @@ namespace Sbx.Core
       return component;
     }
 
+    /// <summary>Removes an engine component. Scripts cannot be removed this way.</summary>
+    /// <typeparam name="T">The component or script type.</typeparam>
+    /// <returns>True if a component was removed.</returns>
     public bool RemoveComponent<T>() where T : Component
 		{
 			var componentType = typeof(T);
@@ -164,6 +193,10 @@ namespace Sbx.Core
 			return removed;
 		}
 
+    /// <summary>
+    /// Destroys this node and all its children.
+    /// The destroy is deferred until the running batch of script callbacks ends (from an event callback, until the next batch), then OnDestroy runs.
+    /// </summary>
     public void Destroy()
     {
       unsafe
@@ -174,6 +207,8 @@ namespace Sbx.Core
       _nodeCache.Remove(_uuid);
     }
 
+    /// <summary>Moves this node under another one.</summary>
+    /// <param name="parent">The new parent, or null for the top level.</param>
     public void SetParent(Node? parent)
     {
       unsafe
@@ -182,7 +217,12 @@ namespace Sbx.Core
       }
     }
 
-    /** The first node with this name in any loaded scene. Searches every node, so cache the result instead of calling it every frame. */
+    /// <summary>
+    /// Finds the first node with this name in any loaded scene.
+    /// Searches every node, so cache the result instead of calling it every frame.
+    /// </summary>
+    /// <param name="name">The exact name.</param>
+    /// <returns>The node, or null if there is none.</returns>
     public static Node? Find(string name)
     {
       ulong uuid;
@@ -196,6 +236,9 @@ namespace Sbx.Core
       return Get(uuid);
     }
 
+    /// <summary>Creates an empty node in the active scene.</summary>
+    /// <param name="name">The node's name.</param>
+    /// <returns>The new node.</returns>
     public static Node? Create(string name)
     {
       ulong uuid;
@@ -209,6 +252,10 @@ namespace Sbx.Core
       return Get(uuid);
     }
 
+    /// <summary>Creates a copy of a prefab in the active scene. Its scripts get OnCreate before this returns, if the game is running.</summary>
+    /// <param name="path">Path of the prefab asset.</param>
+    /// <param name="parent">The parent for the new node, or null for the top level.</param>
+    /// <returns>The prefab's root node, or null if the prefab could not be loaded.</returns>
     public static Node? Instantiate(string path, Node? parent = null)
     {
       ulong uuid;
@@ -222,11 +269,17 @@ namespace Sbx.Core
       return Get(uuid);
     }
 
+    /// <summary>
+    /// Activates or deactivates this node. Scripts on an inactive node get no OnUpdate or OnFixedUpdate.
+    /// Only this node changes, its children keep their own state.
+    /// </summary>
+    /// <param name="active">False to deactivate.</param>
     public void SetActive(bool active)
     {
       unsafe { InternalCalls.Node_SetActive(_uuid, active); }
     }
 
+    /// <summary>Whether this node itself is active. Does not look at its parents.</summary>
     public bool IsActive
     {
       get { unsafe { return InternalCalls.Node_GetIsActive(_uuid); } }

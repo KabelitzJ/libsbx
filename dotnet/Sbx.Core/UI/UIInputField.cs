@@ -4,21 +4,28 @@ using Sbx.Managed.Interop;
 namespace Sbx.Core.UI
 {
 
-  /** Declaration order matches canvas::input_content_type. */
+  /// <summary>Which characters an input field accepts.</summary>
   public enum InputContentType : uint
   {
+    /// <summary>Any text.</summary>
     Standard,
+    /// <summary>Whole numbers.</summary>
     Integer,
+    /// <summary>Numbers with a decimal point.</summary>
     Decimal,
+    /// <summary>Letters and digits.</summary>
     Alphanumeric,
+    /// <summary>Email address characters.</summary>
     Email,
+    /// <summary>Any text, shown masked.</summary>
     Password,
   }
 
-  /** A text box: edited with the keyboard while focused; OnValueChanged, OnSubmit and OnEndEdit reach the node's scripts. */
+  /// <summary>A text box: edited with the keyboard while focused; OnValueChanged, OnSubmit and OnEndEdit reach the node's scripts.</summary>
   public class UIInputField : Component
   {
 
+    /// <summary>The field's content.</summary>
     public string? Text
     {
       get
@@ -34,7 +41,7 @@ namespace Sbx.Core.UI
       }
     }
 
-    /** Shown in the placeholder color while Text is empty. */
+    /// <summary>Shown in the placeholder color while Text is empty.</summary>
     public string? Placeholder
     {
       get
@@ -50,38 +57,42 @@ namespace Sbx.Core.UI
       }
     }
 
+    /// <summary>Which characters are accepted.</summary>
     public InputContentType ContentType
     {
       get => (InputContentType)Options.ContentType;
       set { var options = Options; options.ContentType = (uint)value; Options = options; }
     }
 
-    /** The most characters Text can hold; 0 for no limit. */
+    /// <summary>The most characters Text can hold; 0 for no limit.</summary>
     public uint CharacterLimit
     {
       get => Options.CharacterLimit;
       set { var options = Options; options.CharacterLimit = value; Options = options; }
     }
 
+    /// <summary>Whether the field accepts line breaks.</summary>
     public bool MultiLine
     {
       get => (Options.Flags & 1u) != 0;
       set => SetFlag(1u, value);
     }
 
+    /// <summary>Whether the user can edit the text.</summary>
     public bool ReadOnly
     {
       get => (Options.Flags & 2u) != 0;
       set => SetFlag(2u, value);
     }
 
+    /// <summary>Whether the field responds to input.</summary>
     public bool Interactable
     {
       get => (Options.Flags & 4u) != 0;
       set => SetFlag(4u, value);
     }
 
-    /** Whether the keyboard is editing this field; setting true focuses it with all text selected. */
+    /// <summary>Whether the keyboard is editing this field; setting true focuses it with all text selected.</summary>
     public bool IsEditing
     {
       get { unsafe { return InternalCalls.UIInputField_IsEditing(UUID); } }

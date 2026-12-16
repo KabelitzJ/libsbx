@@ -3,37 +3,29 @@ using System;
 namespace Sbx.Core
 {
 
-  /**
-   * Records compute dispatches and submits them together with a single wait:
-   *
-   *   using var commands = new ComputeCommands();
-   *   commands.Dispatch(first, groupsX, groupsY, 1);
-   *   commands.Dispatch(second, groupsX, groupsY, 1);  // sees everything `first` wrote
-   *   commands.Submit();
-   *
-   * Each Dispatch captures the shader's parameters at that moment, so the same shader can be
-   * re-dispatched with different values. After Submit, results can be sampled, read with
-   * Texture2D.ReadPixels or ComputeBuffer.GetData. Disposing without Submit discards the work.
-   *
-   * SubmitAsync doesn't block: poll IsComplete (e.g. once per Update) and only then read results.
-   * Every buffer and texture the dispatches use must stay undisposed until IsComplete is true.
-   * Disposing a still-running list waits for it. Rendering is safe without polling: every frame
-   * rendered after SubmitAsync waits on the GPU for the list to finish before its shaders run, so a
-   * material sampling a texture the list writes never sees it half-written -- which also means a
-   * long async list delays those frames on the GPU (the CPU never blocks).
-   */
+  /// <summary>
+  /// Records compute dispatches and submits them together.
+  /// Each Dispatch captures the shader's parameters at that moment.
+  /// Keep used buffers and textures alive until the work is complete.
+  /// Disposing without submitting discards the work.
+  /// </summary>
   public sealed class ComputeCommands : IDisposable
   {
     private ulong _id;
 
     private bool _submitted;
 
+    /// <summary>Creates an empty command list.</summary>
+    /// <exception cref="System.InvalidOperationException">The list cannot be created.</exception>
     public ComputeCommands()
     {
       unsafe { _id = InternalCalls.ComputeCommands_Begin(); }
     }
 
-    /** True once a SubmitAsync'd list has finished on the GPU. Never blocks. */
+    /// <summary>
+    /// True once a SubmitAsync'd list has finished on the GPU.
+    /// Never blocks.
+    /// </summary>
     public bool IsComplete
     {
       get
@@ -47,6 +39,16 @@ namespace Sbx.Core
       }
     }
 
+    /// <summary>
+    /// Records one dispatch.
+    /// It sees the writes of earlier ones.
+    /// </summary>
+    /// <param name="shader">The shader with its parameters set.</param>
+    /// <param name="groupsX">Thread groups in X.</param>
+    /// <param name="groupsY">Thread groups in Y.</param>
+    /// <param name="groupsZ">Thread groups in Z.</param>
+    /// <exception cref="System.InvalidOperationException">Already submitted, or the dispatch failed.</exception>
+    /// <exception cref="System.ObjectDisposedException">The list or a used object was disposed.</exception>
     public void Dispatch(ComputeShader shader, int groupsX, int groupsY, int groupsZ)
     {
       if (_submitted)
@@ -64,7 +66,12 @@ namespace Sbx.Core
       }
     }
 
-    /** Submits every recorded dispatch and blocks until the GPU finishes. The list can't be reused. */
+    /// <summary>
+    /// Submits and blocks until the GPU finishes.
+    /// The list cannot be reused.
+    /// </summary>
+    /// <exception cref="System.InvalidOperationException">Already submitted, or submitting failed.</exception>
+    /// <exception cref="System.ObjectDisposedException">The list or a used object was disposed.</exception>
     public void Submit()
     {
       SubmitImpl(true);
@@ -72,7 +79,12 @@ namespace Sbx.Core
       _id = 0;
     }
 
-    /** Submits every recorded dispatch without waiting -- see the class comment. */
+    /// <summary>
+    /// Submits without waiting, poll IsComplete before reading results.
+    /// Frames rendered afterwards wait for it on the GPU.
+    /// </summary>
+    /// <exception cref="System.InvalidOperationException">Already submitted, or submitting failed.</exception>
+    /// <exception cref="System.ObjectDisposedException">The list or a used object was disposed.</exception>
     public void SubmitAsync()
     {
       SubmitImpl(false);
@@ -97,6 +109,7 @@ namespace Sbx.Core
       }
     }
 
+    /// <summary>Releases the list, waiting first if it is still running.</summary>
     public void Dispose()
     {
       if (_id == 0)

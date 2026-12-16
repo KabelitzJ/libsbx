@@ -8,13 +8,23 @@ namespace Sbx.Core.Physics
   [StructLayout(LayoutKind.Sequential)]
   internal struct PhysicsShape
   {
+    /// <summary>Which shape this is.</summary>
     public uint Kind;
+    /// <summary>Sphere or capsule radius.</summary>
     public float Radius;
+    /// <summary>Half of the capsule's straight section.</summary>
     public float HalfHeight;
+    /// <summary>Half box size per axis.</summary>
     public Vector3 HalfExtents;
+    /// <summary>World space center.</summary>
     public Vector3 Position;
+    /// <summary>World space rotation.</summary>
     public Quaternion Rotation;
 
+    /// <summary>Creates a sphere.</summary>
+    /// <param name="center">Center, world space.</param>
+    /// <param name="radius">Radius in world units.</param>
+    /// <returns>The shape.</returns>
     public static PhysicsShape Sphere(Vector3 center, float radius) => new()
     {
       Kind = 0,
@@ -23,6 +33,11 @@ namespace Sbx.Core.Physics
       Rotation = Quaternion.Identity,
     };
 
+    /// <summary>Creates a box.</summary>
+    /// <param name="center">Center, world space.</param>
+    /// <param name="halfExtents">Half of the box size per axis.</param>
+    /// <param name="orientation">Rotation of the shape.</param>
+    /// <returns>The shape.</returns>
     public static PhysicsShape Box(Vector3 center, Vector3 halfExtents, Quaternion orientation) => new()
     {
       Kind = 1,
@@ -31,7 +46,12 @@ namespace Sbx.Core.Physics
       Rotation = orientation,
     };
 
-    /** height is the full height including both caps, like CharacterController.Height; the capsule's axis is its local Y. */
+    /// <summary>Creates a capsule whose axis is its local Y.</summary>
+    /// <param name="center">Center, world space.</param>
+    /// <param name="radius">Radius in world units.</param>
+    /// <param name="height">Full height including both caps.</param>
+    /// <param name="orientation">Rotation of the shape.</param>
+    /// <returns>The shape.</returns>
     public static PhysicsShape Capsule(Vector3 center, float radius, float height, Quaternion orientation) => new()
     {
       Kind = 2,

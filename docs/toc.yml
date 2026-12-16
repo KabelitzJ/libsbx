@@ -1,0 +1,6 @@
+- name: Manual
+  href: manual/
+- name: Scripting API
+  href: _api/
+- name: C++ Reference
+  href: cpp/index.html

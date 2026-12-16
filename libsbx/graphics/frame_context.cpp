@@ -78,7 +78,15 @@ auto frame_context::begin_frame() -> memory::observer_ptr<command_buffer> {
 
   const auto slot = _slot();
 
-  const auto acquire_result = _swapchain->acquire_next_image(_image_available[slot]);
+  auto acquire_result = _swapchain->acquire_next_image(_image_available[slot]);
+
+  // Retried once on the new swapchain, so a resize doesn't drop a frame whose state the main thread already committed.
+  // A failed acquire leaves the semaphore unsignaled, so it can be passed again.
+  if (acquire_result == VK_ERROR_OUT_OF_DATE_KHR) {
+    _recreate_swapchain();
+
+    acquire_result = _swapchain->acquire_next_image(_image_available[slot]);
+  }
 
   if (acquire_result == VK_ERROR_OUT_OF_DATE_KHR) {
     _recreate_swapchain();

@@ -92,4 +92,15 @@ auto buffer::write(const void* data, const size_type size, const size_type offse
   validate(vmaFlushAllocation(allocator, _allocation, offset, size), "vmaFlushAllocation");
 }
 
+auto buffer::invalidate(const size_type size, const size_type offset) -> void {
+  utility::assert_that(_mapped != nullptr, "Cannot read from a buffer that is not host visible");
+  utility::assert_that(offset + size <= _size, "Invalidate exceeds the bounds of the buffer");
+
+  auto& graphics_module = core::engine::get_module<graphics::graphics_module>();
+
+  const auto& allocator = graphics_module.allocator();
+
+  validate(vmaInvalidateAllocation(allocator, _allocation, offset, size), "vmaInvalidateAllocation");
+}
+
 } // namespace sbx::graphics

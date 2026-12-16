@@ -49,6 +49,13 @@ public:
 
 private:
 
+  /**
+   * @brief Copies this frame's reset indirect args into the device local args buffer.
+   *
+   * @param context The frame's render context.
+   */
+  auto _reset_indirect_args(render_context& context) -> void;
+
   auto _cull_view(render_context& context, const std::vector<draw_command>& commands, std::uint32_t cascade_index, std::uint32_t occlusion_mode) -> void;
 
   memory::observer_ptr<graphics::compute_pipeline> _pipeline{};

@@ -54,16 +54,23 @@ auto volumetric_fog_pass::execute(render_context& context) -> void {
     return volumetric_fog_push{fog.previous_view_projection, fog.jitter, context.frame_address, input_index, output.storage_index};
   };
 
-  dispatch_to_image(context, *_light_pipeline, fog.lighting.image, push(fog.lighting, fog.history.sampled_index), froxel_groups);
+  {
+    SBX_PROFILE_GPU_SCOPE((*context.command_buffer), "volumetric_fog_pass::light");
+    dispatch_to_image(context, *_light_pipeline, fog.lighting.image, push(fog.lighting, fog.history.sampled_index), froxel_groups);
+  }
 
   auto lit = fog.lighting.sampled_index;
 
   if (fog.use_filter) {
+    SBX_PROFILE_GPU_SCOPE((*context.command_buffer), "volumetric_fog_pass::filter");
     dispatch_to_image(context, *_filter_pipeline, fog.filtered.image, push(fog.filtered, lit), froxel_groups);
     lit = fog.filtered.sampled_index;
   }
 
-  dispatch_to_image(context, *_integrate_pipeline, fog.integrated.image, push(fog.integrated, lit), math::vector3u{(size.x() + 7u) / 8u, (size.y() + 7u) / 8u, 1u});
+  {
+    SBX_PROFILE_GPU_SCOPE((*context.command_buffer), "volumetric_fog_pass::integrate");
+    dispatch_to_image(context, *_integrate_pipeline, fog.integrated.image, push(fog.integrated, lit), math::vector3u{(size.x() + 7u) / 8u, (size.y() + 7u) / 8u, 1u});
+  }
 }
 
 } // namespace sbx::render

@@ -144,6 +144,16 @@ public:
 
   auto transition_image_layout(const image_transition_data& transition_data) -> void;
 
+  /**
+   * @brief Records several barriers as one dependency.
+   *
+   * Barriers in one dependency are unordered among themselves, so no image may appear twice.
+   *
+   * @param images The image transitions.
+   * @param memory_barriers The global memory barriers.
+   */
+  auto pipeline_barrier(std::span<const image_transition_data> images, std::span<const VkMemoryBarrier2> memory_barriers) -> void;
+
   auto release_image_ownership(const std::vector<image_release_data>& releases) -> void;
 
   auto set_viewport(const VkViewport& viewport) -> void;

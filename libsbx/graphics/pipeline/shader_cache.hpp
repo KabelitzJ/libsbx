@@ -21,6 +21,14 @@
 
 namespace sbx::graphics {
 
+/** @brief A file's last write time and size, to notice that it changed. */
+struct file_stamp {
+  std::filesystem::file_time_type write_time{};
+  std::uintmax_t size{0u};
+
+  auto operator==(const file_stamp&) const -> bool = default;
+}; // struct file_stamp
+
 /**
  * @brief Owns every compiled shader for the run, deduplicated by source path and requested entry points.
  *
@@ -43,6 +51,18 @@ public:
 
   ~shader_cache() = default;
 
+  /**
+   * @brief The shader for a request, compiled on first use.
+   *
+   * A failed compile is remembered and not repeated until the entry file changes.
+   * A change in an included file alone does not retry it.
+   *
+   * @param request The source file, entry points and generation.
+   *
+   * @return The shader, or null if an earlier compile of it failed.
+   *
+   * @throws utility::runtime_error If this call compiles the shader and fails.
+   */
   [[nodiscard]] auto get(const request& request) -> memory::observer_ptr<const shader>;
 
 private:
@@ -59,7 +79,13 @@ private:
     auto operator()(const key& key) const noexcept -> std::size_t;
   }; // struct key_hash
 
+  struct failure {
+    std::filesystem::path path;
+    file_stamp stamp;
+  }; // struct failure
+
   std::unordered_map<key, std::unique_ptr<shader>, key_hash> _shaders{};
+  std::unordered_map<key, failure, key_hash> _failures{};
   shader::id_type _next_id{1u};
 
 }; // class shader_cache

@@ -246,6 +246,16 @@ private:
   // Retires the size-dependent targets and releases their bindless indices.
   auto _release_targets() -> void;
 
+  /** @brief (Re)creates the culled args buffer with its template and readback buffers, at the current slot capacity. */
+  auto _create_indirect_args_buffers() -> void;
+
+  /**
+   * @brief Copies the camera views' culled args into the readback buffer the next use of this slot reads.
+   *
+   * @param context This frame's context, after the graph ran.
+   */
+  auto _record_lod_readback(render_context& context) -> void;
+
   auto _ensure_capacity(const render_packet& packet) -> void;
 
   auto _create_occlusion_visibility_buffer() -> void;
@@ -340,6 +350,9 @@ private:
   graphics::buffer_handle _culled_indirect_args_buffer{};
   std::array<graphics::buffer::address_type, graphics::swapchain::max_frames_in_flight> _culled_indirect_args_addresses{};
   std::size_t _culled_indirect_args_slot_capacity{4096u};
+  // Both laid out like the args buffer: the CPU's reset args, and the camera views' culled args copied back for the LOD stats.
+  graphics::buffer_handle _indirect_template_buffer{};
+  graphics::buffer_handle _lod_readback_buffer{};
   graphics::buffer_handle _culled_transform_buffer{};
   std::array<graphics::buffer::address_type, graphics::swapchain::max_frames_in_flight> _culled_transform_addresses{};
   std::size_t _culled_transform_slot_capacity{16384u};

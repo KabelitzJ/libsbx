@@ -249,6 +249,12 @@ auto interop::compute_shader_load(managed::utf8_view path) -> std::uint64_t {
 
     const auto shader = graphics_module.shader_cache().get({resolved, entry_points});
 
+    if (!shader) {
+      utility::logger<"scripting">::error("compute_shader_load: '{}' failed to compile earlier and has not changed since", resolved.string());
+      return 0u;
+    }
+
+
     state.pipeline = graphics_module.compute_pipeline_cache().get(graphics::compute_pipeline::create_info{.shader = shader, .name = "Script Compute Shader"});
     state.layout = graphics_module.shader_compiler().reflect_push_constants(resolved, "compute_main");
   } catch (const std::exception& exception) {

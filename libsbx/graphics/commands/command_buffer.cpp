@@ -3,6 +3,7 @@
 #include <libsbx/graphics/commands/command_buffer.hpp>
 #include <libsbx/graphics/commands/fence.hpp>
 
+#include <vector>
 
 #include <libsbx/core/engine.hpp>
 
@@ -370,27 +371,44 @@ auto command_buffer::acquire_buffer_ownership(const std::vector<buffer_acquire_d
 }
 
 auto command_buffer::transition_image_layout(const image_transition_data& data) -> void {
-  auto image_barrier = VkImageMemoryBarrier2{};
-  image_barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
-  image_barrier.srcStageMask = data.src_stage_mask;
-  image_barrier.srcAccessMask = data.src_access_mask;
-  image_barrier.dstStageMask = data.dst_stage_mask;
-  image_barrier.dstAccessMask = data.dst_access_mask;
-  image_barrier.oldLayout = to_vk_enum<VkImageLayout>(data.old_layout);
-  image_barrier.newLayout = to_vk_enum<VkImageLayout>(data.new_layout);
-  image_barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-  image_barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-  image_barrier.image = data.image;
-  image_barrier.subresourceRange.aspectMask = data.aspect_mask;
-  image_barrier.subresourceRange.baseMipLevel = data.base_mip_level;
-  image_barrier.subresourceRange.levelCount = data.mip_levels;
-  image_barrier.subresourceRange.baseArrayLayer = data.base_array_layer;
-  image_barrier.subresourceRange.layerCount = data.layer_count;
+  pipeline_barrier(std::span{&data, 1u}, {});
+}
+
+auto command_buffer::pipeline_barrier(std::span<const image_transition_data> images, std::span<const VkMemoryBarrier2> memory_barriers) -> void {
+  if (images.empty() && memory_barriers.empty()) {
+    return;
+  }
+
+  auto image_barriers = std::vector<VkImageMemoryBarrier2>{};
+  image_barriers.reserve(images.size());
+
+  for (const auto& data : images) {
+    auto image_barrier = VkImageMemoryBarrier2{};
+    image_barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
+    image_barrier.srcStageMask = data.src_stage_mask;
+    image_barrier.srcAccessMask = data.src_access_mask;
+    image_barrier.dstStageMask = data.dst_stage_mask;
+    image_barrier.dstAccessMask = data.dst_access_mask;
+    image_barrier.oldLayout = to_vk_enum<VkImageLayout>(data.old_layout);
+    image_barrier.newLayout = to_vk_enum<VkImageLayout>(data.new_layout);
+    image_barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    image_barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    image_barrier.image = data.image;
+    image_barrier.subresourceRange.aspectMask = data.aspect_mask;
+    image_barrier.subresourceRange.baseMipLevel = data.base_mip_level;
+    image_barrier.subresourceRange.levelCount = data.mip_levels;
+    image_barrier.subresourceRange.baseArrayLayer = data.base_array_layer;
+    image_barrier.subresourceRange.layerCount = data.layer_count;
+
+    image_barriers.push_back(image_barrier);
+  }
 
   auto dependency_info = VkDependencyInfo{};
   dependency_info.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
-  dependency_info.imageMemoryBarrierCount = 1u;
-  dependency_info.pImageMemoryBarriers = &image_barrier;
+  dependency_info.memoryBarrierCount = static_cast<std::uint32_t>(memory_barriers.size());
+  dependency_info.pMemoryBarriers = memory_barriers.data();
+  dependency_info.imageMemoryBarrierCount = static_cast<std::uint32_t>(image_barriers.size());
+  dependency_info.pImageMemoryBarriers = image_barriers.data();
 
   vkCmdPipelineBarrier2(_handle, &dependency_info);
 }

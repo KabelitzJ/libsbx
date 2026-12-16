@@ -18,7 +18,8 @@
 namespace sbx::render {
 
 local_shadow_pass::local_shadow_pass()
-: _pipelines{create_shadow_caster_pipelines("Local Shadow")} { }
+: _pipelines{create_shadow_caster_pipelines("Local Shadow")},
+  _solid_pipelines{create_shadow_caster_pipelines("Local Shadow Solid", false)} { }
 
 auto local_shadow_pass::declare(graphics_pass_builder& builder, const graph_resources& resources) -> void {
   builder.reads_buffer(resources.culled_indirect_args_buffer, graphics::pipeline_stage::draw_indirect, graphics::access::indirect_command_read);
@@ -90,7 +91,7 @@ auto local_shadow_pass::execute(render_context& context, std::uint32_t /*group*/
     context.command_buffer->set_viewport(VkViewport{x, y, size, size, 0.0f, 1.0f});
     context.command_buffer->set_scissor(scissor);
 
-    submit_draw_commands_indirect(context, context.packet->shadow_caster_commands, _pipelines, resolver, shadow_cascade_count + tile);
+    submit_draw_commands_indirect(context, context.packet->shadow_caster_commands, _pipelines, resolver, shadow_cascade_count + tile, memory::make_observer<const std::array<memory::observer_ptr<graphics::graphics_pipeline>, 4u>>(_solid_pipelines));
   }
 }
 

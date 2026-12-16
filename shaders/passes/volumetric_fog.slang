@@ -117,6 +117,28 @@ float fog_volume_amount(fog_volume_data volume, float3 position) {
   return edge_fade > 0.0 ? smoothstep(0.0, edge_fade, inside) : 1.0;
 }
 
+// A froxel is far wider than a shadow texel, so one bilinear comparison replaces the surface PCSS filter and cascade blend.
+float fog_sun_shadow(frame_data frame, float3 world_position) {
+  const cascade_select info = select_cascade(frame, world_position);
+
+  if (!info.valid) {
+    return 1.0;
+  }
+
+  const shadow_receiver receiver = project_shadow_receiver(frame, info.cascade, world_position, float3(0.0, 0.0, 0.0), 0.0, 0.0);
+
+  if (!receiver.valid) {
+    return 1.0;
+  }
+
+  Texture2D shadow_map = textures[NonUniformResourceIndex(frame.shadow_map_indices[info.cascade])];
+
+  const float depth_bias = frame.cascade_depth_bias_per_texel[info.cascade] * frame.shadow_depth_bias;
+  const float shadow = shadow_map.SampleCmpLevelZero(comparison_samplers[frame.shadow_sampler_index], receiver.uv, receiver.depth - depth_bias);
+
+  return lerp(shadow, 1.0, shadow_distance_fade(frame, world_position));
+}
+
 [shader("compute")]
 [numthreads(4, 4, 4)]
 void light_main(compute_input input) {
@@ -214,7 +236,7 @@ void light_main(compute_input input) {
         radiance *= sun_transmittance(frame.atmosphere, fog.sampler_index, position, l);
 
         if (frame.shadow_enabled != 0u) {
-          radiance *= calculate_shadow(frame, position, l, noise);
+          radiance *= fog_sun_shadow(frame, position);
         }
       }
 

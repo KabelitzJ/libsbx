@@ -40,6 +40,7 @@ public:
 private:
 
   std::array<memory::observer_ptr<graphics::graphics_pipeline>, 4u> _pipelines{};
+  std::array<memory::observer_ptr<graphics::graphics_pipeline>, 4u> _solid_pipelines{};
 
 }; // class local_shadow_pass
 

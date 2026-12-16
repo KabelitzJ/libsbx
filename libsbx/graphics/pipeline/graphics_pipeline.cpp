@@ -8,6 +8,7 @@
 #include <vector>
 
 #include <libsbx/utility/assert.hpp>
+#include <libsbx/utility/profiler.hpp>
 
 #include <libsbx/core/engine.hpp>
 
@@ -17,6 +18,9 @@
 namespace sbx::graphics {
 
 graphics_pipeline::graphics_pipeline(const create_info& create_info) {
+  SBX_PROFILE_SCOPE("graphics_pipeline::create");
+  SBX_PROFILE_SET_ZONE_TEXT(create_info.name.data(), create_info.name.size());
+
   utility::assert_that(create_info.shader != nullptr, "graphics_pipeline requires a shader");
 
   auto& graphics_module = core::engine::get_module<graphics::graphics_module>();

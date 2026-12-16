@@ -56,6 +56,7 @@ private:
   [[nodiscard]] auto _resolve_custom_pipeline(const material_shader_source& source, bool is_double_sided) -> memory::observer_ptr<graphics::graphics_pipeline>;
 
   std::array<memory::observer_ptr<graphics::graphics_pipeline>, 4u> _pipelines{};
+  std::array<memory::observer_ptr<graphics::graphics_pipeline>, 4u> _solid_pipelines{};
 
   // min when the device supports it for depth resolves, otherwise sample_zero (the only guaranteed mode).
   graphics::resolve_mode _scene_depth_resolve_mode{graphics::resolve_mode::sample_zero};

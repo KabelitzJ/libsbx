@@ -50,6 +50,8 @@
 #include <libsbx/utility/stats_registry.hpp>
 
 #include <libsbx/assets/particle_effect.hpp>
+#include <libsbx/assets/shader.hpp>
+#include <libsbx/assets/shader_graph.hpp>
 #include <libsbx/assets/animation_graph.hpp>
 
 #include <libsbx/scenes/scenes_module.hpp>
@@ -1485,7 +1487,7 @@ auto scene_renderer_module::record(graphics::command_buffer& command_buffer, mat
     _record_output(context);
   }
 
-  // The culled args and the occlusion counter are read on the host once this slot's fence signals (render_view::_prepare_frame); make the GPU's writes visible to it.
+  // The occlusion counter is read on the host once this slot's fence signals (render_view::_prepare_frame); make the GPU's writes visible to it.
   {
     auto barrier = VkMemoryBarrier2{};
     barrier.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2;
@@ -1906,6 +1908,38 @@ auto scene_renderer_module::_select_local_shadows(scenes::scene& scene, render_p
   }
 }
 
+// Whether a graph reads anything that changes on its own from frame to frame.
+static auto is_graph_animated(const assets::shader_graph& graph) -> bool {
+  return std::ranges::any_of(graph.nodes(), [](const auto& node) {
+    using enum assets::shader_node_type;
+
+    return node.type == time || node.type == delta_time || node.type == camera_position || node.type == main_light_direction || node.type == main_light_color;
+  });
+}
+
+// Folds what a custom material's shader contributes to its shadow into content, and returns whether that shadow can change from frame to frame.
+// A shader that hasn't loaded folds in nothing, so its loading changes the content.
+static auto hash_caster_shader(std::size_t& content, const assets::material& material) -> bool {
+  if (material.shading() != assets::shading_model::custom) {
+    return false;
+  }
+
+  if (const auto* graph = std::get_if<assets::shader_graph_handle>(&material.shader()); graph != nullptr && graph->is_valid() && graph->is_loaded()) {
+    utility::hash_combine(content, graph->generation());
+
+    return is_graph_animated(**graph);
+  }
+
+  // What a hand-written vertex stage reads is unknown, so it counts as animated.
+  if (const auto* code = std::get_if<assets::shader_handle>(&material.shader()); code != nullptr && code->is_valid() && code->is_loaded()) {
+    utility::hash_combine(content, code->generation());
+
+    return (*code)->has_depth_entry_points();
+  }
+
+  return false;
+}
+
 auto scene_renderer_module::_update_local_shadow_cache(render_packet& packet) -> void {
   const auto& views = packet.local_shadow_views;
 
@@ -1914,10 +1948,12 @@ auto scene_renderer_module::_update_local_shadow_cache(render_packet& packet) ->
   auto current_keys = std::unordered_set<std::uint64_t>{};
   current_keys.reserve(views.size());
 
-  // The casters a light's sphere reaches, hashed once per light (a point light's faces share it); a skinned caster changes every frame.
+  // The casters a light's sphere reaches on the layers it takes shadows from, hashed once per light (a point light's faces share it).
+  // A skinned or animated caster changes every frame.
   auto content = std::size_t{0u};
   auto is_dynamic = false;
   auto content_bounds = std::optional<math::vector4>{};
+  auto content_mask = scenes::layer_mask{};
 
   const auto hash_matrix = [](std::size_t& seed, const math::matrix4x4& matrix) {
     for (auto column = 0u; column < 4u; ++column) {
@@ -1930,14 +1966,21 @@ auto scene_renderer_module::_update_local_shadow_cache(render_packet& packet) ->
   for (auto tile = std::size_t{0u}; tile < views.size(); ++tile) {
     const auto& bounds = _local_shadow_bounds[tile];
 
-    if (content_bounds != bounds) {
+    const auto caster_mask = packet.local_shadow_caster_masks[tile];
+
+    if (content_bounds != bounds || content_mask.bits != caster_mask.bits) {
       content_bounds = bounds;
+      content_mask = caster_mask;
       content = 0u;
       is_dynamic = false;
 
       const auto light_position = math::vector3{bounds.x(), bounds.y(), bounds.z()};
 
       for (const auto& command : packet.shadow_caster_commands) {
+        if (!caster_mask.test(command.layer)) {
+          continue;
+        }
+
         const auto mesh_generation = command.mesh.is_valid() ? command.mesh.generation() : 0u;
         const auto material_generation = command.material.is_valid() ? command.material.generation() : 0u;
 
@@ -1947,6 +1990,10 @@ auto scene_renderer_module::_update_local_shadow_cache(render_packet& packet) ->
 
           if (command.transform_offset < packet.transforms.size()) {
             hash_matrix(content, packet.transforms[command.transform_offset].model);
+          }
+
+          if (command.material.is_valid() && hash_caster_shader(content, *command.material)) {
+            is_dynamic = true;
           }
 
           continue;
@@ -1971,6 +2018,10 @@ auto scene_renderer_module::_update_local_shadow_cache(render_packet& packet) ->
           }
 
           if (command.vertex_address_override != 0u) {
+            is_dynamic = true;
+          }
+
+          if (command.material.is_valid() && hash_caster_shader(content, *command.material)) {
             is_dynamic = true;
           }
 
@@ -2023,7 +2074,10 @@ auto scene_renderer_module::_advance_capture() -> void {
     capture.resolution = job.resolution;
     capture.pixels.resize(static_cast<std::size_t>(job.resolution) * job.resolution * cubemap_face_count);
 
-    const auto* halves = static_cast<const std::uint16_t*>(registry.get<graphics::buffer>(_capture_readback_buffer).mapped());
+    auto& readback = registry.get<graphics::buffer>(_capture_readback_buffer);
+    readback.invalidate(capture.pixels.size() * 4u * sizeof(std::uint16_t));
+
+    const auto* halves = static_cast<const std::uint16_t*>(readback.mapped());
 
     for (auto index = std::size_t{0u}; index < capture.pixels.size(); ++index) {
       capture.pixels[index] = math::color{half_to_float(halves[index * 4u + 0u]), half_to_float(halves[index * 4u + 1u]), half_to_float(halves[index * 4u + 2u]), half_to_float(halves[index * 4u + 3u])};

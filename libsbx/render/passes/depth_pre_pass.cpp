@@ -40,9 +40,11 @@ depth_pre_pass::depth_pre_pass(graphics::samples samples, bool late)
 
   const auto& shader = shader_cache.get({"engine://shaders/passes/depth_pre.slang", entry_points});
 
-  const auto make = [&](graphics::cull_mode cull, const std::string& name) {
+  const auto& solid_shader = shader_cache.get({"engine://shaders/passes/depth_pre.slang", {{VK_SHADER_STAGE_VERTEX_BIT, "vertex_main"}}});
+
+  const auto make = [&](memory::observer_ptr<const graphics::shader> stages, graphics::cull_mode cull, const std::string& name) {
     return pipeline_cache.get(graphics::graphics_pipeline::create_info{
-      .shader = shader,
+      .shader = stages,
       .color_formats = {},
       .depth_format = graphics::format::d32_sfloat,
       .cull_mode = cull,
@@ -55,10 +57,15 @@ depth_pre_pass::depth_pre_pass(graphics::samples samples, bool late)
     });
   };
 
-  _pipelines[0] = make(graphics::cull_mode::back, "Depth Pre");
-  _pipelines[1] = make(graphics::cull_mode::none, "Depth Pre Double-Sided");
+  _pipelines[0] = make(shader, graphics::cull_mode::back, "Depth Pre");
+  _pipelines[1] = make(shader, graphics::cull_mode::none, "Depth Pre Double-Sided");
   _pipelines[2] = _pipelines[0]; // shading model doesn't affect depth
   _pipelines[3] = _pipelines[1];
+
+  _solid_pipelines[0] = make(solid_shader, graphics::cull_mode::back, "Depth Pre Solid");
+  _solid_pipelines[1] = make(solid_shader, graphics::cull_mode::none, "Depth Pre Solid Double-Sided");
+  _solid_pipelines[2] = _solid_pipelines[0];
+  _solid_pipelines[3] = _solid_pipelines[1];
 
   // Only sample_zero is guaranteed for depth resolves; use min when this device supports it.
   auto resolve_properties = VkPhysicalDeviceDepthStencilResolveProperties{};
@@ -147,7 +154,7 @@ auto depth_pre_pass::execute(render_context& context, std::uint32_t group) -> vo
   }
 
   bind_globals(context);
-  submit_draw_commands_indirect(context, context.packet->opaque_commands, _pipelines, [this](const material_shader_source& source, bool is_double_sided) { return _resolve_custom_pipeline(source, is_double_sided); }, _late ? late_camera_view : 0xFFFFFFFFu);
+  submit_draw_commands_indirect(context, context.packet->opaque_commands, _pipelines, [this](const material_shader_source& source, bool is_double_sided) { return _resolve_custom_pipeline(source, is_double_sided); }, _late ? late_camera_view : 0xFFFFFFFFu, memory::make_observer<const std::array<memory::observer_ptr<graphics::graphics_pipeline>, 4u>>(_solid_pipelines));
 }
 
 auto depth_pre_pass::_copy_scene_depth(render_context& context) -> void {

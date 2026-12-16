@@ -272,7 +272,7 @@ render_view::render_view(const view_shared_resources& shared, graphics::samples 
     _frame_addresses[slot] = frame_base + slot * memory::stride_v<frame_data>;
   }
 
-  create_slotted_buffer(_culled_indirect_args_buffer, _culled_indirect_args_addresses, sizeof(VkDrawIndexedIndirectCommand), _culled_indirect_args_slot_capacity, graphics::buffer_usage::device_address | graphics::buffer_usage::storage | graphics::buffer_usage::indirect, graphics::memory_usage::host_write, "Culled Draw Args");
+  _create_indirect_args_buffers();
   create_slotted_buffer(_culled_transform_buffer, _culled_transform_addresses, sizeof(transform_data), _culled_transform_slot_capacity, graphics::buffer_usage::device_address | graphics::buffer_usage::storage, graphics::memory_usage::device_local, "Culled Instance Transforms");
   create_slotted_buffer(_instanced_culled_buffer, _instanced_culled_addresses, sizeof(transform_data), _instanced_culled_slot_capacity, graphics::buffer_usage::device_address | graphics::buffer_usage::storage, graphics::memory_usage::device_local, "Culled Instanced Transforms");
 
@@ -381,6 +381,69 @@ render_view::render_view(const view_shared_resources& shared, graphics::samples 
   _build_graph();
 }
 
+auto render_view::_create_indirect_args_buffers() -> void {
+  auto& graphics_module = core::engine::get_module<graphics::graphics_module>();
+  auto& registry = graphics_module.resource_registry();
+
+  create_slotted_buffer(_culled_indirect_args_buffer, _culled_indirect_args_addresses, sizeof(VkDrawIndexedIndirectCommand), _culled_indirect_args_slot_capacity, graphics::buffer_usage::device_address | graphics::buffer_usage::storage | graphics::buffer_usage::indirect | graphics::buffer_usage::transfer_source | graphics::buffer_usage::transfer_destination, graphics::memory_usage::device_local, "Culled Draw Args");
+
+  const auto size = sizeof(VkDrawIndexedIndirectCommand) * _culled_indirect_args_slot_capacity * graphics::swapchain::max_frames_in_flight;
+
+  const auto replace = [&](graphics::buffer_handle& buffer, graphics::buffer_usage usage, graphics::memory_usage memory, const std::string& name) {
+    if (buffer.is_valid()) {
+      registry.retire(buffer, graphics_module.frame_context().frame_index());
+    }
+
+    buffer = registry.emplace<graphics::buffer>(graphics::buffer::create_info{
+      .size = size,
+      .usage = usage,
+      .memory = memory,
+      .name = name
+    });
+  };
+
+  replace(_indirect_template_buffer, graphics::buffer_usage::transfer_source, graphics::memory_usage::host_write, "Culled Draw Args Template");
+  replace(_lod_readback_buffer, graphics::buffer_usage::transfer_destination, graphics::memory_usage::host_read, "Culled Draw Args Readback");
+}
+
+auto render_view::_record_lod_readback(render_context& context) -> void {
+  const auto stride = static_cast<VkDeviceSize>(context.culled_indirect_args_view_stride) * sizeof(VkDrawIndexedIndirectCommand);
+
+  if (stride == 0u) {
+    return;
+  }
+
+  auto& registry = core::engine::get_module<graphics::graphics_module>().resource_registry();
+
+  auto& args = registry.get<graphics::buffer>(_culled_indirect_args_buffer);
+  auto& readback = registry.get<graphics::buffer>(_lod_readback_buffer);
+
+  auto to_transfer = VkMemoryBarrier2{};
+  to_transfer.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2;
+  to_transfer.srcStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
+  to_transfer.srcAccessMask = VK_ACCESS_2_SHADER_WRITE_BIT;
+  to_transfer.dstStageMask = VK_PIPELINE_STAGE_2_COPY_BIT;
+  to_transfer.dstAccessMask = VK_ACCESS_2_TRANSFER_READ_BIT;
+  context.command_buffer->memory_dependency(to_transfer);
+
+  const auto slot_offset = static_cast<VkDeviceSize>(context.culled_indirect_args_slot_offset) * sizeof(VkDrawIndexedIndirectCommand);
+
+  // The camera view, and the late camera view after every regular one.
+  for (const auto view : {0u, context.late_view_index}) {
+    const auto offset = slot_offset + view * stride;
+
+    context.command_buffer->copy_buffer(args.handle(), readback.handle(), VkBufferCopy{offset, offset, stride});
+  }
+
+  auto to_host = VkMemoryBarrier2{};
+  to_host.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2;
+  to_host.srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT;
+  to_host.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+  to_host.dstStageMask = VK_PIPELINE_STAGE_2_HOST_BIT;
+  to_host.dstAccessMask = VK_ACCESS_2_HOST_READ_BIT;
+  context.command_buffer->memory_dependency(to_host);
+}
+
 render_view::~render_view() {
   auto& graphics_module = core::engine::get_module<graphics::graphics_module>();
 
@@ -424,7 +487,7 @@ render_view::~render_view() {
     }
   }
 
-  const auto buffers = std::array{_frame_buffer, _cluster_aabb_buffer, _cluster_range_buffer, _cluster_light_index_buffer, _cluster_counter_buffer, _culled_indirect_args_buffer, _culled_transform_buffer, _instanced_culled_buffer, _occlusion_visibility_buffer, _occlusion_counter_buffer};
+  const auto buffers = std::array{_frame_buffer, _cluster_aabb_buffer, _cluster_range_buffer, _cluster_light_index_buffer, _cluster_counter_buffer, _culled_indirect_args_buffer, _indirect_template_buffer, _lod_readback_buffer, _culled_transform_buffer, _instanced_culled_buffer, _occlusion_visibility_buffer, _occlusion_counter_buffer};
 
   for (const auto buffer : buffers) {
     if (registry.is_valid(buffer)) {
@@ -569,6 +632,8 @@ auto render_view::record(render_context& context, const scene_frame& scene) -> v
     SBX_PROFILE_SCOPE("render_graph::execute");
     _graph.execute(context);
   }
+
+  _record_lod_readback(context);
 
   auto& registry = graphics_module.resource_registry();
   auto& final_image = registry.get<graphics::image>(_final_image);
@@ -901,7 +966,7 @@ auto render_view::_ensure_capacity(const render_packet& packet) -> void {
       layout.clear();
     }
 
-    create_slotted_buffer(_culled_indirect_args_buffer, _culled_indirect_args_addresses, sizeof(VkDrawIndexedIndirectCommand), _culled_indirect_args_slot_capacity, graphics::buffer_usage::device_address | graphics::buffer_usage::storage | graphics::buffer_usage::indirect, graphics::memory_usage::host_write, "Culled Draw Args");
+    _create_indirect_args_buffers();
     replaced_tracked = true;
   }
 
@@ -1197,7 +1262,7 @@ auto render_view::_prepare_frame(render_context& context, const scene_frame& sce
   context.hiz_index = _hiz_index;
   context.hiz_storage_indices = _hiz_storage_indices;
 
-  auto& culled_indirect_args_buffer = registry.get<graphics::buffer>(_culled_indirect_args_buffer);
+  auto& indirect_template_buffer = registry.get<graphics::buffer>(_indirect_template_buffer);
 
   const auto reset_culled_indirect_args = [&](const std::vector<draw_command>& commands, std::uint32_t view) {
     SBX_PROFILE_SCOPE("render_view::reset_culled_indirect_args");
@@ -1221,12 +1286,20 @@ auto render_view::_prepare_frame(render_context& context, const scene_frame& sce
 
     const auto offset = (context.slot * _culled_indirect_args_slot_capacity + static_cast<std::size_t>(view) * command_stride) * sizeof(VkDrawIndexedIndirectCommand);
 
-    culled_indirect_args_buffer.write(indirect_commands.data(), indirect_commands.size() * sizeof(VkDrawIndexedIndirectCommand), offset);
+    indirect_template_buffer.write(indirect_commands.data(), indirect_commands.size() * sizeof(VkDrawIndexedIndirectCommand), offset);
   };
 
   // Before this slot's camera-view args are overwritten: the frame that last used it has finished, so its instance counts are final.
   {
-    const auto* args = static_cast<const std::byte*>(culled_indirect_args_buffer.mapped());
+    auto& readback = registry.get<graphics::buffer>(_lod_readback_buffer);
+
+    if (!_lod_stat_layouts[context.slot].empty()) {
+      const auto slot_size = _culled_indirect_args_slot_capacity * sizeof(VkDrawIndexedIndirectCommand);
+
+      readback.invalidate(slot_size, context.slot * slot_size);
+    }
+
+    const auto* args = static_cast<const std::byte*>(readback.mapped());
 
     auto triangles = std::array<std::uint64_t, max_lod_levels>{};
 
@@ -1274,6 +1347,7 @@ auto render_view::_prepare_frame(render_context& context, const scene_frame& sce
     auto* counter = static_cast<std::byte*>(occlusion_counter_buffer.mapped()) + context.slot * memory::stride_v<std::uint32_t>;
 
     auto culled = std::uint32_t{0u};
+    occlusion_counter_buffer.invalidate(sizeof(culled), context.slot * memory::stride_v<std::uint32_t>);
     std::memcpy(&culled, counter, sizeof(culled));
     _occlusion_culled.store(culled, std::memory_order_relaxed);
 
@@ -1292,6 +1366,14 @@ auto render_view::_prepare_frame(render_context& context, const scene_frame& sce
 
   // Local light tiles cull independently of the sun, so they don't depend on has_shadow_caster.
   for (auto tile = shadow_cascade_count; tile + 1u < view_count; ++tile) {
+    const auto local_tile = tile - shadow_cascade_count;
+    const auto& dirty = context.packet->local_shadow_dirty;
+
+    // Only dirty tiles are culled and drawn.
+    if (local_tile < dirty.size() && dirty[local_tile] == 0u) {
+      continue;
+    }
+
     reset_culled_indirect_args(context.packet->shadow_caster_commands, 1u + tile);
   }
 
@@ -1427,6 +1509,7 @@ auto render_view::_prepare_frame(render_context& context, const scene_frame& sce
   context.cluster_counter_address = _cluster_counter_addresses[context.slot];
 
   context.culled_indirect_args_buffer = _culled_indirect_args_buffer;
+  context.indirect_template_buffer = _indirect_template_buffer;
   context.culled_indirect_args_address = _culled_indirect_args_addresses[context.slot];
   context.culled_indirect_args_slot_offset = static_cast<std::uint32_t>(context.slot * _culled_indirect_args_slot_capacity);
   context.culled_transform_address = _culled_transform_addresses[context.slot];

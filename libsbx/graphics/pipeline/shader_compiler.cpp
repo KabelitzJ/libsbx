@@ -14,6 +14,7 @@
 #include <libsbx/utility/logger.hpp>
 #include <libsbx/utility/exception.hpp>
 #include <libsbx/utility/hash.hpp>
+#include <libsbx/utility/profiler.hpp>
 
 #include <libsbx/core/engine.hpp>
 
@@ -219,6 +220,8 @@ auto shader_compiler::_create_session(const std::filesystem::path& path, std::sp
 }
 
 auto shader_compiler::_load_module(slang::ISession& session, const std::filesystem::path& path, std::string_view material_loader) -> slang::IModule* {
+  SBX_PROFILE_SCOPE("shader_compiler::load_module");
+
   auto source = _read_file(path);
 
   // #line 1 keeps diagnostics on the user's line numbers; Slang resolves the user's calls against the loader defined after their code.
@@ -476,6 +479,9 @@ auto shader_compiler::reflect_module(const std::filesystem::path& path, std::spa
 }
 
 auto shader_compiler::compile(const std::filesystem::path& path, std::span<const entry_point_request> entry_points, std::string_view material_loader) -> std::vector<compiled_entry_point> {
+  SBX_PROFILE_SCOPE("shader_compiler::compile");
+  SBX_PROFILE_SET_ZONE_TEXT(path.generic_string().c_str(), path.generic_string().size());
+
   const auto options = _default_options();
 
   auto lock = std::lock_guard{_mutex};
@@ -531,6 +537,9 @@ auto shader_compiler::compile(const std::filesystem::path& path, std::span<const
 
   auto results = std::vector<compiled_entry_point>{};
   results.reserve(entry_points.size());
+
+  // Only reached on a cache miss.
+  SBX_PROFILE_SCOPE_NAMED(codegen_zone, "shader_compiler::codegen");
 
   for (const auto& request : entry_points) {
     auto entry_point = Slang::ComPtr<slang::IEntryPoint>{};

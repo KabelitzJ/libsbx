@@ -22,16 +22,19 @@
 
 namespace sbx::render {
 
-auto create_shadow_caster_pipelines(std::string_view name) -> std::array<memory::observer_ptr<graphics::graphics_pipeline>, 4u> {
+auto create_shadow_caster_pipelines(std::string_view name, bool has_fragment_stage) -> std::array<memory::observer_ptr<graphics::graphics_pipeline>, 4u> {
   auto& graphics_module = core::engine::get_module<graphics::graphics_module>();
 
   auto& shader_cache = graphics_module.shader_cache();
   auto& pipeline_cache = graphics_module.pipeline_cache();
 
-  const auto entry_points = std::vector<graphics::shader_compiler::entry_point_request>{
-    {VK_SHADER_STAGE_VERTEX_BIT, "vertex_main"},
-    {VK_SHADER_STAGE_FRAGMENT_BIT, "fragment_main"}
+  auto entry_points = std::vector<graphics::shader_compiler::entry_point_request>{
+    {VK_SHADER_STAGE_VERTEX_BIT, "vertex_main"}
   };
+
+  if (has_fragment_stage) {
+    entry_points.push_back({VK_SHADER_STAGE_FRAGMENT_BIT, "fragment_main"});
+  }
 
   const auto& shader = shader_cache.get({"engine://shaders/passes/shadow.slang", entry_points});
 
@@ -85,7 +88,8 @@ auto resolve_shadow_caster_pipeline(const std::array<memory::observer_ptr<graphi
 }
 
 shadow_pass::shadow_pass()
-: _pipelines{create_shadow_caster_pipelines("Shadow Cascade")} { }
+: _pipelines{create_shadow_caster_pipelines("Shadow Cascade")},
+  _solid_pipelines{create_shadow_caster_pipelines("Shadow Cascade Solid", false)} { }
 
 auto shadow_pass::declare(graphics_pass_builder& builder, const graph_resources& resources) -> void {
   builder.reads_buffer(resources.culled_indirect_args_buffer, graphics::pipeline_stage::draw_indirect, graphics::access::indirect_command_read);
@@ -121,7 +125,7 @@ auto shadow_pass::execute(render_context& context, std::uint32_t cascade) -> voi
   const auto shadow_extent = math::vector2u{shadow_map_resolution, shadow_map_resolution};
 
   bind_globals(context, shadow_extent);
-  submit_draw_commands_indirect(context, context.packet->shadow_caster_commands, _pipelines, [this](const material_shader_source& source, bool is_double_sided) { return resolve_shadow_caster_pipeline(_pipelines, source, is_double_sided, "Shadow Cascade"); }, cascade);
+  submit_draw_commands_indirect(context, context.packet->shadow_caster_commands, _pipelines, [this](const material_shader_source& source, bool is_double_sided) { return resolve_shadow_caster_pipeline(_pipelines, source, is_double_sided, "Shadow Cascade"); }, cascade, memory::make_observer<const std::array<memory::observer_ptr<graphics::graphics_pipeline>, 4u>>(_solid_pipelines));
 }
 
 } // namespace sbx::render

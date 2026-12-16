@@ -177,6 +177,8 @@ struct render_context {
 
   // frustum_cull_pass output for opaque_commands: one indirect draw per command and the compacted visible transforms. Only depth_pre_pass and opaque_pass use these.
   graphics::buffer_handle culled_indirect_args_buffer{};
+  // The CPU writes this frame's reset args here; the early frustum_cull_pass copies them into culled_indirect_args_buffer.
+  graphics::buffer_handle indirect_template_buffer{};
   graphics::buffer::address_type culled_indirect_args_address{0u};
   // This frame's slot in the shared indirect args ring buffer, in commands, not bytes.
   std::uint32_t culled_indirect_args_slot_offset{0u};
@@ -347,8 +349,9 @@ auto submit_draw_commands(render_context& context, const std::vector<draw_comman
  * @param pipelines The pass's pipelines, indexed by draw_command::pipeline_id (bit 0 double-sided, bit 1 unlit).
  * @param resolve_custom_pipeline Resolver for custom-shader materials.
  * @param cascade_index The shadow view whose cull results to draw (see cull_view_count), or 0xFFFFFFFF for the camera.
+ * @param solid_pipelines Depth passes' pipelines without a fragment stage, used for built-in materials that never discard: not alpha masked and with one detail level. Null to always use @p pipelines.
  */
-auto submit_draw_commands_indirect(render_context& context, const std::vector<draw_command>& commands, const std::array<memory::observer_ptr<graphics::graphics_pipeline>, 4u>& pipelines, const custom_pipeline_resolver& resolve_custom_pipeline = {}, std::uint32_t cascade_index = 0xFFFFFFFFu) -> void;
+auto submit_draw_commands_indirect(render_context& context, const std::vector<draw_command>& commands, const std::array<memory::observer_ptr<graphics::graphics_pipeline>, 4u>& pipelines, const custom_pipeline_resolver& resolve_custom_pipeline = {}, std::uint32_t cascade_index = 0xFFFFFFFFu, memory::observer_ptr<const std::array<memory::observer_ptr<graphics::graphics_pipeline>, 4u>> solid_pipelines = {}) -> void;
 
 /**
  * @brief Retires every valid handle in @p buffers, for the destructor of a pass that grows its own per-frame buffers.

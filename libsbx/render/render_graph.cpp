@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <optional>
+#include <ranges>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -241,6 +242,10 @@ auto render_graph::compile(const graph_resources& resources) -> void {
 
   for (auto round = 0u; round < 2u; ++round) {
     _compiled.clear();
+    _resolve_chain_count = 0u;
+
+    // Resolve target -> the chain of color resolves into it that no other access has ended yet.
+    auto open_chains = std::unordered_map<graphics::image_handle, std::uint32_t>{};
 
     auto image_states = std::unordered_map<graphics::image_handle, image_state>{};
     auto buffer_states = std::unordered_map<graphics::buffer_handle, buffer_state>{};
@@ -317,6 +322,8 @@ auto render_graph::compile(const graph_resources& resources) -> void {
     const auto apply_op = [&](compiled_entry& entry, const detail::recorded_operation& op) -> void {
       using detail::operation_kind;
 
+      open_chains.erase(op.image);
+
       switch (op.kind) {
         case operation_kind::color_attachment: {
           auto& group = entry.groups[op.group_index];
@@ -360,6 +367,14 @@ auto render_graph::compile(const graph_resources& resources) -> void {
             info.resolveMode = VK_RESOLVE_MODE_AVERAGE_BIT;
             info.resolveImageView = resolve_image.view();
             info.resolveImageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+
+            const auto [chain, is_new] = open_chains.try_emplace(op.resolve_image, _resolve_chain_count);
+
+            if (is_new) {
+              ++_resolve_chain_count;
+            }
+
+            group.resolve_chains[group.color_attachment_count] = chain->second;
           }
 
           group.color_attachments[group.color_attachment_count++] = info;
@@ -513,7 +528,55 @@ auto render_graph::initialize_gpu_queries(const graphics::physical_device& physi
   }
 }
 
+// One dependency for the whole set, unless an image is in it twice: its second barrier has to follow the first.
+static auto record_barriers(graphics::command_buffer& command_buffer, std::span<const graphics::command_buffer::image_transition_data> images, std::span<const VkMemoryBarrier2> memory_barriers) -> void {
+  for (auto index = std::size_t{1u}; index < images.size(); ++index) {
+    const auto earlier = images.first(index);
+
+    if (std::ranges::find(earlier, images[index].image, &graphics::command_buffer::image_transition_data::image) != earlier.end()) {
+      for (const auto& image : images) {
+        command_buffer.transition_image_layout(image);
+      }
+
+      command_buffer.pipeline_barrier({}, memory_barriers);
+      return;
+    }
+  }
+
+  command_buffer.pipeline_barrier(images, memory_barriers);
+}
+
+auto render_graph::_select_resolves(const render_context& context) -> void {
+  auto resolved_chains = std::vector<bool>(_resolve_chain_count, false);
+
+  // Walked backwards, so the first rendering group met in a chain is its last one.
+  for (auto& entry : std::views::reverse(_compiled)) {
+    for (auto group_index = static_cast<std::uint32_t>(entry.groups.size()); group_index-- > 0u;) {
+      auto& group = entry.groups[group_index];
+
+      const auto has_chain = std::ranges::any_of(group.resolve_chains, [](const auto& chain) { return chain.has_value(); });
+
+      if (!has_chain || !(group.clear_on_skip || entry.pass->is_group_enabled(context, group_index))) {
+        continue;
+      }
+
+      for (auto index = std::uint32_t{0u}; index < group.color_attachment_count; ++index) {
+        const auto chain = group.resolve_chains[index];
+
+        if (!chain) {
+          continue;
+        }
+
+        group.color_attachments[index].resolveMode = resolved_chains[*chain] ? VK_RESOLVE_MODE_NONE : VK_RESOLVE_MODE_AVERAGE_BIT;
+        resolved_chains[*chain] = true;
+      }
+    }
+  }
+}
+
 auto render_graph::execute(render_context& context) -> void {
+  _select_resolves(context);
+
   const auto pass_count = static_cast<std::uint32_t>(_passes.size());
   const auto has_gpu_queries = _timestamp_pool && _pipeline_stats_pool;
 
@@ -547,13 +610,7 @@ auto render_graph::execute(render_context& context) -> void {
         wrote_begin_timestamp = true;
       }
 
-      for (const auto& barrier : group.entry_image_barriers) {
-        context.command_buffer->transition_image_layout(barrier);
-      }
-
-      for (const auto& barrier : group.entry_buffer_barriers) {
-        context.command_buffer->memory_dependency(barrier);
-      }
+      record_barriers(*context.command_buffer, group.entry_image_barriers, group.entry_buffer_barriers);
 
       if (runs_rendering) {
         auto rendering_info = VkRenderingInfo{};
@@ -575,9 +632,7 @@ auto render_graph::execute(render_context& context) -> void {
         context.command_buffer->end_rendering();
       }
 
-      for (const auto& barrier : group.exit_image_barriers) {
-        context.command_buffer->transition_image_layout(barrier);
-      }
+      record_barriers(*context.command_buffer, group.exit_image_barriers, {});
     }
 
     if (has_gpu_queries && wrote_begin_timestamp) {

@@ -21,10 +21,11 @@ namespace sbx::render {
  * @brief The built-in depth-only pipelines shadow passes draw casters with, indexed by draw_command::pipeline_id (bit 0 double-sided; shading model doesn't affect depth).
  *
  * @param name The pipelines' debug name.
+ * @param has_fragment_stage False for casters that never discard, which only need their vertex stage.
  *
  * @return The pipelines.
  */
-[[nodiscard]] auto create_shadow_caster_pipelines(std::string_view name) -> std::array<memory::observer_ptr<graphics::graphics_pipeline>, 4u>;
+[[nodiscard]] auto create_shadow_caster_pipelines(std::string_view name, bool has_fragment_stage = true) -> std::array<memory::observer_ptr<graphics::graphics_pipeline>, 4u>;
 
 /**
  * @brief A custom-shader material's shadow caster pipeline: its depth entry points with shadow state, or the built-in pipeline when it has none (like Unity's fallback shadow caster).
@@ -62,6 +63,7 @@ public:
 private:
 
   std::array<memory::observer_ptr<graphics::graphics_pipeline>, 4u> _pipelines{};
+  std::array<memory::observer_ptr<graphics::graphics_pipeline>, 4u> _solid_pipelines{};
 
 }; // class shadow_pass
 

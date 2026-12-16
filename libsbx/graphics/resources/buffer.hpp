@@ -86,6 +86,16 @@ public:
    */
   auto write(const void* data, size_type size, size_type offset = 0u) -> void;
 
+  /**
+   * @brief Makes the device's writes to a range visible through the mapping. Call before reading it.
+   *
+   * @param size The range's size in bytes.
+   * @param offset The range's start in bytes.
+   *
+   * @throws utility::runtime_error If the allocator fails to invalidate the range.
+   */
+  auto invalidate(size_type size, size_type offset = 0u) -> void;
+
   template<typename Type>
   auto write(const std::span<const Type> data, const size_type offset = 0u) -> void {
     write(data.data(), static_cast<size_type>(data.size_bytes()), offset);

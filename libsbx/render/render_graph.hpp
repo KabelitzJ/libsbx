@@ -365,6 +365,13 @@ public:
 
 private:
 
+  /**
+   * @brief Picks which color attachments resolve this frame, one per resolve chain.
+   *
+   * @param context This frame's context, deciding which groups run.
+   */
+  auto _select_resolves(const render_context& context) -> void;
+
   struct compiled_group {
     bool has_rendering{false};
     math::vector2u extent{};
@@ -382,6 +389,10 @@ private:
     // This group first writes (clears or resolves into) an image a later group uses, so it still runs an empty rendering scope when disabled.
     // Images only sampled through bindless without a declared read are invisible to this.
     bool clear_on_skip{false};
+
+    // Per color attachment, the resolve chain it belongs to.
+    // Only the last rendering group of a chain resolves.
+    std::array<std::optional<std::uint32_t>, 2u> resolve_chains{};
   }; // struct compiled_group
 
   struct compiled_entry {
@@ -391,6 +402,7 @@ private:
 
   std::vector<std::unique_ptr<graph_pass>> _passes{};
   std::vector<compiled_entry> _compiled{};
+  std::uint32_t _resolve_chain_count{0u};
 
   std::unique_ptr<graphics::query_pool> _timestamp_pool{};
   std::unique_ptr<graphics::query_pool> _pipeline_stats_pool{};

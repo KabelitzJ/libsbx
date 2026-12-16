@@ -113,6 +113,11 @@ auto frustum_cull_pass::execute(render_context& context) -> void {
   SBX_STATS_SCOPE("frustum_cull_pass::execute");
   SBX_PROFILE_GPU_SCOPE((*context.command_buffer), "frustum_cull_pass::execute");
 
+  // The early pass runs first each frame, so it fills every view's args, the late camera view's included.
+  if (!_late) {
+    _reset_indirect_args(context);
+  }
+
   if (!context.view->camera.is_active) {
     return;
   }
@@ -135,9 +140,42 @@ auto frustum_cull_pass::execute(render_context& context) -> void {
   // Local light tiles are shadow views after the cascades, culled whether or not the sun casts, and only by the primary view that draws them.
   const auto local_view_count = context.view->is_primary ? static_cast<std::uint32_t>(context.packet->local_shadow_views.size()) : 0u;
 
+  // Clean tiles keep last frame's depth and draw nothing, so there's nothing to cull for them.
+  const auto& dirty = context.packet->local_shadow_dirty;
+
   for (auto tile = std::uint32_t{0u}; tile < local_view_count; ++tile) {
+    if (tile < dirty.size() && dirty[tile] == 0u) {
+      continue;
+    }
+
     _cull_view(context, context.packet->shadow_caster_commands, shadow_cascade_count + tile, occlusion_mode_none);
   }
+}
+
+auto frustum_cull_pass::_reset_indirect_args(render_context& context) -> void {
+  // Every cull view, then the late camera view.
+  const auto size = static_cast<VkDeviceSize>(context.late_view_index + 1u) * context.culled_indirect_args_view_stride * sizeof(VkDrawIndexedIndirectCommand);
+
+  if (size == 0u) {
+    return;
+  }
+
+  auto& registry = core::engine::get_module<graphics::graphics_module>().resource_registry();
+
+  auto& source = registry.get<graphics::buffer>(context.indirect_template_buffer);
+  auto& destination = registry.get<graphics::buffer>(context.culled_indirect_args_buffer);
+
+  const auto offset = static_cast<VkDeviceSize>(context.culled_indirect_args_slot_offset) * sizeof(VkDrawIndexedIndirectCommand);
+
+  context.command_buffer->copy_buffer(source.handle(), destination.handle(), VkBufferCopy{offset, offset, size});
+
+  auto barrier = VkMemoryBarrier2{};
+  barrier.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2;
+  barrier.srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT;
+  barrier.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+  barrier.dstStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT;
+  barrier.dstAccessMask = VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_SHADER_WRITE_BIT | VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT;
+  context.command_buffer->memory_dependency(barrier);
 }
 
 auto frustum_cull_pass::_cull_view(render_context& context, const std::vector<draw_command>& commands, std::uint32_t cascade_index, std::uint32_t occlusion_mode) -> void {

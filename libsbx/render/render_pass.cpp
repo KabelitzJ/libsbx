@@ -7,6 +7,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <variant>
 #include <vector>
 
@@ -51,6 +52,12 @@ auto resolve_custom_pipeline(const material_shader_source& source, std::span<con
     const auto requests = std::vector<graphics::shader_compiler::entry_point_request>{entry_points.begin(), entry_points.end()};
 
     pipeline_template.shader = shader_cache.get({source.path, requests, source.generation, source.material_loader ? std::string_view{*source.material_loader} : std::string_view{}});
+
+    // Failed before, and was warned about then.
+    if (!pipeline_template.shader) {
+      return {};
+    }
+
     pipeline_template.name = fmt::format("{} Custom {}", pass_label, std::filesystem::path{source.path}.stem().string());
 
     return pipeline_cache.get(pipeline_template);
@@ -76,9 +83,13 @@ auto instanced_transform_address(const render_context& context, const draw_comma
   return context.instanced_culled_address + (static_cast<graphics::buffer::address_type>(command.culled_offset) + block * command.instance_count) * sizeof(transform_data);
 }
 
+// The pipeline each custom material resolved to, including the ones that resolved to none.
+// Lives for one submit call, so there is nothing to invalidate.
+using custom_pipeline_map = std::unordered_map<const assets::material*, memory::observer_ptr<graphics::graphics_pipeline>>;
+
 // Shared prologue of submit_draw_commands/_indirect: validity checks, pipeline resolution, bind-state tracking across the command list, and every push constant except transform_address and cascade_index.
 // Returns false to skip the command: invalid, out-of-range instances, or a custom shader without a usable pipeline.
-static auto prepare_draw_command(graphics::resource_registry& registry, render_context& context, const draw_command& command, const std::array<memory::observer_ptr<graphics::graphics_pipeline>, 4u>& pipelines, const custom_pipeline_resolver& resolve_custom_pipeline, bool& bound, const graphics::graphics_pipeline*& current_pipeline, memory::observer_ptr<const assets::mesh>& current_mesh, push_constants& values) -> bool {
+static auto prepare_draw_command(graphics::resource_registry& registry, render_context& context, const draw_command& command, const std::array<memory::observer_ptr<graphics::graphics_pipeline>, 4u>& pipelines, const custom_pipeline_resolver& resolve_custom_pipeline, custom_pipeline_map& custom_pipelines, memory::observer_ptr<const std::array<memory::observer_ptr<graphics::graphics_pipeline>, 4u>> solid_pipelines, bool& bound, const graphics::graphics_pipeline*& current_pipeline, memory::observer_ptr<const assets::mesh>& current_mesh, push_constants& values) -> bool {
   if (!command.mesh.is_valid() || !command.material.is_valid() || !command.resident) {
     return false;
   }
@@ -90,19 +101,25 @@ static auto prepare_draw_command(graphics::resource_registry& registry, render_c
   auto pipeline = memory::observer_ptr<graphics::graphics_pipeline>{};
 
   if (command.material->shading() == assets::shading_model::custom) {
-    const auto source = shader_source_of(*command.material);
+    // Double-sidedness belongs to the material, so the material alone is the key.
+    const auto [entry, is_new] = custom_pipelines.try_emplace(&*command.material);
 
-    if (!source || !resolve_custom_pipeline) {
-      return false;
+    if (is_new && resolve_custom_pipeline) {
+      if (const auto source = shader_source_of(*command.material)) {
+        entry->second = resolve_custom_pipeline(*source, command.material->is_double_sided());
+      }
     }
 
-    pipeline = resolve_custom_pipeline(*source, command.material->is_double_sided());
+    pipeline = entry->second;
 
     if (!pipeline) {
       return false; // no usable pipeline for this shader yet
     }
   } else {
-    pipeline = pipelines[command.pipeline_id];
+    // A fragment stage is only needed to discard: the alpha cutout, or the crossfade between detail levels.
+    const auto is_solid = solid_pipelines && command.lod_count == 1u && command.material->alpha() != assets::alpha_mode::mask;
+
+    pipeline = is_solid ? (*solid_pipelines)[command.pipeline_id] : pipelines[command.pipeline_id];
   }
 
   if (!bound || current_pipeline != pipeline.get()) {
@@ -140,6 +157,7 @@ auto submit_draw_commands(render_context& context, const std::vector<draw_comman
   auto bound = false;
   auto current_pipeline = static_cast<const graphics::graphics_pipeline*>(nullptr);
   auto current_mesh = memory::make_observer<const assets::mesh>(nullptr);
+  auto custom_pipelines = custom_pipeline_map{};
 
   // Camera draws only show the layers in its culling mask.
   const auto& culling_mask = context.view->camera.culling_mask;
@@ -153,7 +171,7 @@ auto submit_draw_commands(render_context& context, const std::vector<draw_comman
     values.cascade_index = cascade_index;
 
     // Instanced draws only exist culled.
-    if (command.instances || !prepare_draw_command(registry, context, command, pipelines, resolve_custom_pipeline, bound, current_pipeline, current_mesh, values)) {
+    if (command.instances || !prepare_draw_command(registry, context, command, pipelines, resolve_custom_pipeline, custom_pipelines, {}, bound, current_pipeline, current_mesh, values)) {
       continue;
     }
 
@@ -166,7 +184,7 @@ auto submit_draw_commands(render_context& context, const std::vector<draw_comman
   }
 }
 
-auto submit_draw_commands_indirect(render_context& context, const std::vector<draw_command>& commands, const std::array<memory::observer_ptr<graphics::graphics_pipeline>, 4u>& pipelines, const custom_pipeline_resolver& resolve_custom_pipeline, std::uint32_t cascade_index) -> void {
+auto submit_draw_commands_indirect(render_context& context, const std::vector<draw_command>& commands, const std::array<memory::observer_ptr<graphics::graphics_pipeline>, 4u>& pipelines, const custom_pipeline_resolver& resolve_custom_pipeline, std::uint32_t cascade_index, memory::observer_ptr<const std::array<memory::observer_ptr<graphics::graphics_pipeline>, 4u>> solid_pipelines) -> void {
   auto& graphics_module = core::engine::get_module<graphics::graphics_module>();
 
   auto& registry = graphics_module.resource_registry();
@@ -179,6 +197,7 @@ auto submit_draw_commands_indirect(render_context& context, const std::vector<dr
   auto bound = false;
   auto current_pipeline = static_cast<const graphics::graphics_pipeline*>(nullptr);
   auto current_mesh = memory::make_observer<const assets::mesh>(nullptr);
+  auto custom_pipelines = custom_pipeline_map{};
 
   for (const auto& command : commands) {
     // Laid out by scene_renderer_module, which sized the view's args for every command.
@@ -189,7 +208,7 @@ auto submit_draw_commands_indirect(render_context& context, const std::vector<dr
     auto values = push_constants{};
     values.cascade_index = cascade_index == late_camera_view ? 0xFFFFFFFFu : cascade_index; // shaders only know the camera
 
-    if (!prepare_draw_command(registry, context, command, pipelines, resolve_custom_pipeline, bound, current_pipeline, current_mesh, values)) {
+    if (!prepare_draw_command(registry, context, command, pipelines, resolve_custom_pipeline, custom_pipelines, solid_pipelines, bound, current_pipeline, current_mesh, values)) {
       continue;
     }
 

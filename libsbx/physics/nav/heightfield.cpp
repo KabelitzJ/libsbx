@@ -8,6 +8,8 @@
 
 namespace sbx::physics {
 
+inline constexpr auto cell_boundary_tolerance = 0.001f;
+
 auto alloc_span(heightfield& hf) -> memory::observer_ptr<span> {
   if (!hf.free_list || !hf.free_list->next) {
     auto& pool = hf.pools.emplace_back();
@@ -280,8 +282,8 @@ auto rasterize_triangle(heightfield& hf, const math::vector3& v0, const math::ve
       span_min = std::max(span_min, 0.0f);
       span_max = std::min(span_max, by);
 
-      const auto span_min_index = static_cast<std::uint32_t>(std::clamp(static_cast<std::int32_t>(std::floor(span_min * inverse_cell_height)), 0, static_cast<std::int32_t>(span_traits::max_height_value)));
-      const auto span_max_index = static_cast<std::uint32_t>(std::clamp(static_cast<std::int32_t>(std::ceil(span_max * inverse_cell_height)), static_cast<std::int32_t>(span_min_index) + 1, static_cast<std::int32_t>(span_traits::max_height_value)));
+      const auto span_min_index = static_cast<std::uint32_t>(std::clamp(static_cast<std::int32_t>(std::floor(span_min * inverse_cell_height - cell_boundary_tolerance)), 0, static_cast<std::int32_t>(span_traits::max_height_value)));
+      const auto span_max_index = static_cast<std::uint32_t>(std::clamp(static_cast<std::int32_t>(std::ceil(span_max * inverse_cell_height - cell_boundary_tolerance)), static_cast<std::int32_t>(span_min_index) + 1, static_cast<std::int32_t>(span_traits::max_height_value)));
 
       add_span(hf, x, z, span_min_index, span_max_index, area, flag_merge_threshold);
     }

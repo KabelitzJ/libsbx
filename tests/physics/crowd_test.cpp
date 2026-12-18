@@ -13,6 +13,7 @@
 #include <libsbx/scenes/scene.hpp>
 
 #include <libsbx/physics/nav/crowd.hpp>
+#include <libsbx/physics/nav/heightfield.hpp>
 
 namespace scenes = sbx::scenes;
 namespace math = sbx::math;
@@ -136,4 +137,14 @@ TEST(crowd_test, surface_move_lists_the_polys_walked_through) {
 
   EXPECT_EQ(walk.position, (math::vector3{15.0f, 0.0f, 10.0f}));
   EXPECT_EQ(walk.visited, (std::vector<physics::poly_reference>{physics::poly_index_to_ref(0u), physics::poly_index_to_ref(1u)}));
+}
+
+TEST(crowd_test, surface_on_a_cell_boundary_is_not_rounded_up) {
+  const auto bounds = math::volume{math::vector3{0.0f, -1.2f, 0.0f}, math::vector3{1.0f, 1.0f, 1.0f}};
+  auto hf = physics::create_heightfield(5, 5, bounds, 0.2f, 0.2f);
+
+  physics::rasterize_triangle(hf, {0.0f, 0.000001f, 0.0f}, {0.0f, 0.000001f, 1.0f}, {1.0f, 0.000001f, 0.0f}, physics::walkable_area);
+
+  ASSERT_TRUE(hf.columns.front());
+  EXPECT_EQ(static_cast<std::uint32_t>(hf.columns.front()->max), 6u);
 }

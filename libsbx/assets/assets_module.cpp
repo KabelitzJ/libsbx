@@ -10,6 +10,7 @@
 #include <functional>
 #include <iterator>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <unordered_map>
 #include <unordered_set>
@@ -594,6 +595,9 @@ auto generated_node_id(const math::uuid& model, std::size_t index) -> math::uuid
   return math::uuid::from_value(x == 0ull ? 1ull : x);
 }
 
+// Stored as the name of a model's parts-group id; a model synced under an older value is synced again, so a change to what sync writes reaches existing projects.
+inline constexpr auto model_sync_version = std::string_view{"2"};
+
 auto is_gltf_file(const std::filesystem::path& path) -> bool {
   auto extension = path.extension().string();
 
@@ -636,7 +640,7 @@ auto assets_module::sync_model_prefab(const math::uuid& model) -> math::uuid {
   }
 
   // Registered even for a model that turns out to be one mesh: that is what records it as synced.
-  _manifest.register_derived(asset_cooker::derive_model_parts_uuid(model), model);
+  _manifest.register_derived(asset_cooker::derive_model_parts_uuid(model), model, std::string{model_sync_version});
 
   auto prefab_path = source;
   prefab_path.replace_extension(".prefab");
@@ -673,12 +677,12 @@ auto assets_module::sync_model_prefab(const math::uuid& model) -> math::uuid {
       continue;
     }
 
-    _manifest.register_derived(node.mesh, model);
+    _manifest.register_derived(node.mesh, model, node.mesh_name);
 
-    auto key = node.name;
+    auto key = node.mesh_name;
 
     for (auto suffix = std::size_t{2u}; used_keys.contains(key); ++suffix) {
-      key = fmt::format("{} {}", node.name, suffix);
+      key = fmt::format("{} {}", node.mesh_name, suffix);
     }
 
     used_keys.insert(key);
@@ -779,7 +783,7 @@ auto assets_module::sync_model_prefab(const math::uuid& model) -> math::uuid {
 
 auto assets_module::sync_model_prefabs() -> void {
   for (const auto& [id, relative] : _manifest.entries_of(asset_type::mesh)) {
-    if (_manifest.parent_of(asset_cooker::derive_model_parts_uuid(id)) == math::uuid::nil()) {
+    if (_manifest.derived_name_of(asset_cooker::derive_model_parts_uuid(id)) != model_sync_version) {
       sync_model_prefab(id);
     }
   }
@@ -787,6 +791,10 @@ auto assets_module::sync_model_prefabs() -> void {
 
 auto assets_module::derived_assets_of(const math::uuid& model) const -> std::vector<math::uuid> {
   return _manifest.derived_of(model);
+}
+
+auto assets_module::derived_name_of(const math::uuid& id) const -> std::string {
+  return _manifest.derived_name_of(id);
 }
 
 auto assets_module::is_generated_prefab(const math::uuid& prefab) const -> bool {

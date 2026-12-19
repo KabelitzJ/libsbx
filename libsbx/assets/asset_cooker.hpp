@@ -72,6 +72,9 @@ struct model_node {
 
   /** @brief The derived part mesh this node draws, or nil for an empty node such as a socket. */
   math::uuid mesh;
+
+  /** @brief The part's name: its glTF mesh's name, or the first node that draws it when the mesh has none. Empty for an empty node. */
+  std::string mesh_name;
 }; // struct model_node
 
 /** @brief A model's node tree for generating its prefab; empty when the model is imported as one mesh. */

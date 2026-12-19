@@ -438,7 +438,7 @@ public:
    */
   auto sync_model_prefab(const math::uuid& model) -> math::uuid;
 
-  /** @brief Runs sync_model_prefab for every glTF model never synced before, e.g. after the project's first import. Models already synced are skipped, so call sync_model_prefab to refresh one. */
+  /** @brief Runs sync_model_prefab for every glTF model never synced before, e.g. after the project's first import. Models already synced at the current version are skipped, so call sync_model_prefab to refresh one. */
   auto sync_model_prefabs() -> void;
 
   /**
@@ -449,6 +449,15 @@ public:
    * @return The derived uuids, unsorted; empty for a model without parts.
    */
   [[nodiscard]] auto derived_assets_of(const math::uuid& model) const -> std::vector<math::uuid>;
+
+  /**
+   * @brief The name a model's part mesh was registered with, such as the glTF mesh's name.
+   *
+   * @param id The derived uuid.
+   *
+   * @return The name, or empty when @p id is not a named derived asset.
+   */
+  [[nodiscard]] auto derived_name_of(const math::uuid& id) const -> std::string;
 
   /**
    * @brief Whether a prefab file was generated from a model by sync_model_prefab, and so is rewritten on reimport.

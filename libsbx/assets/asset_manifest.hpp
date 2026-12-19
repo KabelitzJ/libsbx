@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <string>
 #include <string_view>
 #include <unordered_map>
 #include <utility>
@@ -103,8 +104,18 @@ public:
    *
    * @param derived The derived uuid.
    * @param parent The uuid of the imported asset it derives from; must be known.
+   * @param name What the derived asset is called within its parent, such as a part mesh's name; empty for bookkeeping ids.
    */
-  auto register_derived(const math::uuid& derived, const math::uuid& parent) -> void;
+  auto register_derived(const math::uuid& derived, const math::uuid& parent, std::string name = {}) -> void;
+
+  /**
+   * @brief The name a derived id was registered with.
+   *
+   * @param id Any uuid.
+   *
+   * @return The name, or empty when @p id is not derived or has none.
+   */
+  [[nodiscard]] auto derived_name_of(const math::uuid& id) const -> std::string;
 
   /**
    * @brief The imported asset a derived id belongs to.
@@ -188,6 +199,7 @@ private:
     std::int64_t source_mtime{0};      // source mtime at last cook, for the fast path
     std::uint64_t settings_hash{0u};   // import_settings_hash at last cook
     math::uuid parent{math::uuid::nil()}; // nil unless this is a derived id, which shares its parent's path
+    std::string name{};                   // a derived id's name within its parent
   }; // struct manifest_entry
 
   auto _drop_derived(const math::uuid& parent) -> void;

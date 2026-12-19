@@ -162,7 +162,7 @@ auto asset_manifest::find(const std::filesystem::path& path) const -> math::uuid
   return entry != _uuids.end() ? entry->second : math::uuid::nil();
 }
 
-auto asset_manifest::register_derived(const math::uuid& derived, const math::uuid& parent) -> void {
+auto asset_manifest::register_derived(const math::uuid& derived, const math::uuid& parent, std::string name) -> void {
   ensure_loaded();
 
   if (core::engine::is_packaged()) {
@@ -181,11 +181,18 @@ auto asset_manifest::register_derived(const math::uuid& derived, const math::uui
 
   auto& entry = _manifest[derived];
 
-  if (entry.path != path->second || entry.parent != parent) {
+  if (entry.path != path->second || entry.parent != parent || entry.name != name) {
     entry.path = path->second;
     entry.parent = parent;
+    entry.name = std::move(name);
     _manifest_dirty = true;
   }
+}
+
+auto asset_manifest::derived_name_of(const math::uuid& id) const -> std::string {
+  const auto entry = _manifest.find(id);
+
+  return entry != _manifest.end() ? entry->second.name : std::string{};
 }
 
 auto asset_manifest::parent_of(const math::uuid& id) const -> math::uuid {
@@ -372,6 +379,7 @@ auto asset_manifest::_load_manifest() -> void {
 
     if (const auto parent = node["parent"]) {
       entry.parent = parent.as<math::uuid>();
+      entry.name = node["name"].as<std::string>("");
       _parents.emplace(uuid, entry.parent);
     } else {
       _uuids.emplace(entry.path.generic_string(), uuid);
@@ -406,6 +414,10 @@ auto asset_manifest::_save_manifest() -> void {
 
     if (entry.parent != math::uuid::nil()) {
       emitter << YAML::Key << "parent" << YAML::Value << entry.parent.value();
+
+      if (!entry.name.empty()) {
+        emitter << YAML::Key << "name" << YAML::Value << entry.name;
+      }
     }
 
     emitter << YAML::EndMap;

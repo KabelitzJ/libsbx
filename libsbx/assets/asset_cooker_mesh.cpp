@@ -556,6 +556,9 @@ auto asset_cooker::describe_model_hierarchy(const std::filesystem::path& source,
   auto is_skinned = false;
   auto has_geometry = false;
 
+  // The first node to draw a glTF mesh names it when the mesh itself is unnamed.
+  auto mesh_names = std::unordered_map<std::size_t, std::string>{};
+
   const auto visit = [&](const auto& self, std::size_t node_index, std::int32_t parent) -> void {
     const auto& node = gltf.nodes[node_index];
 
@@ -591,9 +594,14 @@ auto asset_cooker::describe_model_hierarchy(const std::filesystem::path& source,
     if (node.meshIndex.has_value()) {
       is_skinned = is_skinned || node.skinIndex.has_value();
 
-      if (mesh_has_geometry(gltf.meshes[node.meshIndex.value()])) {
+      const auto& gltf_mesh = gltf.meshes[node.meshIndex.value()];
+
+      if (mesh_has_geometry(gltf_mesh)) {
         result.mesh = derive_part_mesh_uuid(id, node.meshIndex.value());
         has_geometry = true;
+
+        const auto name = mesh_names.try_emplace(node.meshIndex.value(), gltf_mesh.name.empty() ? result.name : std::string{gltf_mesh.name.begin(), gltf_mesh.name.end()});
+        result.mesh_name = name.first->second;
       }
     }
 

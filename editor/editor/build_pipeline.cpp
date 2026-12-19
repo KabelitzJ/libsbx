@@ -434,6 +434,11 @@ auto build_pipeline::_write() -> void {
         index << YAML::Key << "uuid" << YAML::Value << derived.value();
         index << YAML::Key << "path" << YAML::Value << relative.generic_string();
         index << YAML::Key << "parent" << YAML::Value << id.value();
+
+        if (const auto name = assets_module.derived_name_of(derived); !name.empty()) {
+          index << YAML::Key << "name" << YAML::Value << name;
+        }
+
         index << YAML::EndMap;
       }
     }

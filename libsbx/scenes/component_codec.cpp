@@ -17,6 +17,11 @@ auto mesh_asset_name(const math::uuid& id) -> std::string {
 
   const auto path = assets_module.path_of(id);
 
+  // A model's part meshes share its file, so the part's own name tells them apart.
+  if (const auto part = assets_module.derived_name_of(id); !part.empty()) {
+    return fmt::format("{}/{}", path.stem().string(), part);
+  }
+
   return path.stem().string();
 }
 

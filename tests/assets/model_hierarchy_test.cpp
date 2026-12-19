@@ -64,6 +64,11 @@ TEST(model_hierarchy_test, keeps_nodes_empties_and_shares_one_part_per_gltf_mesh
   EXPECT_EQ(hierarchy->nodes[1].mesh, hierarchy->nodes[2].mesh);
   EXPECT_EQ(hierarchy->nodes[1].mesh, asset_cooker::derive_part_mesh_uuid(id, 0u));
 
+  // The glTF mesh is unnamed, so the first node that draws it names the part, for both wheels.
+  EXPECT_EQ(hierarchy->nodes[1].mesh_name, "WheelL");
+  EXPECT_EQ(hierarchy->nodes[2].mesh_name, "WheelL");
+  EXPECT_TRUE(hierarchy->nodes[0].mesh_name.empty());
+
   // Translations take the import scale, so the nodes still line up with the scaled part vertices.
   EXPECT_FLOAT_EQ(hierarchy->nodes[1].translation.x(), 2.0f);
   EXPECT_FLOAT_EQ(hierarchy->nodes[2].translation.x(), -2.0f);

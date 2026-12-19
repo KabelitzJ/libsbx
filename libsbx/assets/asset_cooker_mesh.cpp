@@ -63,11 +63,85 @@ struct submesh_lod_record {
   std::float_t error;
 }; // struct submesh_lod_record
 
-auto asset_cooker::resolve_mesh(const std::filesystem::path& source, const math::uuid& id, const std::filesystem::path& cooked, const mesh_import_options& options, bool needs_cook, bool& did_cook) -> std::optional<cooked_mesh_data> {
+struct primitive_attributes {
+  bool has_normal;
+  bool has_tangent;
+}; // struct primitive_attributes
+
+/** Reads POSITION, NORMAL, TANGENT and TEXCOORD_0 of a primitive into vertices[vertex_start...], transforming by world, then rotation about the up axis, then scale. The primitive must have POSITION. */
+auto read_primitive_attributes(const fastgltf::Asset& gltf, const fastgltf::Primitive& primitive, const fastgltf::math::fmat4x4& world, const math::quaternion& rotation, std::float_t scale, std::vector<vertex>& vertices, std::size_t vertex_start, math::volume& submesh_volume, math::volume& mesh_volume) -> primitive_attributes {
+  const auto* position = primitive.findAttribute("POSITION");
+  const auto& position_accessor = gltf.accessors[position->accessorIndex];
+
+  fastgltf::iterateAccessorWithIndex<fastgltf::math::fvec3>(gltf, position_accessor, [&](fastgltf::math::fvec3 value, std::size_t index) {
+    const auto world_position = world * fastgltf::math::fvec4{value[0], value[1], value[2], 1.0f};
+    const auto point = rotation * (math::vector3{world_position[0], world_position[1], world_position[2]} * scale);
+
+    auto& current = vertices[vertex_start + index];
+    current.position[0] = point.x();
+    current.position[1] = point.y();
+    current.position[2] = point.z();
+
+    submesh_volume.include(point);
+    mesh_volume.include(point);
+  });
+
+  const auto* normal = primitive.findAttribute("NORMAL");
+  const auto has_normal = normal != primitive.attributes.end();
+
+  if (has_normal) {
+    fastgltf::iterateAccessorWithIndex<fastgltf::math::fvec3>(gltf, gltf.accessors[normal->accessorIndex], [&](fastgltf::math::fvec3 value, std::size_t index) {
+      const auto transformed = world * fastgltf::math::fvec4{value[0], value[1], value[2], 0.0f};
+      const auto world_normal = rotation * math::vector3{transformed[0], transformed[1], transformed[2]};
+
+      auto length = world_normal.length();
+      length = (length > 0.0f) ? length : 1.0f;
+
+      auto& current = vertices[vertex_start + index];
+      current.normal[0] = world_normal.x() / length;
+      current.normal[1] = world_normal.y() / length;
+      current.normal[2] = world_normal.z() / length;
+    });
+  }
+
+  const auto* tangent = primitive.findAttribute("TANGENT");
+  const auto has_tangent = tangent != primitive.attributes.end();
+
+  if (has_tangent) {
+    fastgltf::iterateAccessorWithIndex<fastgltf::math::fvec4>(gltf, gltf.accessors[tangent->accessorIndex], [&](fastgltf::math::fvec4 value, std::size_t index) {
+      const auto transformed = world * fastgltf::math::fvec4{value[0], value[1], value[2], 0.0f};
+      const auto world_tangent = rotation * math::vector3{transformed[0], transformed[1], transformed[2]};
+
+      auto length = world_tangent.length();
+      length = (length > 0.0f) ? length : 1.0f;
+
+      auto& current = vertices[vertex_start + index];
+      current.tangent[0] = world_tangent.x() / length;
+      current.tangent[1] = world_tangent.y() / length;
+      current.tangent[2] = world_tangent.z() / length;
+      current.tangent[3] = value[3];
+    });
+  }
+
+  if (const auto* uv = primitive.findAttribute("TEXCOORD_0"); uv != primitive.attributes.end()) {
+    fastgltf::iterateAccessorWithIndex<fastgltf::math::fvec2>(gltf, gltf.accessors[uv->accessorIndex], [&](fastgltf::math::fvec2 value, std::size_t index) {
+      vertices[vertex_start + index].uv[0] = value[0];
+      vertices[vertex_start + index].uv[1] = value[1];
+    });
+  }
+
+  return primitive_attributes{has_normal, has_tangent};
+}
+
+auto asset_cooker::resolve_mesh(const std::filesystem::path& source, const math::uuid& id, const std::filesystem::path& cooked, const mesh_import_options& options, bool needs_cook, bool& did_cook, const math::uuid& parts_of) -> std::optional<cooked_mesh_data> {
   did_cook = false;
 
+  const auto cook = [&]() {
+    return parts_of == math::uuid::nil() ? _cook_mesh(source, id, cooked, options) : cook_model_parts(source, parts_of, options);
+  };
+
   if (needs_cook) {
-    if (!_cook_mesh(source, id, cooked, options)) {
+    if (!cook()) {
       return std::nullopt;
     }
     did_cook = true;
@@ -77,7 +151,7 @@ auto asset_cooker::resolve_mesh(const std::filesystem::path& source, const math:
   auto animation_clip_original_indices = std::vector<std::uint32_t>{};
 
   if (!_load_cooked_mesh(cooked, data.vertices, data.indices, data.submeshes, data.bounds, data.skin_vertices, animation_clip_original_indices)) {
-    if (!_cook_mesh(source, id, cooked, options) || !_load_cooked_mesh(cooked, data.vertices, data.indices, data.submeshes, data.bounds, data.skin_vertices, animation_clip_original_indices)) {
+    if (!cook() || !_load_cooked_mesh(cooked, data.vertices, data.indices, data.submeshes, data.bounds, data.skin_vertices, animation_clip_original_indices)) {
       utility::logger<"assets">::warn("Could not load cooked mesh '{}'", cooked.generic_string());
       return std::nullopt;
     }
@@ -424,7 +498,142 @@ auto asset_cooker::_optimize_and_generate_lods(std::vector<vertex>& vertices, st
   return lods;
 }
 
-auto asset_cooker::_cook_mesh(const std::filesystem::path& source, const math::uuid& id, const std::filesystem::path& cooked, const mesh_import_options& options) -> bool {
+auto asset_cooker::derive_part_mesh_uuid(const math::uuid& model, std::size_t gltf_mesh_index) -> math::uuid {
+  // splitmix64 like derive_material_uuid, salted differently so part, material, skeleton and clip uuids never collide.
+  auto x = model.value() ^ (0xd6e8feb86659fd93ull * (static_cast<std::uint64_t>(gltf_mesh_index) + 1ull));
+  x ^= x >> 30; x *= 0xbf58476d1ce4e5b9ull;
+  x ^= x >> 27; x *= 0x94d049bb133111ebull;
+  x ^= x >> 31;
+
+  return math::uuid::from_value(x == 0ull ? 1ull : x); // never nil
+}
+
+auto asset_cooker::derive_model_parts_uuid(const math::uuid& model) -> math::uuid {
+  auto x = model.value() ^ 0xa0761d6478bd642full;
+  x ^= x >> 30; x *= 0xbf58476d1ce4e5b9ull;
+  x ^= x >> 27; x *= 0x94d049bb133111ebull;
+  x ^= x >> 31;
+
+  return math::uuid::from_value(x == 0ull ? 1ull : x); // never nil
+}
+
+/** Whether a glTF mesh has anything to draw, which is what decides if its model gets a part for it. */
+auto mesh_has_geometry(const fastgltf::Mesh& gltf_mesh) -> bool {
+  return std::ranges::any_of(gltf_mesh.primitives, [](const fastgltf::Primitive& primitive) {
+    return primitive.findAttribute("POSITION") != primitive.attributes.end();
+  });
+}
+
+auto asset_cooker::describe_model_hierarchy(const std::filesystem::path& source, const math::uuid& id, const mesh_import_options& options) -> std::optional<model_hierarchy> {
+  if (options.flatten || !options.included_primitives.empty()) {
+    return std::nullopt;
+  }
+
+  auto data = fastgltf::GltfDataBuffer::FromPath(source);
+
+  if (data.error() != fastgltf::Error::None) {
+    return std::nullopt;
+  }
+
+  auto parser = fastgltf::Parser{fastgltf::Extensions::KHR_materials_emissive_strength | fastgltf::Extensions::KHR_materials_ior};
+
+  // Structure only: no buffers are read.
+  auto loaded = parser.loadGltf(data.get(), source.parent_path(), fastgltf::Options::None);
+
+  if (loaded.error() != fastgltf::Error::None) {
+    return std::nullopt;
+  }
+
+  const auto& gltf = loaded.get();
+
+  if (gltf.scenes.empty()) {
+    return std::nullopt;
+  }
+
+  const auto& scene = gltf.scenes[gltf.defaultScene.value_or(std::size_t{0})];
+
+  auto hierarchy = model_hierarchy{};
+  auto is_skinned = false;
+  auto has_geometry = false;
+
+  const auto visit = [&](const auto& self, std::size_t node_index, std::int32_t parent) -> void {
+    const auto& node = gltf.nodes[node_index];
+
+    auto result = model_node{};
+    result.name = node.name.empty() ? fmt::format("Node {}", node_index) : std::string{node.name.begin(), node.name.end()};
+    result.parent = parent;
+    result.translation = math::vector3::zero;
+    result.rotation = math::quaternion::identity;
+    result.scale = math::vector3{1.0f, 1.0f, 1.0f};
+    result.mesh = math::uuid::nil();
+
+    if (const auto* trs = std::get_if<fastgltf::TRS>(&node.transform)) {
+      result.translation = math::vector3{trs->translation.x(), trs->translation.y(), trs->translation.z()};
+      result.rotation = math::quaternion::wxyz(trs->rotation.w(), trs->rotation.x(), trs->rotation.y(), trs->rotation.z());
+      result.scale = math::vector3{trs->scale.x(), trs->scale.y(), trs->scale.z()};
+    } else if (const auto* node_matrix = std::get_if<fastgltf::math::fmat4x4>(&node.transform)) {
+      auto local = math::matrix4x4::identity;
+
+      for (auto column = std::size_t{0u}; column < 4u; ++column) {
+        for (auto row = std::size_t{0u}; row < 4u; ++row) {
+          local[column][row] = (*node_matrix)[column][row];
+        }
+      }
+
+      const auto decomposed = math::decompose(local);
+      result.translation = decomposed.position;
+      result.rotation = decomposed.rotation;
+      result.scale = decomposed.scale;
+    }
+
+    result.translation = result.translation * options.scale_factor;
+
+    if (node.meshIndex.has_value()) {
+      is_skinned = is_skinned || node.skinIndex.has_value();
+
+      if (mesh_has_geometry(gltf.meshes[node.meshIndex.value()])) {
+        result.mesh = derive_part_mesh_uuid(id, node.meshIndex.value());
+        has_geometry = true;
+      }
+    }
+
+    const auto index = static_cast<std::int32_t>(hierarchy.nodes.size());
+    hierarchy.nodes.push_back(std::move(result));
+
+    for (const auto child : node.children) {
+      self(self, child, index);
+    }
+  };
+
+  for (const auto root : scene.nodeIndices) {
+    visit(visit, root, -1);
+  }
+
+  if (is_skinned || !has_geometry) {
+    return std::nullopt;
+  }
+
+  return hierarchy;
+}
+
+auto asset_cooker::cook_model_parts(const std::filesystem::path& source, const math::uuid& id, const mesh_import_options& options) -> bool {
+  const auto marker = cooked_path(derive_model_parts_uuid(id), ".sbxprt");
+
+  // Judged stale by this file, so it is written even when the model has no parts to cook.
+  const auto write_marker = [&]() -> bool {
+    auto error = std::error_code{};
+    std::filesystem::create_directories(marker.parent_path(), error);
+
+    auto out = std::ofstream{marker, std::ios::binary};
+    out << "parts";
+
+    return static_cast<bool>(out);
+  };
+
+  if (options.flatten || !options.included_primitives.empty()) {
+    return write_marker();
+  }
+
   auto data = fastgltf::GltfDataBuffer::FromPath(source);
 
   if (data.error() != fastgltf::Error::None) {
@@ -441,10 +650,137 @@ auto asset_cooker::_cook_mesh(const std::filesystem::path& source, const math::u
     return false;
   }
 
-  auto& gltf = loaded.get();
+  const auto& gltf = loaded.get();
+
+  if (gltf.scenes.empty()) {
+    return write_marker();
+  }
+
+  // The meshes the default scene draws, and whether any is skinned; a skinned model stays one mesh with its skeleton.
+  auto mesh_indices = std::vector<std::size_t>{};
+  auto is_skinned = false;
+
+  fastgltf::iterateSceneNodes(gltf, gltf.defaultScene.value_or(std::size_t{0}), fastgltf::math::fmat4x4{}, [&](const fastgltf::Node& node, const fastgltf::math::fmat4x4&) {
+    if (!node.meshIndex.has_value()) {
+      return;
+    }
+
+    is_skinned = is_skinned || node.skinIndex.has_value();
+
+    if (std::ranges::find(mesh_indices, node.meshIndex.value()) == mesh_indices.end()) {
+      mesh_indices.push_back(node.meshIndex.value());
+    }
+  });
+
+  if (is_skinned || mesh_indices.empty()) {
+    return write_marker();
+  }
+
+  // Materials are cooked under the model's id, so a part's submeshes name the same materials the model's own mesh does.
+  const auto materials = _cook_gltf_materials(source, id);
+
+  if (!materials.has_value()) {
+    return false;
+  }
+
+  const auto material_uuid_for = [&](fastgltf::Optional<std::size_t> index) -> math::uuid {
+    if (index.has_value() && index.value() < materials->size()) {
+      return (*materials)[index.value()];
+    }
+
+    return math::uuid::nil();
+  };
+
+  // Pivots are kept: a part is in its glTF mesh's own space, and the prefab's node transforms place it.
+  const auto identity = fastgltf::math::fmat4x4{};
+
+  for (const auto mesh_index : mesh_indices) {
+    const auto& gltf_mesh = gltf.meshes[mesh_index];
+
+    auto vertices = std::vector<vertex>{};
+    auto indices = std::vector<std::uint32_t>{};
+    auto submeshes = std::vector<cooked_submesh>{};
+    auto mesh_volume = math::volume{};
+
+    for (const auto& primitive : gltf_mesh.primitives) {
+      const auto* position = primitive.findAttribute("POSITION");
+
+      if (position == primitive.attributes.end() || !primitive.indicesAccessor.has_value()) {
+        continue;
+      }
+
+      const auto vertex_start = vertices.size();
+      const auto vertex_count = gltf.accessors[position->accessorIndex].count;
+      vertices.resize(vertex_start + vertex_count);
+
+      auto submesh_volume = math::volume{};
+
+      const auto attributes = read_primitive_attributes(gltf, primitive, identity, math::quaternion::identity, options.scale_factor, vertices, vertex_start, submesh_volume, mesh_volume);
+
+      const auto& index_accessor = gltf.accessors[primitive.indicesAccessor.value()];
+      const auto index_start = indices.size();
+      indices.reserve(index_start + index_accessor.count);
+
+      fastgltf::iterateAccessor<std::uint32_t>(gltf, index_accessor, [&](std::uint32_t index) {
+        indices.push_back(static_cast<std::uint32_t>(vertex_start) + index);
+      });
+
+      if (!attributes.has_normal) {
+        _generate_normals(vertices, indices, vertex_start, vertex_count, index_start, index_accessor.count);
+      }
+
+      if (!attributes.has_tangent) {
+        generate_tangents(vertices, indices, vertex_start, vertex_count, index_start, index_accessor.count);
+      }
+
+      auto lods = _optimize_and_generate_lods(vertices, indices, vertex_start, vertex_count, index_start, index_accessor.count, options.generate_lods ? options.lod_count : 0u, options.lod_reduction, options.lod_max_error);
+
+      submeshes.push_back(cooked_submesh{
+        static_cast<std::uint32_t>(index_start),
+        static_cast<std::uint32_t>(index_accessor.count),
+        submesh_volume,
+        material_uuid_for(primitive.materialIndex),
+        std::move(lods)
+      });
+    }
+
+    if (submeshes.empty()) {
+      continue;
+    }
+
+    if (!write_cooked_mesh(cooked_path(derive_part_mesh_uuid(id, mesh_index), ".sbxmsh"), vertices, indices, submeshes, mesh_volume)) {
+      return false;
+    }
+  }
+
+  utility::logger<"assets">::debug("Cooked {} part meshes of '{}'", mesh_indices.size(), source.generic_string());
+
+  return write_marker();
+}
+
+auto asset_cooker::_cook_gltf_materials(const std::filesystem::path& source, const math::uuid& id) -> std::optional<std::vector<math::uuid>> {
+  auto data = fastgltf::GltfDataBuffer::FromPath(source);
+
+  if (data.error() != fastgltf::Error::None) {
+    utility::logger<"assets">::warn("Cook: could not open mesh '{}'", source.generic_string());
+    return std::nullopt;
+  }
+
+  auto parser = fastgltf::Parser{fastgltf::Extensions::KHR_materials_emissive_strength | fastgltf::Extensions::KHR_materials_ior};
+
+  // Only material and texture records are read, never the buffers.
+  auto loaded = parser.loadGltf(data.get(), source.parent_path(), fastgltf::Options::None);
+
+  if (loaded.error() != fastgltf::Error::None) {
+    utility::logger<"assets">::warn("Cook: could not parse mesh '{}'", source.generic_string());
+    return std::nullopt;
+  }
+
+  const auto& gltf = loaded.get();
 
   // Textures become assets-relative paths, not uuids: asset_manifest is main-thread only, so asset_residency resolves them when finalizing.
   const auto& project = core::engine::project();
+  auto assets_files = std::optional<std::unordered_map<std::string, std::filesystem::path>>{};
 
   const auto texture_path = [&](std::size_t texture_index) -> std::string {
     const auto& gltf_texture = gltf.textures[texture_index];
@@ -456,8 +792,30 @@ auto asset_cooker::_cook_mesh(const std::filesystem::path& source, const math::u
     const auto& image = gltf.images[gltf_texture.imageIndex.value()];
 
     if (const auto* uri = std::get_if<fastgltf::sources::URI>(&image.data)) {
-      const auto absolute = source.parent_path() / std::filesystem::path{std::string{uri->uri.path()}};
-      return std::filesystem::relative(absolute, project.assets_directory()).generic_string();
+      const auto absolute = (source.parent_path() / std::filesystem::path{std::string{uri->uri.path()}}).lexically_normal();
+      const auto relative = std::filesystem::relative(absolute, project.assets_directory());
+
+      // A texture beside the model is the normal case; one that escapes the assets directory (a shared texture folder the model was exported against) is found by file name instead.
+      if (!relative.empty() && *relative.begin() != "..") {
+        return relative.generic_string();
+      }
+
+      if (!assets_files.has_value()) {
+        assets_files.emplace();
+
+        for (const auto& entry : std::filesystem::recursive_directory_iterator{project.assets_directory()}) {
+          if (entry.is_regular_file()) {
+            assets_files->emplace(entry.path().filename().string(), entry.path());
+          }
+        }
+      }
+
+      if (const auto found = assets_files->find(absolute.filename().string()); found != assets_files->end()) {
+        return std::filesystem::relative(found->second, project.assets_directory()).generic_string();
+      }
+
+      utility::logger<"assets">::warn("Cook: texture '{}' of mesh '{}' is not in the assets directory", absolute.generic_string(), source.generic_string());
+      return {};
     }
 
     utility::logger<"assets">::warn("Cook: mesh '{}' has a non-file image, using default", source.generic_string());
@@ -495,11 +853,41 @@ auto asset_cooker::_cook_mesh(const std::filesystem::path& source, const math::u
     const auto material_uuid = derive_material_uuid(id, material_uuids.size());
 
     if (!_cook_material(material_uuid, description)) {
-      return false;
+      return std::nullopt;
     }
 
     material_uuids.push_back(material_uuid);
   }
+
+  return material_uuids;
+}
+
+auto asset_cooker::_cook_mesh(const std::filesystem::path& source, const math::uuid& id, const std::filesystem::path& cooked, const mesh_import_options& options) -> bool {
+  auto data = fastgltf::GltfDataBuffer::FromPath(source);
+
+  if (data.error() != fastgltf::Error::None) {
+    utility::logger<"assets">::warn("Cook: could not open mesh '{}'", source.generic_string());
+    return false;
+  }
+
+  auto parser = fastgltf::Parser{fastgltf::Extensions::KHR_materials_emissive_strength | fastgltf::Extensions::KHR_materials_ior};
+
+  auto loaded = parser.loadGltf(data.get(), source.parent_path(), fastgltf::Options::LoadExternalBuffers | fastgltf::Options::GenerateMeshIndices);
+
+  if (loaded.error() != fastgltf::Error::None) {
+    utility::logger<"assets">::warn("Cook: could not parse mesh '{}'", source.generic_string());
+    return false;
+  }
+
+  auto& gltf = loaded.get();
+
+  auto materials = _cook_gltf_materials(source, id);
+
+  if (!materials.has_value()) {
+    return false;
+  }
+
+  const auto& material_uuids = *materials;
 
   const auto material_uuid_for = [&](fastgltf::Optional<std::size_t> index) -> math::uuid {
     if (index.has_value() && index.value() < material_uuids.size()) {
@@ -697,62 +1085,9 @@ auto asset_cooker::_cook_mesh(const std::filesystem::path& source, const math::u
 
       auto submesh_volume = math::volume{};
 
-      fastgltf::iterateAccessorWithIndex<fastgltf::math::fvec3>(gltf, position_accessor, [&](fastgltf::math::fvec3 value, std::size_t index) {
-        const auto world_position = world * fastgltf::math::fvec4{value[0], value[1], value[2], 1.0f};
-        const auto point = root_rotation * (math::vector3{world_position[0], world_position[1], world_position[2]} * options.scale_factor);
-
-        auto& current = vertices[vertex_start + index];
-        current.position[0] = point.x();
-        current.position[1] = point.y();
-        current.position[2] = point.z();
-
-        submesh_volume.include(point);
-        mesh_volume.include(point);
-      });
-
-      const auto* normal = primitive.findAttribute("NORMAL");
-      const auto has_explicit_normal = normal != primitive.attributes.end();
-
-      if (has_explicit_normal) {
-        fastgltf::iterateAccessorWithIndex<fastgltf::math::fvec3>(gltf, gltf.accessors[normal->accessorIndex], [&](fastgltf::math::fvec3 value, std::size_t index) {
-          const auto transformed = world * fastgltf::math::fvec4{value[0], value[1], value[2], 0.0f};
-          const auto world_normal = root_rotation * math::vector3{transformed[0], transformed[1], transformed[2]};
-
-          auto length = world_normal.length();
-          length = (length > 0.0f) ? length : 1.0f;
-
-          auto& current = vertices[vertex_start + index];
-          current.normal[0] = world_normal.x() / length;
-          current.normal[1] = world_normal.y() / length;
-          current.normal[2] = world_normal.z() / length;
-        });
-      }
-
-      const auto* tangent = primitive.findAttribute("TANGENT");
-      const auto has_explicit_tangent = tangent != primitive.attributes.end();
-
-      if (has_explicit_tangent) {
-        fastgltf::iterateAccessorWithIndex<fastgltf::math::fvec4>(gltf, gltf.accessors[tangent->accessorIndex], [&](fastgltf::math::fvec4 value, std::size_t index) {
-          const auto transformed = world * fastgltf::math::fvec4{value[0], value[1], value[2], 0.0f};
-          const auto world_tangent = root_rotation * math::vector3{transformed[0], transformed[1], transformed[2]};
-
-          auto length = world_tangent.length();
-          length = (length > 0.0f) ? length : 1.0f;
-
-          auto& current = vertices[vertex_start + index];
-          current.tangent[0] = world_tangent.x() / length;
-          current.tangent[1] = world_tangent.y() / length;
-          current.tangent[2] = world_tangent.z() / length;
-          current.tangent[3] = value[3];
-        });
-      }
-
-      if (const auto* uv = primitive.findAttribute("TEXCOORD_0"); uv != primitive.attributes.end()) {
-        fastgltf::iterateAccessorWithIndex<fastgltf::math::fvec2>(gltf, gltf.accessors[uv->accessorIndex], [&](fastgltf::math::fvec2 value, std::size_t index) {
-          vertices[vertex_start + index].uv[0] = value[0];
-          vertices[vertex_start + index].uv[1] = value[1];
-        });
-      }
+      const auto attributes = read_primitive_attributes(gltf, primitive, world, root_rotation, options.scale_factor, vertices, vertex_start, submesh_volume, mesh_volume);
+      const auto has_explicit_normal = attributes.has_normal;
+      const auto has_explicit_tangent = attributes.has_tangent;
 
       if (is_skinned) {
         const auto* joints0 = primitive.findAttribute("JOINTS_0");

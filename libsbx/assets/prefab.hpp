@@ -48,11 +48,17 @@ public:
     return _name;
   }
 
+  /** @brief The model this prefab was generated from, or nil for a prefab made by hand. A generated prefab is rewritten when its model is reimported, so it is read-only. */
+  [[nodiscard]] auto generated_from() const noexcept -> const math::uuid& {
+    return _generated_from;
+  }
+
 private:
 
   YAML::Node _snapshot{};
   math::uuid _id{math::uuid::nil()};
   std::string _name{"Prefab"};
+  math::uuid _generated_from{math::uuid::nil()};
 
 }; // class prefab
 

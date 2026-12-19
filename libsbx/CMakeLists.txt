@@ -685,6 +685,7 @@ target_link_libraries(
     Vulkan::Vulkan
     yaml-cpp::yaml-cpp
   PRIVATE
+    bc7enc_rdo::bc7enc_rdo
     dr_libs::dr_libs
     fastgltf::fastgltf
     implot::implot

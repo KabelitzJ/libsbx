@@ -97,6 +97,34 @@ public:
   [[nodiscard]] auto find(const std::filesystem::path& path) const -> math::uuid;
 
   /**
+   * @brief Registers an id derived from another asset's cook, such as a part mesh of a model, so it resolves to the same source file and import settings as its parent.
+   *
+   * Derived ids have their own cook records for staleness but are never listed by entries_of and are forgotten, moved and removed with their parent. Persisted, so they resolve after a restart. A no-op in a packaged build, whose content index already holds them.
+   *
+   * @param derived The derived uuid.
+   * @param parent The uuid of the imported asset it derives from; must be known.
+   */
+  auto register_derived(const math::uuid& derived, const math::uuid& parent) -> void;
+
+  /**
+   * @brief The imported asset a derived id belongs to.
+   *
+   * @param id Any uuid.
+   *
+   * @return The parent's uuid, or nil when @p id is not derived.
+   */
+  [[nodiscard]] auto parent_of(const math::uuid& id) const -> math::uuid;
+
+  /**
+   * @brief Every id registered with register_derived for a parent.
+   *
+   * @param parent The imported asset's uuid.
+   *
+   * @return The derived uuids, unsorted.
+   */
+  [[nodiscard]] auto derived_of(const math::uuid& parent) const -> std::vector<math::uuid>;
+
+  /**
    * @brief Drops a uuid whose source is already gone from disk, e.g. deleted outside the editor.
    *
    * @param id The asset's uuid.
@@ -159,7 +187,10 @@ private:
     std::uint64_t source_hash{0u};     // source content hash at last cook
     std::int64_t source_mtime{0};      // source mtime at last cook, for the fast path
     std::uint64_t settings_hash{0u};   // import_settings_hash at last cook
+    math::uuid parent{math::uuid::nil()}; // nil unless this is a derived id, which shares its parent's path
   }; // struct manifest_entry
+
+  auto _drop_derived(const math::uuid& parent) -> void;
 
   auto _read_or_create_meta(const std::filesystem::path& path) -> math::uuid;
 
@@ -173,6 +204,7 @@ private:
 
   std::unordered_map<std::string, math::uuid> _uuids{};
   std::unordered_map<math::uuid, std::filesystem::path> _paths{}; // relative to the assets directory
+  std::unordered_map<math::uuid, math::uuid> _parents{}; // derived id -> imported asset; derived ids are in _paths but not in _uuids
 
   std::unordered_map<math::uuid, manifest_entry> _manifest{};
   std::unordered_map<math::uuid, import_settings> _settings{}; // read lazily from .meta

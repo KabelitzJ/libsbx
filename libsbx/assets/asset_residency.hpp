@@ -15,6 +15,7 @@
 #include <string>
 #include <unordered_map>
 #include <utility>
+#include <unordered_set>
 #include <vector>
 
 #include <libsbx/utility/profiler.hpp>
@@ -586,6 +587,12 @@ private:
 
   auto _finalize_texture(asset_loader::texture_result& result) -> void;
   auto _finalize_mesh(asset_loader::mesh_result& result) -> void;
+
+  /** @brief The part meshes of @p model that have finished loading. */
+  [[nodiscard]] auto _loaded_parts_of(const math::uuid& model) -> std::vector<math::uuid>;
+
+  /** @brief Re-reads every loaded part mesh of @p model except @p except from the blobs a cook just wrote, so they pick up changed import settings and sources. */
+  auto _reload_parts_of(const math::uuid& model, const math::uuid& except) -> void;
   auto _finalize_font(asset_loader::font_result& result) -> void;
 
   // Queues a full upload of every font page that gained glyphs since the last frame; the reimport swap keeps frames in flight on the old image.
@@ -683,6 +690,9 @@ private:
 
   std::unordered_map<math::uuid, std::shared_ptr<mesh>> _meshes{};
   std::deque<pending_mesh_upload> _pending_meshes{};
+
+  // Models whose parts are being cooked by a request still in flight, so the rest of that model's part requests don't cook them again; guarded by _mutex.
+  std::unordered_set<math::uuid> _parts_cook_pending{};
 
   std::unordered_map<math::uuid, std::shared_ptr<skeleton>> _skeletons{};
   std::unordered_map<math::uuid, std::shared_ptr<animation_clip>> _animation_clips{};

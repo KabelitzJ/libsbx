@@ -43,6 +43,21 @@ auto asset_watcher::update(editor_state& state) -> void {
 
   auto changed_anything = false;
 
+  // A folder copied in from outside (a model kit, say) brings dozens of files that would each open the import window, so past a few they import with default settings, which can be changed afterwards.
+  constexpr auto bulk_import_threshold = std::size_t{3u};
+
+  auto unseen_importables = std::size_t{0u};
+
+  for (const auto& [path_string, write_time] : current) {
+    const auto path = std::filesystem::path{path_string};
+
+    if (!_files.contains(path_string) && sbx::assets::has_import_settings(sbx::assets::asset_type_of(path)) && !std::filesystem::exists(std::filesystem::path{path}.concat(".meta"))) {
+      ++unseen_importables;
+    }
+  }
+
+  const auto is_bulk_import = unseen_importables > bulk_import_threshold;
+
   // Removals first: a file moved outside the editor together with its .meta must release its uuid before the new path claims it.
   for (const auto& [path, write_time] : _files) {
     if (current.contains(path)) {
@@ -84,10 +99,14 @@ auto asset_watcher::update(editor_state& state) -> void {
       auto meta_path = path;
       meta_path += ".meta";
 
-      if (!std::filesystem::exists(meta_path) && sbx::assets::has_import_settings(type)) {
+      if (!std::filesystem::exists(meta_path) && sbx::assets::has_import_settings(type) && !is_bulk_import) {
         state.request_import(std::filesystem::relative(path, project.assets_directory()));
       } else {
-        assets_module.import(path);
+        const auto id = assets_module.import(path);
+
+        if (type == sbx::assets::asset_type::mesh) {
+          assets_module.sync_model_prefab(id);
+        }
       }
 
       continue;

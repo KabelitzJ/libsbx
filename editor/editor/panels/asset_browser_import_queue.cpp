@@ -84,6 +84,7 @@ auto asset_browser_panel::_import_asset_file(editor_state& state, const std::fil
 
   if (!_defer_import_if_unseen(state, relative_path)) {
     const auto id = assets_module.import(destination);
+    assets_module.sync_model_prefab(id);
     state.select_asset(id, relative_path, kind);
   }
 

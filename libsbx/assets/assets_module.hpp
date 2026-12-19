@@ -427,6 +427,38 @@ public:
    */
   auto create_prefab(YAML::Node snapshot, std::string name) -> prefab_handle;
 
+  /**
+   * @brief Brings a model's part meshes and generated prefab in line with its source and import options.
+   *
+   * An unskinned model without `flatten` gets one part mesh per glTF mesh, registered so their uuids resolve, and a read-only `<name>.prefab` next to it that keeps the node hierarchy (empties and sockets included). Node ids derive from the model, so scene instances of the prefab survive regeneration. Any other model loses a prefab it generated earlier; a prefab of the same name that was not generated is never touched. Call after importing a model and after changing its import options or source.
+   *
+   * @param model The model's uuid.
+   *
+   * @return The prefab's uuid, or nil when the model has no hierarchy to import.
+   */
+  auto sync_model_prefab(const math::uuid& model) -> math::uuid;
+
+  /** @brief Runs sync_model_prefab for every glTF model never synced before, e.g. after the project's first import. Models already synced are skipped, so call sync_model_prefab to refresh one. */
+  auto sync_model_prefabs() -> void;
+
+  /**
+   * @brief The part meshes and bookkeeping ids a model's import registered, so a build can ship their cooked blobs.
+   *
+   * @param model The model's uuid.
+   *
+   * @return The derived uuids, unsorted; empty for a model without parts.
+   */
+  [[nodiscard]] auto derived_assets_of(const math::uuid& model) const -> std::vector<math::uuid>;
+
+  /**
+   * @brief Whether a prefab file was generated from a model by sync_model_prefab, and so is rewritten on reimport.
+   *
+   * @param prefab The prefab's uuid.
+   *
+   * @return True for a generated prefab.
+   */
+  [[nodiscard]] auto is_generated_prefab(const math::uuid& prefab) const -> bool;
+
   auto load_prefab(const math::uuid& id) -> prefab_handle;
 
   auto load_prefab(const std::filesystem::path& path) -> prefab_handle;

@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Jonas Kabelitz
+
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <string>
+
+#include <gtest/gtest.h>
+
+#include <libsbx/assets/asset_cooker.hpp>
+
+using namespace sbx::assets;
+
+// Two wheels sharing one mesh under an empty body, plus an empty socket beside it. 36 zero bytes of position data.
+static auto write_model(const std::filesystem::path& path, const std::string& extra_node) -> void {
+  auto out = std::ofstream{path};
+
+  out << R"({
+    "asset": {"version": "2.0"},
+    "scene": 0,
+    "scenes": [{"nodes": [0, 3]}],
+    "nodes": [
+      {"name": "Body", "children": [1, 2], "translation": [0, 1, 0]},
+      {"name": "WheelL", "mesh": 0, "translation": [1, 0, 0]},
+      {"name": "WheelR", "mesh": 0, "translation": [-1, 0, 0]},
+      {"name": "Socket"})" << extra_node << R"(
+    ],
+    "meshes": [{"primitives": [{"attributes": {"POSITION": 0}}]}],
+    "accessors": [{"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3", "min": [0, 0, 0], "max": [0, 0, 0]}],
+    "bufferViews": [{"buffer": 0, "byteLength": 36}],
+    "buffers": [{"byteLength": 36, "uri": "data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}]
+  })";
+}
+
+TEST(model_hierarchy_test, keeps_nodes_empties_and_shares_one_part_per_gltf_mesh) {
+  const auto directory = std::filesystem::temp_directory_path() / "libsbx_model_hierarchy_test";
+  std::filesystem::create_directories(directory);
+
+  const auto source = directory / "truck.gltf";
+  write_model(source, "");
+
+  const auto id = sbx::math::uuid::from_value(42u);
+
+  auto options = mesh_import_options{};
+  options.scale_factor = 2.0f;
+
+  const auto hierarchy = asset_cooker::describe_model_hierarchy(source, id, options);
+
+  ASSERT_TRUE(hierarchy.has_value());
+  ASSERT_EQ(hierarchy->nodes.size(), 4u);
+
+  EXPECT_EQ(hierarchy->nodes[0].name, "Body");
+  EXPECT_EQ(hierarchy->nodes[0].parent, -1);
+  EXPECT_EQ(hierarchy->nodes[1].parent, 0);
+  EXPECT_EQ(hierarchy->nodes[2].parent, 0);
+  EXPECT_EQ(hierarchy->nodes[3].name, "Socket");
+  EXPECT_EQ(hierarchy->nodes[3].parent, -1);
+
+  // Empties stay nodes without a mesh; both wheels draw the same part.
+  EXPECT_EQ(hierarchy->nodes[0].mesh, sbx::math::uuid::nil());
+  EXPECT_EQ(hierarchy->nodes[3].mesh, sbx::math::uuid::nil());
+  EXPECT_NE(hierarchy->nodes[1].mesh, sbx::math::uuid::nil());
+  EXPECT_EQ(hierarchy->nodes[1].mesh, hierarchy->nodes[2].mesh);
+  EXPECT_EQ(hierarchy->nodes[1].mesh, asset_cooker::derive_part_mesh_uuid(id, 0u));
+
+  // Translations take the import scale, so the nodes still line up with the scaled part vertices.
+  EXPECT_FLOAT_EQ(hierarchy->nodes[1].translation.x(), 2.0f);
+  EXPECT_FLOAT_EQ(hierarchy->nodes[2].translation.x(), -2.0f);
+  EXPECT_FLOAT_EQ(hierarchy->nodes[0].translation.y(), 2.0f);
+}
+
+TEST(model_hierarchy_test, flatten_and_primitive_selection_import_as_one_mesh) {
+  const auto directory = std::filesystem::temp_directory_path() / "libsbx_model_hierarchy_test";
+  std::filesystem::create_directories(directory);
+
+  const auto source = directory / "truck_flat.gltf";
+  write_model(source, "");
+
+  const auto id = sbx::math::uuid::from_value(42u);
+
+  auto flattened = mesh_import_options{};
+  flattened.flatten = true;
+
+  EXPECT_FALSE(asset_cooker::describe_model_hierarchy(source, id, flattened).has_value());
+
+  auto selected = mesh_import_options{};
+  selected.included_primitives = {0u};
+
+  EXPECT_FALSE(asset_cooker::describe_model_hierarchy(source, id, selected).has_value());
+}
+
+TEST(model_hierarchy_test, part_and_group_uuids_are_distinct_and_stable) {
+  const auto id = sbx::math::uuid::from_value(42u);
+
+  EXPECT_EQ(asset_cooker::derive_part_mesh_uuid(id, 3u), asset_cooker::derive_part_mesh_uuid(id, 3u));
+  EXPECT_NE(asset_cooker::derive_part_mesh_uuid(id, 3u), asset_cooker::derive_part_mesh_uuid(id, 4u));
+  EXPECT_NE(asset_cooker::derive_part_mesh_uuid(id, 0u), asset_cooker::derive_model_parts_uuid(id));
+  EXPECT_NE(asset_cooker::derive_part_mesh_uuid(id, 0u), asset_cooker::derive_material_uuid(id, 0u));
+}

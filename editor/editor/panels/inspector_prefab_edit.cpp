@@ -53,6 +53,14 @@ auto inspector_panel::_draw_prefab_edit(editor_state& state, const asset_selecti
   ImGui::TextColored(ImVec4{0.5f, 0.8f, 1.0f, 1.0f}, "%s %s", ICON_MDI_CUBE_SCAN, session.prefab->name().c_str());
   ImGui::TextDisabled("Editing the prefab asset directly -- no instance in the scene.");
 
+  const auto is_generated = session.prefab->generated_from() != sbx::math::uuid::nil();
+
+  if (is_generated) {
+    ImGui::TextDisabled("Generated from a model and rewritten when it is reimported; create a prefab from a node to customise it.");
+  }
+
+  ImGui::BeginDisabled(is_generated);
+
   if (ImGui::Button(ICON_MDI_CONTENT_SAVE " Update Prefab##asset")) {
     if (auto root = session.scene.find(session.root_id); root.is_valid()) {
       auto snapshot = sbx::scenes::scene_serializer::serialize_subtree(session.scene, root);
@@ -63,6 +71,8 @@ auto inspector_panel::_draw_prefab_edit(editor_state& state, const asset_selecti
       }
     }
   }
+
+  ImGui::EndDisabled();
 
   ImGui::Separator();
 

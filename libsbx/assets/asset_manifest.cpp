@@ -81,6 +81,10 @@ auto asset_manifest::entries_of(asset_type type) const -> std::vector<std::pair<
   auto entries = std::vector<std::pair<math::uuid, std::filesystem::path>>{};
 
   for (const auto& [id, path] : _paths) {
+    if (_parents.contains(id)) {
+      continue;
+    }
+
     auto error = std::error_code{};
 
     // A packaged build ships only the cooked form of most assets, so their sources are never on disk there.
@@ -93,6 +97,10 @@ auto asset_manifest::entries_of(asset_type type) const -> std::vector<std::pair<
 }
 
 auto asset_manifest::import_settings_of(const math::uuid& id) -> import_settings {
+  if (const auto parent = parent_of(id); parent != math::uuid::nil()) {
+    return import_settings_of(parent);
+  }
+
   if (const auto cached = _settings.find(id); cached != _settings.end()) {
     return cached->second;
   }
@@ -154,7 +162,54 @@ auto asset_manifest::find(const std::filesystem::path& path) const -> math::uuid
   return entry != _uuids.end() ? entry->second : math::uuid::nil();
 }
 
+auto asset_manifest::register_derived(const math::uuid& derived, const math::uuid& parent) -> void {
+  ensure_loaded();
+
+  if (core::engine::is_packaged()) {
+    return;
+  }
+
+  const auto path = _paths.find(parent);
+
+  if (path == _paths.end()) {
+    utility::logger<"assets">::warn("register_derived: unknown parent {}", parent);
+    return;
+  }
+
+  _paths[derived] = path->second;
+  _parents[derived] = parent;
+
+  auto& entry = _manifest[derived];
+
+  if (entry.path != path->second || entry.parent != parent) {
+    entry.path = path->second;
+    entry.parent = parent;
+    _manifest_dirty = true;
+  }
+}
+
+auto asset_manifest::parent_of(const math::uuid& id) const -> math::uuid {
+  const auto entry = _parents.find(id);
+
+  return entry != _parents.end() ? entry->second : math::uuid::nil();
+}
+
+auto asset_manifest::derived_of(const math::uuid& parent) const -> std::vector<math::uuid> {
+  auto derived = std::vector<math::uuid>{};
+
+  for (const auto& [id, owner] : _parents) {
+    if (owner == parent) {
+      derived.push_back(id);
+    }
+  }
+
+  return derived;
+}
+
 auto asset_manifest::forget(const math::uuid& id) -> void {
+  _drop_derived(id);
+  _manifest_dirty = true;
+
   if (const auto path = _paths.find(id); path != _paths.end()) {
     _uuids.erase(path->second.generic_string());
     _paths.erase(path);
@@ -315,7 +370,13 @@ auto asset_manifest::_load_manifest() -> void {
       entry.settings_hash = node["settings_hash"].as<std::uint64_t>(unknown_settings_hash);
     }
 
-    _uuids.emplace(entry.path.generic_string(), uuid);
+    if (const auto parent = node["parent"]) {
+      entry.parent = parent.as<math::uuid>();
+      _parents.emplace(uuid, entry.parent);
+    } else {
+      _uuids.emplace(entry.path.generic_string(), uuid);
+    }
+
     _paths.emplace(uuid, entry.path);
     _manifest.emplace(uuid, std::move(entry));
   }
@@ -342,6 +403,11 @@ auto asset_manifest::_save_manifest() -> void {
     emitter << YAML::Key << "source_hash" << YAML::Value << entry.source_hash;
     emitter << YAML::Key << "source_mtime" << YAML::Value << entry.source_mtime;
     emitter << YAML::Key << "settings_hash" << YAML::Value << entry.settings_hash;
+
+    if (entry.parent != math::uuid::nil()) {
+      emitter << YAML::Key << "parent" << YAML::Value << entry.parent.value();
+    }
+
     emitter << YAML::EndMap;
   }
 
@@ -384,6 +450,13 @@ auto asset_manifest::move(const std::filesystem::path& old_path, const std::file
 
     if (auto manifest_entry = _manifest.find(uuid); manifest_entry != _manifest.end()) {
       manifest_entry->second.path = to;
+    }
+
+    for (const auto& [derived, parent] : _parents) {
+      if (parent == uuid) {
+        _paths[derived] = to;
+        _manifest[derived].path = to;
+      }
     }
 
     moved_assets.emplace_back(relative(from), relative(to));
@@ -446,6 +519,8 @@ auto asset_manifest::remove(const std::filesystem::path& path) -> void {
         _settings.erase(uuid);
         _manifest.erase(uuid);
         _manifest_dirty = true;
+
+        _drop_derived(uuid);
       }
     }
 
@@ -462,6 +537,8 @@ auto asset_manifest::remove(const std::filesystem::path& path) -> void {
       _settings.erase(uuid);
       _manifest.erase(uuid);
       _manifest_dirty = true;
+
+      _drop_derived(uuid);
     }
 
     auto meta_path = path;
@@ -472,6 +549,19 @@ auto asset_manifest::remove(const std::filesystem::path& path) -> void {
   }
 
   _save_manifest();
+}
+
+auto asset_manifest::_drop_derived(const math::uuid& parent) -> void {
+  std::erase_if(_parents, [&](const auto& item) {
+    if (item.second != parent) {
+      return false;
+    }
+
+    _paths.erase(item.first);
+    _manifest.erase(item.first);
+
+    return true;
+  });
 }
 
 auto asset_manifest::_meta_path(const std::filesystem::path& path) -> std::filesystem::path {

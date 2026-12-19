@@ -47,6 +47,9 @@ application::application()
   auto& assets_module = sbx::core::engine::get_module<sbx::assets::assets_module>();
   assets_module.import_directory(project.assets_directory());
 
+  // Models imported before they had a hierarchy, or added while the editor was closed, get their parts and prefab now.
+  assets_module.sync_model_prefabs();
+
   auto& scenes_module = sbx::core::engine::get_module<sbx::scenes::scenes_module>();
   auto& scene = scenes_module.active_scene();
 

@@ -44,6 +44,9 @@ public:
     std::filesystem::path source; 
     std::filesystem::path cooked; 
     bool needs_cook{false}; 
+
+    /** @brief Nil for a model's own mesh; for one of its part meshes, the model's uuid. A cook then writes all the model's parts, and its record is the one under derive_model_parts_uuid. */
+    math::uuid parts_of{math::uuid::nil()};
   }; // struct mesh_request
 
   struct font_request { 

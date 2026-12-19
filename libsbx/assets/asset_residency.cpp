@@ -726,7 +726,26 @@ auto asset_residency::_submit_mesh(const math::uuid& id, bool force_recook) -> m
   }
 
   const auto cooked = _manifest.cooked_path(id, ".sbxmsh");
-  const auto needs_cook = force_recook || _manifest.is_cooked_stale(id, source, cooked, mesh_cooker_version);
+
+  // A part mesh is cooked with the rest of its model's parts, so it is stale when the model's parts are.
+  const auto parts_of = _manifest.parent_of(id);
+
+  auto needs_cook = false;
+
+  if (parts_of == math::uuid::nil()) {
+    needs_cook = force_recook || _manifest.is_cooked_stale(id, source, cooked, mesh_cooker_version);
+  } else {
+    const auto marker = _manifest.cooked_path(asset_cooker::derive_model_parts_uuid(parts_of), ".sbxprt");
+
+    needs_cook = force_recook || _manifest.is_cooked_stale(asset_cooker::derive_model_parts_uuid(parts_of), source, marker, mesh_cooker_version) || (!core::engine::is_packaged() && !std::filesystem::exists(cooked));
+
+    // The loader runs requests in order, so the first one cooks every part and the rest only read.
+    if (needs_cook) {
+      auto lock = std::lock_guard{_mutex};
+
+      needs_cook = _parts_cook_pending.insert(parts_of).second;
+    }
+  }
 
   // On force_recook, reuse the existing record: emplace below would keep the old one and strand the new record.
   auto record = std::shared_ptr<mesh>{};
@@ -743,7 +762,7 @@ auto asset_residency::_submit_mesh(const math::uuid& id, bool force_recook) -> m
     }
   }
 
-  _loader.submit(asset_loader::mesh_request{id, typed_import_settings<mesh_import_options>(_manifest, id), source, cooked, needs_cook});
+  _loader.submit(asset_loader::mesh_request{id, typed_import_settings<mesh_import_options>(_manifest, id), source, cooked, needs_cook, parts_of});
 
   return mesh_handle{record};
 }
@@ -889,6 +908,11 @@ auto asset_residency::reimport(const math::uuid& id) -> void {
 
       if (is_loaded) {
         _submit_mesh(id, true);
+      }
+
+      // One cook rewrites every part; the first one's finalize reloads the rest.
+      if (const auto parts = _loaded_parts_of(id); !parts.empty()) {
+        _submit_mesh(parts.front(), true);
       }
 
       break;
@@ -2275,11 +2299,50 @@ auto asset_residency::_finalize_texture(asset_loader::texture_result& result) ->
   entry->second->_bump_generation();
 }
 
+auto asset_residency::_loaded_parts_of(const math::uuid& model) -> std::vector<math::uuid> {
+  auto parts = std::vector<math::uuid>{};
+
+  auto lock = std::lock_guard{_mutex};
+
+  for (const auto& [id, record] : _meshes) {
+    if (record->is_loaded() && _manifest.parent_of(id) == model) {
+      parts.push_back(id);
+    }
+  }
+
+  return parts;
+}
+
+auto asset_residency::_reload_parts_of(const math::uuid& model, const math::uuid& except) -> void {
+  const auto source = _manifest.path_of(model);
+  const auto options = typed_import_settings<mesh_import_options>(_manifest, model);
+
+  // The parts were just cooked together, so these only read the blobs again.
+  for (const auto& part : _loaded_parts_of(model)) {
+    if (part != except) {
+      _loader.submit(asset_loader::mesh_request{part, options, source, _manifest.cooked_path(part, ".sbxmsh"), false, model});
+    }
+  }
+}
+
 auto asset_residency::_finalize_mesh(asset_loader::mesh_result& result) -> void {
   const auto& request = result.request;
 
+  if (request.needs_cook && request.parts_of != math::uuid::nil()) {
+    auto lock = std::lock_guard{_mutex};
+
+    _parts_cook_pending.erase(request.parts_of);
+  }
+
   if (result.did_cook) {
-    _manifest.record_cook(request.id, mesh_cooker_version, request.source);
+    const auto is_part = request.parts_of != math::uuid::nil();
+
+    _manifest.record_cook(is_part ? asset_cooker::derive_model_parts_uuid(request.parts_of) : request.id, mesh_cooker_version, request.source);
+
+    // The cook rewrote every part, so the others that are already loaded are stale.
+    if (is_part) {
+      _reload_parts_of(request.parts_of, request.id);
+    }
   }
 
   if (!result.data) {

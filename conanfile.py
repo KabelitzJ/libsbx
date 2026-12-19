@@ -71,6 +71,7 @@ class LibsbxConan(ConanFile):
         self.folders.generators = os.path.join(self.folders.build, "dependencies")
 
     def requirements(self):
+        self.requires("bc7enc_rdo/cci.20260731")
         self.requires("dr_libs/cci.20230529")
         self.requires("fastgltf/0.9.0")
         self.requires("fmt/12.1.0", transitive_headers=True)

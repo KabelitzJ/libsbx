@@ -17,6 +17,7 @@
 #include <libsbx/math/uuid.hpp>
 #include <libsbx/math/color.hpp>
 #include <libsbx/math/vector2.hpp>
+#include <libsbx/math/quaternion.hpp>
 #include <libsbx/math/vector3.hpp>
 #include <libsbx/math/vector4.hpp>
 #include <libsbx/math/volume.hpp>
@@ -56,6 +57,27 @@ struct mesh_source_summary {
   bool has_skeleton{false};
   std::vector<std::string> animation_names{};
 }; // struct mesh_source_summary
+
+/** @brief One glTF node of a model's hierarchy, as asset_cooker::describe_model_hierarchy reports it. */
+struct model_node {
+  std::string name;
+
+  /** @brief Index of the parent in model_hierarchy::nodes, or -1 for a root of the glTF scene. Parents always come before their children. */
+  std::int32_t parent;
+
+  /** @brief Local translation in the import's scale; the import's rotation is not included, it belongs to whatever node the hierarchy is placed under. */
+  math::vector3 translation;
+  math::quaternion rotation;
+  math::vector3 scale;
+
+  /** @brief The derived part mesh this node draws, or nil for an empty node such as a socket. */
+  math::uuid mesh;
+}; // struct model_node
+
+/** @brief A model's node tree for generating its prefab; empty when the model is imported as one mesh. */
+struct model_hierarchy {
+  std::vector<model_node> nodes{};
+}; // struct model_hierarchy
 
 /** @brief Decoded, GPU-independent pixel data. */
 struct pixel_data {
@@ -318,6 +340,51 @@ public:
   [[nodiscard]] static auto derive_animation_clip_uuid(const math::uuid& mesh, std::size_t index) -> math::uuid;
 
   /**
+   * @brief Cooks every part mesh of an unskinned model without `flatten`, then the marker file that derive_model_parts_uuid(id)'s cook record is judged stale by.
+   *
+   * Succeeds without writing parts when the model has no hierarchy to import.
+   *
+   * @param source The `.gltf`/`.glb` file.
+   * @param id The model's uuid.
+   * @param options The model's import options.
+   *
+   * @return False if the file can't be read or a blob can't be written.
+   */
+  static auto cook_model_parts(const std::filesystem::path& source, const math::uuid& id, const mesh_import_options& options) -> bool;
+
+  /**
+   * @brief The uuid of the part mesh cooked from a model's Nth glTF mesh, derived from (model, glTF mesh index).
+   *
+   * Every node that uses the same glTF mesh shares one part, so eight identical wheels are one asset.
+   *
+   * @param model The model's uuid.
+   * @param gltf_mesh_index The mesh's index in the source.
+   *
+   * @return The derived uuid.
+   */
+  [[nodiscard]] static auto derive_part_mesh_uuid(const math::uuid& model, std::size_t gltf_mesh_index) -> math::uuid;
+
+  /**
+   * @brief The uuid whose cook record covers all of a model's part meshes, which are cooked together.
+   *
+   * @param model The model's uuid.
+   *
+   * @return The derived uuid.
+   */
+  [[nodiscard]] static auto derive_model_parts_uuid(const math::uuid& model) -> math::uuid;
+
+  /**
+   * @brief Describes the node tree a model imports as, without cooking.
+   *
+   * @param source The `.gltf`/`.glb` file.
+   * @param id The model's uuid, which the part uuids derive from.
+   * @param options The model's import options.
+   *
+   * @return The hierarchy, or nullopt when the model imports as one mesh: it is skinned, has `flatten` set or a primitive selection, has no geometry or can't be parsed.
+   */
+  [[nodiscard]] static auto describe_model_hierarchy(const std::filesystem::path& source, const math::uuid& id, const mesh_import_options& options) -> std::optional<model_hierarchy>;
+
+  /**
    * @brief Cooks a texture if `needs_cook` or the cached blob is unreadable, then reads it.
    *
    * @param did_cook Set when a cook happened; the caller should then asset_manifest::record_cook.
@@ -337,8 +404,10 @@ public:
    * @brief Same as resolve_texture, for a glTF mesh; embedded materials, skeleton and clips are cooked alongside under uuids derived from `id`.
    *
    * @p options changes the cooked blob, so callers changing it must force `needs_cook`.
+   *
+   * @param parts_of Nil for a model's own mesh. For one of its part meshes (derive_part_mesh_uuid), the model's uuid: a cook then writes every part of the model and `id` names the one to read.
    */
-  [[nodiscard]] static auto resolve_mesh(const std::filesystem::path& source, const math::uuid& id, const std::filesystem::path& cooked, const mesh_import_options& options, bool needs_cook, bool& did_cook) -> std::optional<cooked_mesh_data>;
+  [[nodiscard]] static auto resolve_mesh(const std::filesystem::path& source, const math::uuid& id, const std::filesystem::path& cooked, const mesh_import_options& options, bool needs_cook, bool& did_cook, const math::uuid& parts_of = math::uuid::nil()) -> std::optional<cooked_mesh_data>;
 
   /**
    * @brief Reads a glTF file's primitives, skeleton presence and clip names without decoding or cooking, for the mesh import dialog.
@@ -472,6 +541,9 @@ private:
   static auto _optimize_and_generate_lods(std::vector<vertex>& vertices, std::vector<std::uint32_t>& indices, std::size_t vertex_start, std::size_t vertex_count, std::size_t index_start, std::size_t index_count, std::uint32_t lod_count, std::float_t lod_reduction, std::float_t lod_max_error, std::vector<skin_vertex>* skin_vertices = nullptr, std::span<const math::vector3> joint_positions = {}) -> std::vector<mesh_lod>;
 
   static auto _cook_mesh(const std::filesystem::path& source, const math::uuid& id, const std::filesystem::path& cooked, const mesh_import_options& options) -> bool;
+
+  /** @brief Cooks a glTF file's embedded materials under uuids derived from @p id, returning them in glTF material order. */
+  static auto _cook_gltf_materials(const std::filesystem::path& source, const math::uuid& id) -> std::optional<std::vector<math::uuid>>;
 
   /** @brief @p animation_clip_original_indices receives each cooked clip's original index in the source. */
   static auto _load_cooked_mesh(const std::filesystem::path& cooked, std::vector<vertex>& vertices, std::vector<std::uint32_t>& indices, std::vector<cooked_submesh>& submeshes, math::volume& bounds, std::vector<skin_vertex>& skin_vertices, std::vector<std::uint32_t>& animation_clip_original_indices) -> bool;

@@ -91,6 +91,7 @@ find_package(slang REQUIRED MODULE)
 find_package(Vulkan REQUIRED)
 
 # Conan packages
+find_package(bc7enc_rdo CONFIG REQUIRED)
 find_package(dr_libs CONFIG REQUIRED)
 find_package(fastgltf CONFIG REQUIRED)
 find_package(fmt CONFIG REQUIRED)

@@ -13,6 +13,7 @@
 #include <imgui.h>
 
 #include <libsbx/core/engine.hpp>
+#include <libsbx/core/project.hpp>
 
 #include <libsbx/math/vector2.hpp>
 
@@ -58,11 +59,27 @@ auto accept_viewport_asset_drop(editor_state& state, const sbx::math::vector2& p
   if (const auto* payload = ImGui::AcceptDragDropPayload(sbx::render::drag_drop_payload_mesh); payload != nullptr && sbx::render::resolve_drag_id(drag_of(payload)) != sbx::math::uuid::nil()) {
     const auto& drag = drag_of(payload);
     const auto placement = viewport_drop_placement(state, position, viewport_size);
-    auto command = std::make_unique<create_mesh_node_command>(sbx::render::resolve_drag_id(drag), std::filesystem::path{drag.path}.stem().string(), std::nullopt, placement.position, placement.rotation);
-    auto* created = command.get();
 
-    state.push_command(scene, std::move(command));
-    state.select_node(scene.find(created->id()));
+    // A model imported with a hierarchy drops as the prefab generated from it; a flattened one, or a mesh without a model file, drops as a single node.
+    auto model_prefab = std::filesystem::path{sbx::core::engine::project().assets_directory() / drag.path};
+    model_prefab.replace_extension(".prefab");
+
+    const auto prefab_id = assets_module.find(model_prefab);
+    auto prefab = prefab_id != sbx::math::uuid::nil() && assets_module.is_generated_prefab(prefab_id) ? assets_module.load_prefab(prefab_id) : sbx::assets::prefab_handle{};
+
+    if (prefab.is_valid()) {
+      auto command = std::make_unique<instantiate_prefab_command>(prefab, std::nullopt, placement.position, placement.rotation);
+      auto* created = command.get();
+
+      state.push_command(scene, std::move(command));
+      state.select_node(scene.find(created->id()));
+    } else {
+      auto command = std::make_unique<create_mesh_node_command>(sbx::render::resolve_drag_id(drag), std::filesystem::path{drag.path}.stem().string(), std::nullopt, placement.position, placement.rotation);
+      auto* created = command.get();
+
+      state.push_command(scene, std::move(command));
+      state.select_node(scene.find(created->id()));
+    }
   }
 
   if (ImGui::GetDragDropPayload() != nullptr && ImGui::GetDragDropPayload()->IsDataType(sbx::render::drag_drop_payload_prefab)) {

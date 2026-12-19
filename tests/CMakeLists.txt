@@ -29,6 +29,7 @@ target_sources(
     "${PROJECT_SOURCE_DIR}/ecs/registry_test.cpp"
 
     "${PROJECT_SOURCE_DIR}/assets/audio_cooker_test.cpp"
+    "${PROJECT_SOURCE_DIR}/assets/model_hierarchy_test.cpp"
     "${PROJECT_SOURCE_DIR}/assets/shader_graph_properties_test.cpp"
     "${PROJECT_SOURCE_DIR}/assets/shader_property_test.cpp"
 

@@ -2,12 +2,17 @@
 // Copyright (c) 2026 Jonas Kabelitz
 #include <libsbx/assets/assets_module.hpp>
 
+#include <algorithm>
 #include <array>
+#include <cctype>
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <iterator>
 #include <string>
 #include <system_error>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -18,6 +23,10 @@
 
 #include <libsbx/core/engine.hpp>
 #include <libsbx/core/project.hpp>
+
+#include <libsbx/math/angle.hpp>
+#include <libsbx/math/quaternion.hpp>
+#include <libsbx/math/vector3.hpp>
 
 #include <libsbx/assets/primitive_meshes.hpp>
 #include <libsbx/filesystem/packed_files.hpp>
@@ -100,6 +109,14 @@ auto assets_module::reimport(const math::uuid& id) -> void {
           utility::logger<"assets">::warn("Failed to reimport scene '{}': {}", source.generic_string(), exception.what());
         }
       }
+
+      break;
+    }
+    case asset_type::mesh: {
+      _residency.reimport(id);
+
+      // Settings such as flatten or the import rotation change which parts exist and where they sit.
+      sync_model_prefab(id);
 
       break;
     }
@@ -290,9 +307,32 @@ auto assets_module::cook(const math::uuid& id) -> bool {
       });
     }
     case asset_type::mesh: {
-      return resolve(".sbxmsh", mesh_cooker_version, [&](const auto& cooked, bool needs_cook, bool& did_cook) {
+      if (!resolve(".sbxmsh", mesh_cooker_version, [&](const auto& cooked, bool needs_cook, bool& did_cook) {
         return asset_cooker::resolve_mesh(source, id, cooked, settings_or_default<mesh_import_options>(settings), needs_cook, did_cook).has_value();
-      });
+      })) {
+        return false;
+      }
+
+      // A model's part meshes are cooked together and judged stale by their own record, which only exists once the model was synced.
+      const auto parts = asset_cooker::derive_model_parts_uuid(id);
+
+      if (_manifest.parent_of(parts) == math::uuid::nil()) {
+        return true;
+      }
+
+      const auto marker = _manifest.cooked_path(parts, ".sbxprt");
+
+      if (!_manifest.is_cooked_stale(parts, source, marker, mesh_cooker_version)) {
+        return true;
+      }
+
+      if (!asset_cooker::cook_model_parts(source, id, settings_or_default<mesh_import_options>(settings))) {
+        return false;
+      }
+
+      _manifest.record_cook(parts, mesh_cooker_version, source);
+
+      return true;
     }
     case asset_type::font: {
       return resolve(".sbxfnt", font_cook_version, [&](const auto& cooked, bool needs_cook, bool& did_cook) {
@@ -332,17 +372,24 @@ auto assets_module::resolve_mesh_collision_data(const math::uuid& id) -> std::op
   }
 
   const auto cooked = _manifest.cooked_path(id, ".sbxmsh");
-  const auto needs_cook = _manifest.is_cooked_stale(id, source, cooked, mesh_cooker_version);
+
+  // A part mesh is cooked with its model's other parts and judged stale by their record, never by its own.
+  const auto model = _manifest.parent_of(id);
+  const auto record_id = model != math::uuid::nil() ? asset_cooker::derive_model_parts_uuid(model) : id;
+
+  const auto needs_cook = model != math::uuid::nil()
+    ? _manifest.is_cooked_stale(record_id, source, _manifest.cooked_path(record_id, ".sbxprt"), mesh_cooker_version) || (!core::engine::is_packaged() && !std::filesystem::exists(cooked))
+    : _manifest.is_cooked_stale(id, source, cooked, mesh_cooker_version);
 
   auto did_cook = false;
   // The .meta's settings, not defaults: a cook here overwrites the same blob the renderer loads.
   const auto settings = _manifest.import_settings_of(id);
   const auto* options = std::get_if<mesh_import_options>(&settings);
 
-  auto data = asset_cooker::resolve_mesh(source, id, cooked, options != nullptr ? *options : mesh_import_options{}, needs_cook, did_cook);
+  auto data = asset_cooker::resolve_mesh(source, id, cooked, options != nullptr ? *options : mesh_import_options{}, needs_cook, did_cook, model);
 
   if (did_cook) {
-    _manifest.record_cook(id, mesh_cooker_version, source);
+    _manifest.record_cook(record_id, mesh_cooker_version, source);
   }
 
   return data;
@@ -537,6 +584,221 @@ auto assets_module::path_of(const math::uuid& id) const -> std::filesystem::path
   return _manifest.path_of(id);
 }
 
+// The uuid a generated prefab's Nth node gets: stable per (model, index), so instances of the prefab keep matching their nodes when it is regenerated.
+auto generated_node_id(const math::uuid& model, std::size_t index) -> math::uuid {
+  auto x = model.value() ^ (0xe7037ed1a0b428dbull * (static_cast<std::uint64_t>(index) + 1ull));
+  x ^= x >> 30; x *= 0xbf58476d1ce4e5b9ull;
+  x ^= x >> 27; x *= 0x94d049bb133111ebull;
+  x ^= x >> 31;
+
+  return math::uuid::from_value(x == 0ull ? 1ull : x);
+}
+
+auto is_gltf_file(const std::filesystem::path& path) -> bool {
+  auto extension = path.extension().string();
+
+  std::ranges::transform(extension, extension.begin(), [](unsigned char character) { return static_cast<char>(std::tolower(character)); });
+
+  return extension == ".glb" || extension == ".gltf";
+}
+
+// The model a prefab file was generated from, or nil for a hand-made or unreadable one.
+auto generated_prefab_source(const std::filesystem::path& path) -> math::uuid {
+  try {
+    const auto node = YAML::LoadFile(path.string());
+
+    if (const auto from = node["generated_from"]) {
+      return from.as<math::uuid>();
+    }
+  } catch (const std::exception&) {
+    // Not readable as a prefab: not ours either.
+  }
+
+  return math::uuid::nil();
+}
+
+auto assets_module::sync_model_prefab(const math::uuid& model) -> math::uuid {
+  if (core::engine::is_packaged()) {
+    return math::uuid::nil();
+  }
+
+  const auto source = _manifest.path_of(model);
+
+  if (source.empty() || !is_gltf_file(source)) {
+    return math::uuid::nil();
+  }
+
+  const auto settings = _manifest.import_settings_of(model);
+  const auto* options = std::get_if<mesh_import_options>(&settings);
+
+  if (options == nullptr) {
+    return math::uuid::nil();
+  }
+
+  // Registered even for a model that turns out to be one mesh: that is what records it as synced.
+  _manifest.register_derived(asset_cooker::derive_model_parts_uuid(model), model);
+
+  auto prefab_path = source;
+  prefab_path.replace_extension(".prefab");
+
+  const auto existing = std::filesystem::exists(prefab_path) ? generated_prefab_source(prefab_path) : math::uuid::nil();
+  const auto hierarchy = asset_cooker::describe_model_hierarchy(source, model, *options);
+
+  if (!hierarchy.has_value()) {
+    if (existing == model) {
+      if (const auto id = _manifest.find(prefab_path); id != math::uuid::nil()) {
+        _prefabs.erase(id);
+      }
+
+      _manifest.remove(prefab_path);
+    }
+
+    return math::uuid::nil();
+  }
+
+  if (std::filesystem::exists(prefab_path) && existing != model) {
+    utility::logger<"assets">::warn("Not generating a prefab for '{}': '{}' already exists and was not generated from it", source.generic_string(), prefab_path.generic_string());
+    return math::uuid::nil();
+  }
+
+  const auto name = source.stem().string();
+
+  // One mesh asset per distinct part; keys must be unique within the document, and nodes sharing a part share its key.
+  auto keys = std::unordered_map<math::uuid, std::string>{};
+  auto used_keys = std::unordered_set<std::string>{};
+  auto static_meshes = YAML::Node{YAML::NodeType::Sequence};
+
+  for (const auto& node : hierarchy->nodes) {
+    if (node.mesh == math::uuid::nil() || keys.contains(node.mesh)) {
+      continue;
+    }
+
+    _manifest.register_derived(node.mesh, model);
+
+    auto key = node.name;
+
+    for (auto suffix = std::size_t{2u}; used_keys.contains(key); ++suffix) {
+      key = fmt::format("{} {}", node.name, suffix);
+    }
+
+    used_keys.insert(key);
+    keys.emplace(node.mesh, key);
+
+    auto entry = YAML::Node{};
+    entry["key"] = key;
+    entry["name"] = key;
+    entry["uuid"] = node.mesh;
+    static_meshes.push_back(entry);
+  }
+
+  const auto make_transform = [](const math::vector3& position, const math::quaternion& rotation, const math::vector3& scale) {
+    auto transform = YAML::Node{};
+    transform["type"] = "transform";
+    transform["position"] = position;
+    transform["rotation"] = rotation;
+    transform["scale"] = scale;
+
+    return transform;
+  };
+
+  auto nodes = YAML::Node{YAML::NodeType::Sequence};
+
+  // The import's rotation turns the whole model, so it sits on a root node every glTF root hangs from.
+  const auto root_id = generated_node_id(model, 0u);
+
+  {
+    auto root = YAML::Node{};
+    root["tag"] = name;
+    root["id"] = root_id;
+
+    auto components = YAML::Node{YAML::NodeType::Sequence};
+    components.push_back(make_transform(math::vector3::zero, math::quaternion{math::vector3::up, math::angle{math::degree{options->rotation_y}}}, math::vector3{1.0f, 1.0f, 1.0f}));
+    root["components"] = components;
+
+    nodes.push_back(root);
+  }
+
+  for (auto index = std::size_t{0u}; index < hierarchy->nodes.size(); ++index) {
+    const auto& node = hierarchy->nodes[index];
+
+    auto entry = YAML::Node{};
+    entry["tag"] = node.name;
+    entry["id"] = generated_node_id(model, index + 1u);
+    entry["parent"] = node.parent < 0 ? root_id : generated_node_id(model, static_cast<std::size_t>(node.parent) + 1u);
+
+    auto components = YAML::Node{YAML::NodeType::Sequence};
+    components.push_back(make_transform(node.translation, node.rotation, node.scale));
+
+    if (node.mesh != math::uuid::nil()) {
+      auto mesh = YAML::Node{};
+      mesh["type"] = "static_mesh";
+      mesh["mesh"] = keys.at(node.mesh);
+      components.push_back(mesh);
+    }
+
+    entry["components"] = components;
+    nodes.push_back(entry);
+  }
+
+  auto snapshot = YAML::Node{};
+  snapshot["assets"]["static_meshes"] = static_meshes;
+  snapshot["nodes"] = nodes;
+
+  auto document = YAML::Node{};
+  document["name"] = name;
+  document["generated_from"] = model;
+  document["snapshot"] = snapshot;
+
+  auto emitter = YAML::Emitter{};
+  emitter << document;
+
+  // An unchanged file is left alone: rewriting it would wake the asset watcher for nothing.
+  auto current = std::string{};
+
+  if (auto in = std::ifstream{prefab_path}; in) {
+    current.assign(std::istreambuf_iterator<char>{in}, std::istreambuf_iterator<char>{});
+  }
+
+  if (current != emitter.c_str()) {
+    auto out = std::ofstream{prefab_path};
+    out << emitter.c_str();
+    out.close();
+
+    _note_own_write(asset_manifest::relative(prefab_path));
+  }
+
+  const auto prefab_id = _manifest.import(prefab_path);
+
+  if (const auto cached = _prefabs.find(prefab_id); cached != _prefabs.end()) {
+    cached->second->_generated_from = model;
+    update_prefab(cached->second, snapshot);
+  }
+
+  return prefab_id;
+}
+
+auto assets_module::sync_model_prefabs() -> void {
+  for (const auto& [id, relative] : _manifest.entries_of(asset_type::mesh)) {
+    if (_manifest.parent_of(asset_cooker::derive_model_parts_uuid(id)) == math::uuid::nil()) {
+      sync_model_prefab(id);
+    }
+  }
+}
+
+auto assets_module::derived_assets_of(const math::uuid& model) const -> std::vector<math::uuid> {
+  return _manifest.derived_of(model);
+}
+
+auto assets_module::is_generated_prefab(const math::uuid& prefab) const -> bool {
+  if (const auto loaded = _prefabs.find(prefab); loaded != _prefabs.end() && loaded->second.is_valid()) {
+    return loaded->second->generated_from() != math::uuid::nil();
+  }
+
+  const auto path = _manifest.path_of(prefab);
+
+  return !path.empty() && asset_type_of(path) == asset_type::prefab && generated_prefab_source(path) != math::uuid::nil();
+}
+
 auto assets_module::create_prefab(YAML::Node snapshot, std::string name) -> prefab_handle {
   auto record = std::make_shared<prefab>();
 
@@ -575,6 +837,7 @@ auto assets_module::load_prefab(const math::uuid& id) -> prefab_handle {
   record->_id = id;
   record->_name = root["name"] ? root["name"].as<std::string>() : source_path.stem().string();
   record->_snapshot = root["snapshot"];
+  record->_generated_from = root["generated_from"] ? root["generated_from"].as<math::uuid>() : math::uuid::nil();
   record->_bump_generation();
 
   auto handle = prefab_handle{record};
@@ -609,6 +872,12 @@ auto assets_module::save_prefab(prefab_handle& prefab, const std::filesystem::pa
 
   if (!prefab.is_valid()) {
     utility::logger<"assets">::warn("Cannot save an invalid prefab to '{}'", resolved_path.generic_string());
+    return math::uuid::nil();
+  }
+
+  // A generated prefab is rewritten from its model on reimport; saving over it would also drop the marker that says so.
+  if (std::filesystem::exists(resolved_path) && generated_prefab_source(resolved_path) != math::uuid::nil()) {
+    utility::logger<"assets">::warn("Not saving '{}': it is generated from a model and read-only", resolved_path.generic_string());
     return math::uuid::nil();
   }
 

@@ -206,6 +206,12 @@ auto import_settings_editor::_draw_mesh(sbx::assets::mesh_import_options& settin
     ImGui::SetTooltip("Turns the model about the up axis at import. 180 makes a model that faces +Z face forward.");
   }
 
+  changed |= ImGui::Checkbox("Flatten Into One Mesh", &settings.flatten);
+
+  if (ImGui::IsItemHovered()) {
+    ImGui::SetTooltip("Off keeps every glTF mesh as its own part and generates a prefab with the node hierarchy, so sockets, doors and wheels stay separate nodes. On merges the model into one mesh. Skinned models and models with a primitive selection are always one mesh.");
+  }
+
   changed |= ImGui::Checkbox("Generate LODs", &settings.generate_lods);
 
   ImGui::BeginDisabled(!settings.generate_lods);

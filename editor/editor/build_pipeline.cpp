@@ -387,6 +387,8 @@ auto build_pipeline::_write() -> void {
 
   auto has_scripts = false;
 
+  auto& assets_module = sbx::core::engine::get_module<sbx::assets::assets_module>();
+
   for (const auto& [id, relative] : _assets) {
     const auto source = assets_directory / relative;
     const auto type = sbx::assets::asset_type_of(relative);
@@ -422,6 +424,19 @@ auto build_pipeline::_write() -> void {
     index << YAML::Key << "uuid" << YAML::Value << id.value();
     index << YAML::Key << "path" << YAML::Value << relative.generic_string();
     index << YAML::EndMap;
+
+    // A model's part meshes are listed under the model's path with it as their parent, so they resolve in the build.
+    if (type == sbx::assets::asset_type::mesh) {
+      for (const auto& derived : assets_module.derived_assets_of(id)) {
+        pack_blobs_of(derived);
+
+        index << YAML::BeginMap;
+        index << YAML::Key << "uuid" << YAML::Value << derived.value();
+        index << YAML::Key << "path" << YAML::Value << relative.generic_string();
+        index << YAML::Key << "parent" << YAML::Value << id.value();
+        index << YAML::EndMap;
+      }
+    }
   }
 
   index << YAML::EndSeq;

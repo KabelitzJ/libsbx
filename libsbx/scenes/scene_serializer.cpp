@@ -579,6 +579,12 @@ auto strip_instance_markers(YAML::Node& snapshot) -> void {
 auto save_prefab_snapshot(assets::prefab_handle& prefab, YAML::Node snapshot) -> void {
   auto& assets_module = core::engine::get_module<assets::assets_module>();
 
+  // Generated from a model and rewritten whenever it is reimported, so an edit here would be lost.
+  if (prefab->generated_from() != math::uuid::nil()) {
+    utility::logger<"scenes">::warn("Prefab '{}' is generated from a model and read-only; create a prefab from the node to customise it", prefab->name());
+    return;
+  }
+
   assets_module.update_prefab(prefab, std::move(snapshot));
 
   if (const auto path = assets_module.path_of(prefab->id()); !path.empty()) {

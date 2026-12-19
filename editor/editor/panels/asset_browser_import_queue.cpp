@@ -16,6 +16,8 @@
 
 #include <libsbx/assets/assets_module.hpp>
 
+#include <libsbx/utility/logger.hpp>
+
 #include <editor/widgets/dialog.hpp>
 
 namespace editor {
@@ -51,16 +53,28 @@ auto asset_browser_panel::_import_asset_file(editor_state& state, const std::fil
   if (!std::filesystem::equivalent(source, destination, ec)) {
     std::filesystem::copy_file(source, destination, std::filesystem::copy_options::overwrite_existing);
 
-    // A loose .gltf needs its referenced .bin and images next to it, or inspecting and cooking fail.
-    if (destination.extension() == ".gltf") {
+    // A .gltf needs its referenced .bin and images next to it, or inspecting and cooking fail; a .glb may reference external images too.
+    // References keep their path relative to the model, so `../textures/x.jpg` lands in the sibling textures folder of wherever the model went.
+    if (destination.extension() == ".gltf" || destination.extension() == ".glb") {
+      const auto assets_directory = project.assets_directory().lexically_normal();
+
       for (const auto& reference : sbx::assets::asset_cooker::gltf_external_file_references(source)) {
         const auto reference_source = source.parent_path() / reference;
-        const auto reference_destination = destination.parent_path() / reference;
+        const auto reference_destination = (destination.parent_path() / reference).lexically_normal();
 
-        if (std::filesystem::exists(reference_source)) {
-          std::filesystem::create_directories(reference_destination.parent_path());
-          std::filesystem::copy_file(reference_source, reference_destination, std::filesystem::copy_options::overwrite_existing);
+        if (!std::filesystem::exists(reference_source)) {
+          sbx::utility::logger<"editor">::warn("Import: '{}' references '{}', which does not exist next to the source", source.generic_string(), reference.generic_string());
+          continue;
         }
+
+        // A reference such as `../textures/x.jpg` from a model at the assets root would escape the project.
+        if (reference_destination.lexically_relative(assets_directory).generic_string().starts_with("..")) {
+          sbx::utility::logger<"editor">::warn("Import: '{}' references '{}', which would land outside the assets directory; move the model into a subfolder", source.generic_string(), reference.generic_string());
+          continue;
+        }
+
+        std::filesystem::create_directories(reference_destination.parent_path());
+        std::filesystem::copy_file(reference_source, reference_destination, std::filesystem::copy_options::overwrite_existing);
       }
     }
   }

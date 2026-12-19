@@ -172,10 +172,6 @@ auto asset_cooker::inspect_mesh_source(const std::filesystem::path& source) -> s
 auto asset_cooker::gltf_external_file_references(const std::filesystem::path& source) -> std::vector<std::filesystem::path> {
   auto references = std::vector<std::filesystem::path>{};
 
-  if (source.extension() != ".gltf") {
-    return references; // .glb is self-contained
-  }
-
   auto data = fastgltf::GltfDataBuffer::FromPath(source);
 
   if (data.error() != fastgltf::Error::None) {

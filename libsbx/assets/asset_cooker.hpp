@@ -350,11 +350,13 @@ public:
   [[nodiscard]] static auto inspect_mesh_source(const std::filesystem::path& source) -> std::optional<mesh_source_summary>;
 
   /**
-   * @brief The external `.bin` and image files a `.gltf` references, relative to its directory, so an import can copy them along.
+   * @brief The external `.bin` and image files a `.gltf` or `.glb` references, relative to its directory, so an import can copy them along.
    *
-   * @param source The `.gltf` file.
+   * A `.glb` normally embeds its buffers and images, but may still point at external images by uri.
    *
-   * @return The references; empty for a `.glb` or an unparsable file.
+   * @param source The `.gltf` or `.glb` file.
+   *
+   * @return The references; empty for a file without any or an unparsable file.
    */
   [[nodiscard]] static auto gltf_external_file_references(const std::filesystem::path& source) -> std::vector<std::filesystem::path>;
 

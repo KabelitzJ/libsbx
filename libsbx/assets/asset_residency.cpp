@@ -2237,12 +2237,29 @@ auto asset_residency::_finalize_texture(asset_loader::texture_result& result) ->
     _manifest.record_cook(request.id, texture_cook_version, request.source);
   }
 
+  const auto key = _texture_cache_key(request.id, request.format);
+
   if (!result.data) {
     utility::logger<"assets">::warn("Could not load cooked texture '{}'", request.cooked.generic_string());
+
+    // Without pixels the record never becomes resident, and the renderer skips every draw whose material uses it, so the whole mesh vanishes.
+    // A 1x1 marker keeps it drawing: magenta for color slots, a flat tangent-space normal for linear ones.
+    if (request.format == graphics::format::r8g8b8a8_srgb || request.format == graphics::format::r8g8b8a8_unorm) {
+      const auto is_srgb = request.format == graphics::format::r8g8b8a8_srgb;
+      const auto marker = is_srgb ? std::array<std::uint8_t, 4u>{255u, 0u, 255u, 255u} : std::array<std::uint8_t, 4u>{128u, 128u, 255u, 255u};
+
+      auto lock = std::lock_guard{_mutex};
+
+      if (const auto entry = _textures.find(key); entry != _textures.end()) {
+        auto pixels = std::vector<std::byte>{std::byte{marker[0]}, std::byte{marker[1]}, std::byte{marker[2]}, std::byte{marker[3]}};
+
+        _pending_textures.push_back(pending_texture_upload{entry->second, std::move(pixels), 1u, 1u, request.format, false});
+        entry->second->_bump_generation();
+      }
+    }
+
     return;
   }
-
-  const auto key = _texture_cache_key(request.id, request.format);
 
   auto lock = std::lock_guard{_mutex};
 

@@ -47,6 +47,17 @@ auto editor_preferences::load(const std::filesystem::path& path) -> editor_prefe
     result.interface_scale = root["interface_scale"].as<std::float_t>();
   }
 
+  if (const auto viewport = root["viewport"]; viewport && viewport.IsMap()) {
+    result.show_grid = viewport["show_grid"].as<bool>(result.show_grid);
+    result.wireframe = viewport["wireframe"].as<bool>(result.wireframe);
+    result.shadow_cascade_debug = viewport["shadow_cascade_debug"].as<bool>(result.shadow_cascade_debug);
+    result.debug_draw.colliders = viewport["colliders"].as<bool>(result.debug_draw.colliders);
+    result.debug_draw.broadphase = viewport["broadphase"].as<bool>(result.debug_draw.broadphase);
+    result.debug_draw.contacts = viewport["contacts"].as<bool>(result.debug_draw.contacts);
+    result.debug_draw.navmesh = viewport["navmesh"].as<bool>(result.debug_draw.navmesh);
+    result.debug_draw.nav_agents = viewport["nav_agents"].as<bool>(result.debug_draw.nav_agents);
+  }
+
   if (const auto recent = root["recent_scenes"]; recent && recent.IsSequence()) {
     for (const auto path : recent) {
       result.recent_scenes.push_back(path.as<std::string>());
@@ -76,6 +87,19 @@ auto editor_preferences::save(const std::filesystem::path& path) const -> void {
   root["rotate_snap"] = rotate_snap;
   root["scale_snap"] = scale_snap;
   root["interface_scale"] = interface_scale;
+
+  auto viewport = YAML::Node{YAML::NodeType::Map};
+
+  viewport["show_grid"] = show_grid;
+  viewport["wireframe"] = wireframe;
+  viewport["shadow_cascade_debug"] = shadow_cascade_debug;
+  viewport["colliders"] = debug_draw.colliders;
+  viewport["broadphase"] = debug_draw.broadphase;
+  viewport["contacts"] = debug_draw.contacts;
+  viewport["navmesh"] = debug_draw.navmesh;
+  viewport["nav_agents"] = debug_draw.nav_agents;
+
+  root["viewport"] = viewport;
 
   if (!recent_scenes.empty()) {
     auto recent = YAML::Node{YAML::NodeType::Sequence};

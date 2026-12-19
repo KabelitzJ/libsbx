@@ -295,10 +295,12 @@ auto editor_ui_layer::_register_actions(const editor_preferences& preferences) -
   actions.add(editor_action{.id = "view.grid", .label = "Show Grid", .icon = ICON_MDI_GRID, .category = "View", .is_checked = [] { return sbx::core::engine::get_module<sbx::render::scene_renderer_module>().grid_enabled(); }, .run = [] {
     auto& renderer = sbx::core::engine::get_module<sbx::render::scene_renderer_module>();
     renderer.set_grid_enabled(!renderer.grid_enabled());
+    sbx::core::engine::get_module<editor::editor_module>().store_viewport_preferences();
   }});
   actions.add(editor_action{.id = "view.wireframe", .label = "Wireframe", .icon = ICON_MDI_CUBE_OUTLINE, .category = "View", .is_checked = [] { return sbx::core::engine::get_module<sbx::render::scene_renderer_module>().wireframe_enabled(); }, .run = [] {
     auto& renderer = sbx::core::engine::get_module<sbx::render::scene_renderer_module>();
     renderer.set_wireframe_enabled(!renderer.wireframe_enabled());
+    sbx::core::engine::get_module<editor::editor_module>().store_viewport_preferences();
   }});
 
   // Debug overlays: one toggle per physics/nav draw flag, plus the shadow cascade tint.
@@ -308,6 +310,7 @@ auto editor_ui_layer::_register_actions(const editor_preferences& preferences) -
       auto flags = physics_module.debug_draw_flags();
       flags.*flag = !(flags.*flag);
       physics_module.set_debug_draw_flags(flags);
+      sbx::core::engine::get_module<editor::editor_module>().store_viewport_preferences();
     }});
   };
 
@@ -320,6 +323,7 @@ auto editor_ui_layer::_register_actions(const editor_preferences& preferences) -
   actions.add(editor_action{.id = "debug.shadow_cascades", .label = "Shadow Cascades", .icon = ICON_MDI_BUG_OUTLINE, .category = "Debug", .is_checked = [] { return sbx::core::engine::get_module<sbx::render::scene_renderer_module>().shadow_cascade_debug_enabled(); }, .run = [] {
     auto& renderer = sbx::core::engine::get_module<sbx::render::scene_renderer_module>();
     renderer.set_shadow_cascade_debug_enabled(!renderer.shadow_cascade_debug_enabled());
+    sbx::core::engine::get_module<editor::editor_module>().store_viewport_preferences();
   }});
 
   // Play mode on F5/F7/F8; these still reach the editor while the game has the Viewport.

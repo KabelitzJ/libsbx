@@ -98,6 +98,9 @@ public:
     _preferences.save(_preferences_path());
   }
 
+  /** @brief Copies the renderer's and physics module's viewport toggles (grid, wireframe, debug overlays) into preferences() and saves them; the View and Debug actions call it after each toggle. */
+  auto store_viewport_preferences() -> void;
+
   /**
    * @brief The camera the viewport renders, picks and draws gizmos through: the editor camera in Edit mode, otherwise the scene's active camera.
    *

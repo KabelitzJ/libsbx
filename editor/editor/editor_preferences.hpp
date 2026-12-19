@@ -13,6 +13,8 @@
 
 #include <imgui.h>
 
+#include <libsbx/physics/physics_debug.hpp>
+
 #include <libsbx/reflection/annotations.hpp>
 
 namespace editor {
@@ -39,6 +41,12 @@ struct editor_preferences {
 
   // The editor UI's size: 0 follows the monitor's content scale (high-DPI screens), otherwise this factor.
   std::float_t interface_scale{0.0f};
+
+  // Viewport display toggles (View and Debug menus), restored on the next start.
+  bool show_grid{true};
+  bool wireframe{false};
+  bool shadow_cascade_debug{false};
+  sbx::physics::debug_draw_flags debug_draw{};
 
   // Most recently opened or saved scenes, newest first, relative to the project's assets directory.
   std::vector<std::string> recent_scenes{};

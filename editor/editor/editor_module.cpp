@@ -25,8 +25,10 @@ editor_module::editor_module()
   auto& physics_module = sbx::core::engine::get_module<sbx::physics::physics_module>();
 
   ui_module.add_layer(&_ui_layer);
-  scene_renderer_module.set_grid_enabled(true);
-  physics_module.set_debug_draw_flags(sbx::physics::debug_draw_flags{});
+  scene_renderer_module.set_grid_enabled(_preferences.show_grid);
+  scene_renderer_module.set_wireframe_enabled(_preferences.wireframe);
+  scene_renderer_module.set_shadow_cascade_debug_enabled(_preferences.shadow_cascade_debug);
+  physics_module.set_debug_draw_flags(_preferences.debug_draw);
 }
 
 editor_module::~editor_module() {
@@ -37,6 +39,17 @@ editor_module::~editor_module() {
   ImGui::SaveIniSettingsToDisk(_ini_file.c_str());
 
   _editor_camera.save(_camera_state_path());
+}
+
+auto editor_module::store_viewport_preferences() -> void {
+  const auto& scene_renderer_module = sbx::core::engine::get_module<sbx::render::scene_renderer_module>();
+
+  _preferences.show_grid = scene_renderer_module.grid_enabled();
+  _preferences.wireframe = scene_renderer_module.wireframe_enabled();
+  _preferences.shadow_cascade_debug = scene_renderer_module.shadow_cascade_debug_enabled();
+  _preferences.debug_draw = sbx::core::engine::get_module<sbx::physics::physics_module>().debug_draw_flags();
+
+  save_preferences();
 }
 
 auto editor_module::enter_play_mode() -> void {
@@ -52,7 +65,7 @@ auto editor_module::exit_play_mode() -> void {
   auto& scenes_module = sbx::core::engine::get_module<sbx::scenes::scenes_module>();
 
   scenes_module.view().camera_override = edit_camera_data(scenes_module.active_scene());
-  sbx::core::engine::get_module<sbx::render::scene_renderer_module>().set_grid_enabled(true);
+  sbx::core::engine::get_module<sbx::render::scene_renderer_module>().set_grid_enabled(_preferences.show_grid);
 
   // The reload above rebuilds the whole registry, so any command pushed during the play session
   // now references stale entities/state — drop them. Entering Play does not clear (@ref

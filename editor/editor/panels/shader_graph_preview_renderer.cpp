@@ -211,7 +211,7 @@ auto shader_graph_preview_renderer::_render() -> void {
   const auto descriptor_set = bindless_table.descriptor_set();
   vkCmdBindDescriptorSets(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, bindless_table.pipeline_layout(), 0u, 1u, &descriptor_set, 0u, nullptr);
 
-  command_buffer.push_constants(bindless_table.pipeline_layout(), sbx::graphics::bindless_table::push_constant_stages, 0u, sbx::memory::as_bytes(push));
+  command_buffer.push_constants(sbx::memory::as_bytes(push));
 
   const auto& submesh = mesh.submeshes().front();
   command_buffer.draw_indexed(submesh.index_count, 1u, submesh.index_offset, 0, 0u);

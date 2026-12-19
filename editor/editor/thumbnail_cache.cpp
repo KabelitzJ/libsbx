@@ -587,7 +587,7 @@ auto thumbnail_cache::_render(const sbx::math::uuid& id, entry& entry) -> void {
 
       push.material_index = resolved.is_valid() ? resolved->index() : 0u;
 
-      command_buffer.push_constants(bindless_table.pipeline_layout(), sbx::graphics::bindless_table::push_constant_stages, 0u, sbx::memory::as_bytes(push));
+      command_buffer.push_constants(sbx::memory::as_bytes(push));
       command_buffer.draw_indexed(submesh.index_count, 1u, submesh.index_offset, 0, 0u);
     }
   }

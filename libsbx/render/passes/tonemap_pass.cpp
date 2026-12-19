@@ -117,13 +117,9 @@ auto tonemap_pass::execute(render_context& context, std::uint32_t /*group*/) -> 
   SBX_STATS_SCOPE("tonemap_pass::execute");
   SBX_PROFILE_GPU_SCOPE((*context.command_buffer), "tonemap_pass::execute");
 
-  auto& graphics_module = core::engine::get_module<graphics::graphics_module>();
-
   if (!context.view->camera.is_active) {
     return;
   }
-
-  auto& bindless_table = graphics_module.bindless_table();
 
   bind_globals(context);
 
@@ -166,7 +162,7 @@ auto tonemap_pass::execute(render_context& context, std::uint32_t /*group*/) -> 
     .fog_affects_sky = fog.affects_sky ? 1u : 0u
   };
 
-  context.command_buffer->push_constants(bindless_table.pipeline_layout(), graphics::bindless_table::push_constant_stages, 0u, memory::as_bytes(values));
+  context.command_buffer->push_constants(memory::as_bytes(values));
 
   context.command_buffer->draw(3u, 1u, 0u, 0u);
 }

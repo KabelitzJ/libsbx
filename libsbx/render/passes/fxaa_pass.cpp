@@ -76,8 +76,6 @@ auto fxaa_pass::execute(render_context& context, std::uint32_t /*group*/) -> voi
     return;
   }
 
-  auto& bindless_table = core::engine::get_module<graphics::graphics_module>().bindless_table();
-
   bind_globals(context);
 
   context.command_buffer->bind_pipeline(*_pipeline);
@@ -90,7 +88,7 @@ auto fxaa_pass::execute(render_context& context, std::uint32_t /*group*/) -> voi
     .enabled = context.view->camera.post_process.anti_aliasing == scenes::post_anti_aliasing::fxaa ? 1u : 0u
   };
 
-  context.command_buffer->push_constants(bindless_table.pipeline_layout(), graphics::bindless_table::push_constant_stages, 0u, memory::as_bytes(values));
+  context.command_buffer->push_constants(memory::as_bytes(values));
 
   context.command_buffer->draw(3u, 1u, 0u, 0u);
 }

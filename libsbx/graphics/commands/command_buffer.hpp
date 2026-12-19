@@ -188,7 +188,17 @@ public:
 
   auto fill_buffer(const VkBuffer& buffer, VkDeviceSize offset, VkDeviceSize size, std::uint32_t data) -> void;
 
-  auto push_constants(const VkPipelineLayout& layout, VkShaderStageFlags stage_flags, std::uint32_t offset, std::span<const std::byte> values) -> void;
+  /**
+   * @brief Writes the push constants of the bindless pipeline layout.
+   *
+   * The layout declares one range of `bindless_table::push_constant_size` bytes.
+   * A shorter write is zero padded to the full range, so the bytes a shader does not declare are still defined.
+   *
+   * @param values The bytes to write at the start of the range, at most `bindless_table::push_constant_size`.
+   *
+   * @throws utility::assertion_failure If `values` is larger than the range.
+   */
+  auto push_constants(std::span<const std::byte> values) -> void;
 
   auto begin_rendering(const VkRenderingInfo& rendering_info) -> void;
 

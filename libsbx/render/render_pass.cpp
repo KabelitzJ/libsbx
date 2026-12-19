@@ -152,7 +152,6 @@ auto submit_draw_commands(render_context& context, const std::vector<draw_comman
   auto& graphics_module = core::engine::get_module<graphics::graphics_module>();
 
   auto& registry = graphics_module.resource_registry();
-  auto& bindless_table = graphics_module.bindless_table();
 
   auto bound = false;
   auto current_pipeline = static_cast<const graphics::graphics_pipeline*>(nullptr);
@@ -177,7 +176,7 @@ auto submit_draw_commands(render_context& context, const std::vector<draw_comman
 
     values.transform_address = context.transform_address;
 
-    context.command_buffer->push_constants(bindless_table.pipeline_layout(), graphics::bindless_table::push_constant_stages, 0u, memory::as_bytes(values));
+    context.command_buffer->push_constants(memory::as_bytes(values));
 
     const auto& submesh = command.mesh->submeshes()[command.submesh_index];
     context.command_buffer->draw_indexed(submesh.index_count, command.instance_count, submesh.index_offset, 0, 0u);
@@ -188,7 +187,6 @@ auto submit_draw_commands_indirect(render_context& context, const std::vector<dr
   auto& graphics_module = core::engine::get_module<graphics::graphics_module>();
 
   auto& registry = graphics_module.resource_registry();
-  auto& bindless_table = graphics_module.bindless_table();
   auto& indirect_args_buffer = registry.get<graphics::buffer>(context.culled_indirect_args_buffer);
 
   const auto view = cull_view_index(context, cascade_index);
@@ -223,7 +221,7 @@ auto submit_draw_commands_indirect(render_context& context, const std::vector<dr
         values.transform_offset = command.lod_culled_offset + level * command.instance_count;
       }
 
-      context.command_buffer->push_constants(bindless_table.pipeline_layout(), graphics::bindless_table::push_constant_stages, 0u, memory::as_bytes(values));
+      context.command_buffer->push_constants(memory::as_bytes(values));
       context.command_buffer->draw_indexed_indirect(indirect_args_buffer, args_offset + command.lod_args_offset + level, 1u);
     }
   }

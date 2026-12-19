@@ -168,7 +168,7 @@ auto shader_graph_node_preview_manager::_render(entry& state, sbx::graphics::buf
   const auto descriptor_set = bindless_table.descriptor_set();
   vkCmdBindDescriptorSets(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, bindless_table.pipeline_layout(), 0u, 1u, &descriptor_set, 0u, nullptr);
 
-  command_buffer.push_constants(bindless_table.pipeline_layout(), sbx::graphics::bindless_table::push_constant_stages, 0u, sbx::memory::as_bytes(push));
+  command_buffer.push_constants(sbx::memory::as_bytes(push));
 
   // Fullscreen triangle from SV_VertexID.
   command_buffer.draw(3u, 1u, 0u, 0u);

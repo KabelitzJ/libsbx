@@ -368,6 +368,8 @@ auto render_graph::compile(const graph_resources& resources) -> void {
             info.resolveImageView = resolve_image.view();
             info.resolveImageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 
+            group.resolve_views[group.color_attachment_count] = resolve_image.view();
+
             const auto [chain, is_new] = open_chains.try_emplace(op.resolve_image, _resolve_chain_count);
 
             if (is_new) {
@@ -567,7 +569,13 @@ auto render_graph::_select_resolves(const render_context& context) -> void {
           continue;
         }
 
-        group.color_attachments[index].resolveMode = resolved_chains[*chain] ? VK_RESOLVE_MODE_NONE : VK_RESOLVE_MODE_AVERAGE_BIT;
+        auto& attachment = group.color_attachments[index];
+
+        // The spec ignores a resolve view under VK_RESOLVE_MODE_NONE, and validation warns about it.
+        const auto resolves = !resolved_chains[*chain];
+
+        attachment.resolveMode = resolves ? VK_RESOLVE_MODE_AVERAGE_BIT : VK_RESOLVE_MODE_NONE;
+        attachment.resolveImageView = resolves ? group.resolve_views[index] : VkImageView{VK_NULL_HANDLE};
         resolved_chains[*chain] = true;
       }
     }

@@ -106,7 +106,7 @@ auto scene_blit_compositor::execute(compositor_context& context) -> void {
 
   auto values = scene_blit_push{scene_renderer.final_image_index(), scene_renderer.sampler_index(), 0u};
 
-  context.command_buffer->push_constants(bindless_table.pipeline_layout(), graphics::bindless_table::push_constant_stages, 0u, memory::as_bytes(values));
+  context.command_buffer->push_constants(memory::as_bytes(values));
 
   context.command_buffer->draw(3u, 1u, 0u, 0u);
 

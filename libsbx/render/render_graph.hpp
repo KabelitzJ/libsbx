@@ -393,6 +393,10 @@ private:
     // Per color attachment, the resolve chain it belongs to.
     // Only the last rendering group of a chain resolves.
     std::array<std::optional<std::uint32_t>, 2u> resolve_chains{};
+
+    // Per color attachment, the view it resolves into.
+    // Kept apart from color_attachments because the attachment only carries it while it actually resolves.
+    std::array<VkImageView, 2u> resolve_views{};
   }; // struct compiled_group
 
   struct compiled_entry {

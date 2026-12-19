@@ -77,9 +77,6 @@ auto screen_composite_pass::execute(render_context& context, std::uint32_t /*gro
   SBX_STATS_SCOPE("screen_composite_pass::execute");
   SBX_PROFILE_GPU_SCOPE((*context.command_buffer), "screen_composite_pass::execute");
 
-  auto& graphics_module = core::engine::get_module<graphics::graphics_module>();
-  auto& bindless_table = graphics_module.bindless_table();
-
   bind_globals(context);
 
   context.command_buffer->bind_pipeline(*_pipeline);
@@ -95,7 +92,7 @@ auto screen_composite_pass::execute(render_context& context, std::uint32_t /*gro
 
     const auto values = screen_composite_push{view.image_index, context.clamp_sampler_index, view.is_transparent ? 1u : 0u};
 
-    context.command_buffer->push_constants(bindless_table.pipeline_layout(), graphics::bindless_table::push_constant_stages, 0u, memory::as_bytes(values));
+    context.command_buffer->push_constants(memory::as_bytes(values));
 
     context.command_buffer->draw(3u, 1u, 0u, 0u);
   }

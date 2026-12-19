@@ -93,9 +93,6 @@ auto grid_pass::execute(render_context& context, std::uint32_t /*group*/) -> voi
   SBX_STATS_SCOPE("grid_pass::execute");
   SBX_PROFILE_GPU_SCOPE((*context.command_buffer), "grid_pass::execute");
 
-  auto& graphics_module = core::engine::get_module<graphics::graphics_module>();
-  auto& bindless_table = graphics_module.bindless_table();
-
   bind_globals(context);
 
   context.command_buffer->bind_pipeline(*_pipeline);
@@ -103,7 +100,7 @@ auto grid_pass::execute(render_context& context, std::uint32_t /*group*/) -> voi
   auto values = grid_push{context.frame_address};
 
 
-  context.command_buffer->push_constants(bindless_table.pipeline_layout(), graphics::bindless_table::push_constant_stages, 0u, memory::as_bytes(values));
+  context.command_buffer->push_constants(memory::as_bytes(values));
 
   context.command_buffer->draw(6u, 1u, 0u, 0u);
 }

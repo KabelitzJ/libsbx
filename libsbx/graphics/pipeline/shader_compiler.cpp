@@ -107,11 +107,13 @@ public:
 
 }; // class packed_slang_file_system
 
-auto _default_options() -> std::array<slang::CompilerOptionEntry, 3u> {
-  return std::array<slang::CompilerOptionEntry, 3u>{
+auto _default_options() -> std::array<slang::CompilerOptionEntry, 4u> {
+  // 41012: the compiler widens the spirv_1_5 profile with the capabilities an entry point needs and says so for every fragment shader.
+  return std::array<slang::CompilerOptionEntry, 4u>{
     slang::CompilerOptionEntry{slang::CompilerOptionName::MatrixLayoutColumn, {slang::CompilerOptionValueKind::Int, 1, 0, nullptr, nullptr}},
     slang::CompilerOptionEntry{slang::CompilerOptionName::EmitSpirvDirectly, {slang::CompilerOptionValueKind::Int, 1, 0, nullptr, nullptr}},
-    slang::CompilerOptionEntry{slang::CompilerOptionName::VulkanUseEntryPointName, {slang::CompilerOptionValueKind::Int, 1, 0, nullptr, nullptr}}
+    slang::CompilerOptionEntry{slang::CompilerOptionName::VulkanUseEntryPointName, {slang::CompilerOptionValueKind::Int, 1, 0, nullptr, nullptr}},
+    slang::CompilerOptionEntry{slang::CompilerOptionName::DisableWarning, {slang::CompilerOptionValueKind::String, 0, 0, "41012", nullptr}}
   };
 }
 

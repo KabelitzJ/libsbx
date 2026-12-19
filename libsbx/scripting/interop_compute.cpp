@@ -509,7 +509,7 @@ auto interop::compute_commands_dispatch(std::uint64_t id, std::uint64_t shader_i
   command_buffer.bind_pipeline(*shader->pipeline);
 
   if (!shader->params.empty()) {
-    command_buffer.push_constants(bindless_table.pipeline_layout(), graphics::bindless_table::push_constant_stages, 0u, std::span<const std::byte>{shader->params});
+    command_buffer.push_constants(std::span<const std::byte>{shader->params});
   }
 
   command_buffer.dispatch(group_count_x, group_count_y, group_count_z);

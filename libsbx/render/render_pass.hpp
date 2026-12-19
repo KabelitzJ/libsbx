@@ -408,10 +408,7 @@ auto bind_compute_globals(render_context& context) -> void;
 
 template<typename Type>
 auto write_push_constants(render_context& context, const Type& data) -> void {
-  auto& graphics_module = core::engine::get_module<graphics::graphics_module>();
-  auto& bindless_table = graphics_module.bindless_table();
-
-  context.command_buffer->push_constants(bindless_table.pipeline_layout(), graphics::bindless_table::push_constant_stages, 0u, memory::as_bytes(data));
+  context.command_buffer->push_constants(memory::as_bytes(data));
 }
 
 /**

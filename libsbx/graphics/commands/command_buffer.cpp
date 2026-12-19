@@ -3,6 +3,8 @@
 #include <libsbx/graphics/commands/command_buffer.hpp>
 #include <libsbx/graphics/commands/fence.hpp>
 
+#include <algorithm>
+#include <array>
 #include <vector>
 
 #include <libsbx/core/engine.hpp>
@@ -484,8 +486,15 @@ auto command_buffer::fill_buffer(const VkBuffer& buffer, VkDeviceSize offset, Vk
   vkCmdFillBuffer(_handle, buffer, offset, size, data);
 }
 
-auto command_buffer::push_constants(const VkPipelineLayout& layout, VkShaderStageFlags stage_flags, std::uint32_t offset, std::span<const std::byte> values) -> void {
-  vkCmdPushConstants(_handle, layout, stage_flags, offset, static_cast<std::uint32_t>(values.size()), values.data());
+auto command_buffer::push_constants(std::span<const std::byte> values) -> void {
+  auto& table = core::engine::get_module<graphics_module>().bindless_table();
+
+  utility::assert_that(values.size() <= bindless_table::push_constant_size, "Push constants must not exceed the bindless range");
+
+  auto block = std::array<std::byte, bindless_table::push_constant_size>{};
+  std::ranges::copy(values, block.begin());
+
+  vkCmdPushConstants(_handle, table.pipeline_layout(), bindless_table::push_constant_stages, 0u, bindless_table::push_constant_size, block.data());
 }
 
 auto command_buffer::begin_rendering(const VkRenderingInfo& rendering_info) -> void {

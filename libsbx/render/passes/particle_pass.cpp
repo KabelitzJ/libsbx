@@ -351,7 +351,6 @@ auto particle_pass::_ensure_uploaded(render_context& context) -> void {
 
 auto particle_pass::_draw_billboards(render_context& context, std::uint32_t group) -> void {
   auto& graphics_module = core::engine::get_module<graphics::graphics_module>();
-  auto& bindless_table = graphics_module.bindless_table();
   auto& registry = graphics_module.resource_registry();
 
   const auto& buffer = registry.get<graphics::buffer>(_billboard_buffers[context.slot]);
@@ -384,7 +383,7 @@ auto particle_pass::_draw_billboards(render_context& context, std::uint32_t grou
     };
 
 
-    context.command_buffer->push_constants(bindless_table.pipeline_layout(), graphics::bindless_table::push_constant_stages, 0u, memory::as_bytes(values));
+    context.command_buffer->push_constants(memory::as_bytes(values));
 
     context.command_buffer->draw(6u, command.instance_count, 0u, 0u);
   }
@@ -392,7 +391,6 @@ auto particle_pass::_draw_billboards(render_context& context, std::uint32_t grou
 
 auto particle_pass::_draw_meshes(render_context& context, std::uint32_t group) -> void {
   auto& graphics_module = core::engine::get_module<graphics::graphics_module>();
-  auto& bindless_table = graphics_module.bindless_table();
   auto& registry = graphics_module.resource_registry();
   auto& assets_module = core::engine::get_module<assets::assets_module>();
 
@@ -439,7 +437,7 @@ auto particle_pass::_draw_meshes(render_context& context, std::uint32_t group) -
     };
 
 
-    context.command_buffer->push_constants(bindless_table.pipeline_layout(), graphics::bindless_table::push_constant_stages, 0u, memory::as_bytes(values));
+    context.command_buffer->push_constants(memory::as_bytes(values));
 
     context.command_buffer->draw_indexed(submesh.index_count, command.instance_count, submesh.index_offset, 0, 0u);
   }
@@ -447,7 +445,6 @@ auto particle_pass::_draw_meshes(render_context& context, std::uint32_t group) -
 
 auto particle_pass::_draw_trails(render_context& context, std::uint32_t group) -> void {
   auto& graphics_module = core::engine::get_module<graphics::graphics_module>();
-  auto& bindless_table = graphics_module.bindless_table();
   auto& registry = graphics_module.resource_registry();
 
   const auto& buffer = registry.get<graphics::buffer>(_trail_buffers[context.slot]);
@@ -466,7 +463,7 @@ auto particle_pass::_draw_trails(render_context& context, std::uint32_t group) -
     auto values = particle_trail_push{context.frame_address, buffer.address(), command.vertex_offset};
 
 
-    context.command_buffer->push_constants(bindless_table.pipeline_layout(), graphics::bindless_table::push_constant_stages, 0u, memory::as_bytes(values));
+    context.command_buffer->push_constants(memory::as_bytes(values));
 
     context.command_buffer->draw(command.vertex_count, 1u, 0u, 0u);
   }

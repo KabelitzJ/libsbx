@@ -56,6 +56,9 @@ struct mesh_import_options {
   /** @brief Imports an unskinned model as one merged mesh, as before parts existed. Off (the default) also cooks one mesh per glTF mesh and generates a prefab that keeps the node hierarchy, so sockets, doors and wheels stay separate nodes. Skinned models are always one mesh. */
   bool flatten{false};
 
+  /** @brief The animation graph the generated prefab's animator plays, for models whose clips animate their nodes (such as turning wheels). Nil for none. Only the generated prefab depends on it, so it is left out of import_settings_hash and never forces a recook. */
+  math::uuid animation_graph{math::uuid::nil()};
+
   /** @brief Degrees the whole model turns about the up axis, baked into vertices, root joints and their animation keys; 180 turns a model that faces +Z to face forward (-Z). */
   std::float_t rotation_y{0.0f};
 

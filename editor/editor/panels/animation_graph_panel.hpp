@@ -11,6 +11,7 @@
 #include <string>
 #include <unordered_set>
 #include <variant>
+#include <vector>
 
 #include <imgui_node_editor.h>
 
@@ -44,6 +45,10 @@ private:
   using selection = std::variant<std::monostate, std::uint32_t, std::size_t>;
 
   auto _open(sbx::assets::animation_graph_handle graph, std::filesystem::path path, sbx::assets::mesh_handle preview_mesh = {}) -> void;
+
+  /** @brief The names of the clips the preview mesh offers: its own for a skinned mesh, its node clips for an unskinned model; empty without a preview mesh. */
+  [[nodiscard]] auto _preview_clip_names() const -> std::vector<std::string>;
+
   auto _apply_live() -> void;
 
   auto _draw_toolbar() -> void;

@@ -37,6 +37,7 @@ auto decode_import_settings(asset_type type, const YAML::Node& node) -> import_s
     mesh->included_animations = node["included_animations"].as<std::vector<std::size_t>>(mesh->included_animations);
     mesh->scale_factor = node["scale_factor"].as<std::float_t>(mesh->scale_factor);
     mesh->flatten = node["flatten"].as<bool>(mesh->flatten);
+    mesh->animation_graph = node["animation_graph"].as<math::uuid>(mesh->animation_graph);
     mesh->rotation_y = node["rotation_y"].as<std::float_t>(mesh->rotation_y);
     mesh->generate_lods = node["generate_lods"].as<bool>(mesh->generate_lods);
     mesh->lod_count = node["lod_count"].as<std::uint32_t>(mesh->lod_count);
@@ -97,6 +98,7 @@ auto encode_import_settings(const import_settings& settings) -> YAML::Node {
     const auto defaults = mesh_import_options{};
 
     if (mesh->flatten != defaults.flatten) node["flatten"] = mesh->flatten;
+    if (mesh->animation_graph != defaults.animation_graph) node["animation_graph"] = mesh->animation_graph;
     if (mesh->rotation_y != defaults.rotation_y) node["rotation_y"] = mesh->rotation_y;
     if (mesh->lod_count != defaults.lod_count) node["lod_count"] = mesh->lod_count;
     if (mesh->lod_reduction != defaults.lod_reduction) node["lod_reduction"] = mesh->lod_reduction;
@@ -148,12 +150,13 @@ auto import_settings_hash(const import_settings& settings) -> std::uint64_t {
     return 0u;
   }
 
-  // Clip events never reach the cooked data.
+  // Clip events and the animation graph never reach the cooked data.
   auto hashed = settings;
 
   if (auto* mesh = std::get_if<mesh_import_options>(&hashed)) {
     mesh->clip_events.clear();
     mesh->lod_bias = mesh_import_options{}.lod_bias;
+    mesh->animation_graph = mesh_import_options{}.animation_graph;
   }
 
   auto emitter = YAML::Emitter{};

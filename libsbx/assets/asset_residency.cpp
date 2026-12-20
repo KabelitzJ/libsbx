@@ -2342,6 +2342,7 @@ auto asset_residency::_finalize_mesh(asset_loader::mesh_result& result) -> void 
     // The cook rewrote every part, so the others that are already loaded are stale.
     if (is_part) {
       _reload_parts_of(request.parts_of, request.id);
+      _reload_model_clips(request.parts_of);
     }
   }
 
@@ -2823,6 +2824,31 @@ auto asset_residency::_finalize_skeleton(asset_loader::skeleton_result& result) 
   }
 
   entry->second->_finalize_content(std::move(*result.data));
+}
+
+auto asset_residency::load_model_clips(const math::uuid& model) -> std::vector<animation_clip_handle> {
+  const auto clips = asset_cooker::resolve_model_clips(model);
+
+  auto handles = std::vector<animation_clip_handle>{};
+  handles.reserve(clips.size());
+
+  for (const auto& clip : clips) {
+    handles.push_back(load_animation_clip(clip.id));
+  }
+
+  return handles;
+}
+
+auto asset_residency::_reload_model_clips(const math::uuid& model) -> void {
+  const auto clips = asset_cooker::resolve_model_clips(model);
+
+  auto lock = std::lock_guard{_mutex};
+
+  for (const auto& clip : clips) {
+    if (_animation_clips.contains(clip.id)) {
+      _loader.submit(asset_loader::animation_clip_request{clip.id});
+    }
+  }
 }
 
 auto asset_residency::_finalize_animation_clip(asset_loader::animation_clip_result& result) -> void {

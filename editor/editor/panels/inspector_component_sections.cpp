@@ -771,14 +771,19 @@ auto draw_animator_section(editor_state& state, sbx::scenes::scene& target, sbx:
     ? node.get_component<sbx::scenes::mesh_renderer>().mesh.get()
     : nullptr;
 
-  if (mesh == nullptr || !mesh->skeleton().is_valid()) {
+  const auto is_node_animator = anim.clip_model != sbx::math::uuid::nil();
+
+  if (!is_node_animator && (mesh == nullptr || !mesh->skeleton().is_valid())) {
     ImGui::TextDisabled("Assign a skinned mesh (Mesh Renderer) to this node first.");
     return;
   }
 
   auto graph_handle = anim.graph;
 
-  if (draw_property_row("Graph", [&] { return draw_animation_graph_picker(state, "##animation_graph_picker_popup", graph_handle, mesh->id()); })) {
+  // A node animator previews its graph against its model's clips.
+  const auto preview_id = is_node_animator ? anim.clip_model : mesh->id();
+
+  if (draw_property_row("Graph", [&] { return draw_animation_graph_picker(state, "##animation_graph_picker_popup", graph_handle, preview_id); })) {
     const auto before = anim;
     anim.set_graph(graph_handle); // reseeds parameters and the current state from the new graph
     state.push_command(target, std::make_unique<modify_component_command<sbx::scenes::animator>>(node.id(), before, anim, "Edit Animator"));
@@ -795,6 +800,23 @@ auto draw_animator_section(editor_state& state, sbx::scenes::scene& target, sbx:
     if (ImGui::Checkbox("Playing", &anim.playing)) {
       state.push_command(target, std::make_unique<modify_component_command<sbx::scenes::animator>>(node.id(), before, anim, "Edit Animator"));
     }
+  }
+
+  if (is_node_animator) {
+    const auto clips = sbx::core::engine::get_module<sbx::assets::assets_module>().model_clips_of(anim.clip_model);
+
+    ImGui::TextDisabled("Plays the clips of its model on this node's children:");
+
+    if (clips.empty()) {
+      ImGui::TextDisabled("(none cooked yet)");
+    }
+
+    for (const auto& clip : clips) {
+      ImGui::BulletText("%s", clip.name.c_str());
+    }
+
+    ImGui::TextDisabled("Runs while the game plays; the scene stays at rest in the editor.");
+    return;
   }
 
   {

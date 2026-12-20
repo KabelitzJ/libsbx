@@ -5,7 +5,7 @@ using Sbx.Managed.Interop;
 namespace Sbx.Core.Components
 {
 
-  /// <summary>Plays the animation graph of a skinned mesh and drives its parameters, layers and IK.</summary>
+  /// <summary>Plays the animation graph of a skinned mesh and drives its parameters, layers and IK. The animator on an unskinned model's prefab plays the model's clips on its child nodes instead, such as turning wheels, and has parameters and layers but no root motion, IK or look-at.</summary>
   public class Animator : Component
   {
 

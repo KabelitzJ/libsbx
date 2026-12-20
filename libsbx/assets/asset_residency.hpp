@@ -275,6 +275,15 @@ public:
    */
   auto load_animation_clip(const math::uuid& id) -> animation_clip_handle;
 
+  /**
+   * @brief Loads the node clips of an unskinned model, the animations that drive its hierarchy's nodes.
+   *
+   * @param model The model's uuid.
+   *
+   * @return One handle per clip, valid immediately and filled in as each loads; empty until the model's parts have been cooked, which happens when any of its parts first loads.
+   */
+  [[nodiscard]] auto load_model_clips(const math::uuid& model) -> std::vector<animation_clip_handle>;
+
   auto load_material(const math::uuid& id) -> material_handle;
 
   auto load_material(const std::filesystem::path& path) -> material_handle;
@@ -654,6 +663,9 @@ private:
 
   auto _finalize_skeleton(asset_loader::skeleton_result& result) -> void;
   auto _finalize_animation_clip(asset_loader::animation_clip_result& result) -> void;
+
+  /** @brief Re-reads the node clips of a model whose parts were just cooked, for the ones already loaded. */
+  auto _reload_model_clips(const math::uuid& model) -> void;
 
   /**
    * @brief Gives a loaded clip the events its mesh's import settings list under its name (none if it has no name yet).

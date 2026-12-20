@@ -141,6 +141,18 @@ auto blend_child_weights(const assets::animation_motion& motion, const std::vect
  */
 auto evaluate_skeleton_pose(const assets::skeleton& skeleton, const scenes::mesh_renderer& renderer, memory::observer_ptr<scenes::animator> animator, scenes::skeleton_pose& pose, std::float_t delta_time, pose_scratch& scratch) -> void;
 
+/**
+ * @brief Evaluates a node animator's layers into its node_translations, node_rotations and node_scales, one entry per node_joints entry.
+ *
+ * Runs the same state machines, transitions, blend trees and layer masks as evaluate_skeleton_pose, with the animator's node_clips as the clips a graph's names resolve against and node_joints as the rest pose. Root motion, IK and look-at do not apply.
+ * The animator's graph decides the pose; without one, or while its layers are not set up yet, nothing is written.
+ *
+ * @param animator The animator, with node_joints and node_clips filled in.
+ * @param delta_time Seconds to advance by; 0 holds the current pose.
+ * @param scratch Working storage for this thread.
+ */
+auto evaluate_node_pose(scenes::animator& animator, std::float_t delta_time, pose_scratch& scratch) -> void;
+
 } // namespace sbx::animation
 
 #endif // LIBSBX_ANIMATION_POSE_EVALUATION_HPP_

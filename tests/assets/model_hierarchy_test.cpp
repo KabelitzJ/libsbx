@@ -13,7 +13,7 @@
 using namespace sbx::assets;
 
 // Two wheels sharing one mesh under an empty body, plus an empty socket beside it. 36 zero bytes of position data.
-static auto write_model(const std::filesystem::path& path, const std::string& extra_node) -> void {
+static auto write_model(const std::filesystem::path& path, const std::string& extra_node, const std::string& animations = "") -> void {
   auto out = std::ofstream{path};
 
   out << R"({
@@ -27,9 +27,14 @@ static auto write_model(const std::filesystem::path& path, const std::string& ex
       {"name": "Socket"})" << extra_node << R"(
     ],
     "meshes": [{"primitives": [{"attributes": {"POSITION": 0}}]}],
-    "accessors": [{"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3", "min": [0, 0, 0], "max": [0, 0, 0]}],
+    "accessors": [
+      {"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3", "min": [0, 0, 0], "max": [0, 0, 0]},
+      {"bufferView": 0, "componentType": 5126, "count": 2, "type": "SCALAR"},
+      {"bufferView": 0, "componentType": 5126, "count": 2, "type": "VEC4"}
+    ],
     "bufferViews": [{"buffer": 0, "byteLength": 36}],
     "buffers": [{"byteLength": 36, "uri": "data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}]
+    )" << animations << R"(
   })";
 }
 
@@ -102,4 +107,37 @@ TEST(model_hierarchy_test, part_and_group_uuids_are_distinct_and_stable) {
   EXPECT_NE(asset_cooker::derive_part_mesh_uuid(id, 3u), asset_cooker::derive_part_mesh_uuid(id, 4u));
   EXPECT_NE(asset_cooker::derive_part_mesh_uuid(id, 0u), asset_cooker::derive_model_parts_uuid(id));
   EXPECT_NE(asset_cooker::derive_part_mesh_uuid(id, 0u), asset_cooker::derive_material_uuid(id, 0u));
+}
+
+// Node 1 is WheelL. Only the first animation turns a node by a supported sampler: one drives morph target weights, one uses a cubic spline.
+TEST(model_hierarchy_test, lists_the_animations_that_drive_nodes) {
+  const auto directory = std::filesystem::temp_directory_path() / "libsbx_model_hierarchy_test";
+  std::filesystem::create_directories(directory);
+
+  const auto source = directory / "animated_truck.gltf";
+
+  write_model(source, "", R"(, "animations": [
+    {"name": "Spin", "samplers": [{"input": 1, "output": 2}], "channels": [{"sampler": 0, "target": {"node": 1, "path": "rotation"}}]},
+    {"name": "Morph", "samplers": [{"input": 1, "output": 2}], "channels": [{"sampler": 0, "target": {"node": 1, "path": "weights"}}]},
+    {"name": "Cubic", "samplers": [{"input": 1, "output": 2, "interpolation": "CUBICSPLINE"}], "channels": [{"sampler": 0, "target": {"node": 1, "path": "rotation"}}]}
+  ])");
+
+  const auto id = sbx::math::uuid::from_value(42u);
+
+  const auto hierarchy = asset_cooker::describe_model_hierarchy(source, id, mesh_import_options{});
+
+  ASSERT_TRUE(hierarchy.has_value());
+  ASSERT_EQ(hierarchy->clips.size(), 1u);
+
+  EXPECT_EQ(hierarchy->clips[0].name, "Spin");
+  EXPECT_EQ(hierarchy->clips[0].id, asset_cooker::derive_animation_clip_uuid(id, 0u));
+
+  // A selection of animations that leaves Spin out leaves the model without clips.
+  auto options = mesh_import_options{};
+  options.included_animations = {1u};
+
+  const auto filtered = asset_cooker::describe_model_hierarchy(source, id, options);
+
+  ASSERT_TRUE(filtered.has_value());
+  EXPECT_TRUE(filtered->clips.empty());
 }

@@ -347,12 +347,8 @@ auto accumulate_leaf_weights(const assets::animation_motion& motion, const std::
   }
 }
 
-auto resolve_clip(const scenes::mesh_renderer& renderer, const std::string& name) -> assets::animation_clip_handle {
-  if (!renderer.mesh.is_valid()) {
-    return assets::animation_clip_handle{};
-  }
-
-  for (const auto& clip : renderer.mesh->animation_clips()) {
+auto resolve_clip(std::span<const assets::animation_clip_handle> available, const std::string& name) -> assets::animation_clip_handle {
+  for (const auto& clip : available) {
     if (clip.is_valid() && clip->name() == name) {
       return clip;
     }
@@ -362,24 +358,24 @@ auto resolve_clip(const scenes::mesh_renderer& renderer, const std::string& name
 }
 
 // Appends the clip of every leaf under motion, in accumulate_leaf_weights' order; an unresolved name leaves an invalid handle (that leaf holds the bind pose).
-auto resolve_motion_clips(const scenes::mesh_renderer& renderer, const assets::animation_motion& motion, std::vector<assets::animation_clip_handle>& clips) -> void {
+auto resolve_motion_clips(std::span<const assets::animation_clip_handle> available, const assets::animation_motion& motion, std::vector<assets::animation_clip_handle>& clips) -> void {
   if (motion.kind == assets::animation_motion_kind::clip) {
-    clips.push_back(resolve_clip(renderer, motion.clip_name));
+    clips.push_back(resolve_clip(available, motion.clip_name));
     return;
   }
 
   const auto count = std::min(motion.children.size(), assets::max_blend_children);
 
   for (auto index = std::size_t{0u}; index < count; ++index) {
-    resolve_motion_clips(renderer, motion.children[index], clips);
+    resolve_motion_clips(available, motion.children[index], clips);
   }
 }
 
-auto resolve_state_clips(const scenes::mesh_renderer& renderer, const assets::animation_state* state, std::vector<assets::animation_clip_handle>& clips) -> void {
+auto resolve_state_clips(std::span<const assets::animation_clip_handle> available, const assets::animation_state* state, std::vector<assets::animation_clip_handle>& clips) -> void {
   clips.clear();
 
   if (state != nullptr) {
-    resolve_motion_clips(renderer, state->motion, clips);
+    resolve_motion_clips(available, state->motion, clips);
   }
 }
 
@@ -592,7 +588,7 @@ auto reconcile_animator_layers(const assets::animation_graph& graph, scenes::ani
 }
 
 // One layer's state machine step: current state time, transition checks, and crossfade progress.
-auto advance_layer(const scenes::mesh_renderer& renderer, const assets::animation_layer& layer, scenes::animator_layer& runtime, std::uint32_t layer_index, const std::vector<std::pair<std::string, assets::animation_parameter_value>>& parameters, bool playing, std::float_t delta_time, pose_scratch& scratch) -> void {
+auto advance_layer(std::span<const assets::animation_clip_handle> available, const assets::animation_layer& layer, scenes::animator_layer& runtime, std::uint32_t layer_index, const std::vector<std::pair<std::string, assets::animation_parameter_value>>& parameters, bool playing, std::float_t delta_time, pose_scratch& scratch) -> void {
   // A state deleted from an edited graph restarts the layer at its entry state.
   if (find_animation_state(layer, runtime.current_state_id) == nullptr) {
     runtime.current_state_id = layer.entry_state_id;
@@ -616,7 +612,7 @@ auto advance_layer(const scenes::mesh_renderer& renderer, const assets::animatio
   const auto* current_state = find_animation_state(layer, runtime.current_state_id);
 
   if (has_unresolved_clips(runtime.current_clips)) {
-    resolve_state_clips(renderer, current_state, runtime.current_clips);
+    resolve_state_clips(available, current_state, runtime.current_clips);
   }
 
   state_leaf_weights(current_state, parameters, scratch.leaf_weights);
@@ -648,7 +644,7 @@ auto advance_layer(const scenes::mesh_renderer& renderer, const assets::animatio
       runtime.transition_target_time = 0.0f;
       runtime.target_fresh = true;
       runtime.transition_duration = transition.duration;
-      resolve_state_clips(renderer, find_animation_state(layer, transition.to_state), runtime.transition_target_clips);
+      resolve_state_clips(available, find_animation_state(layer, transition.to_state), runtime.transition_target_clips);
 
       break;
     }
@@ -659,7 +655,7 @@ auto advance_layer(const scenes::mesh_renderer& renderer, const assets::animatio
   const auto* target_state = find_animation_state(layer, *runtime.transition_target_state_id);
 
   if (has_unresolved_clips(runtime.transition_target_clips)) {
-    resolve_state_clips(renderer, target_state, runtime.transition_target_clips);
+    resolve_state_clips(available, target_state, runtime.transition_target_clips);
   }
 
   if (advancing) {
@@ -690,7 +686,7 @@ auto advance_layer(const scenes::mesh_renderer& renderer, const assets::animatio
   }
 }
 
-auto advance_animator_state(const scenes::mesh_renderer& renderer, const assets::animation_graph& graph, scenes::animator& animator, std::float_t delta_time, pose_scratch& scratch) -> void {
+auto advance_animator_state(std::span<const assets::animation_clip_handle> available, const assets::animation_graph& graph, scenes::animator& animator, std::float_t delta_time, pose_scratch& scratch) -> void {
   reconcile_animator_parameters(graph, animator);
   reconcile_animator_layers(graph, animator);
 
@@ -708,7 +704,7 @@ auto advance_animator_state(const scenes::mesh_renderer& renderer, const assets:
   }
 
   for (auto index = std::size_t{0u}; index < animator.layers.size(); ++index) {
-    advance_layer(renderer, graph.layers()[index], animator.layers[index], static_cast<std::uint32_t>(index), animator.parameters, animator.playing, delta_time, scratch);
+    advance_layer(available, graph.layers()[index], animator.layers[index], static_cast<std::uint32_t>(index), animator.parameters, animator.playing, delta_time, scratch);
   }
 
   // Every layer saw this frame's triggers; now they're spent.
@@ -1386,7 +1382,7 @@ auto evaluate_skeleton_pose(const assets::skeleton& skeleton, const scenes::mesh
 
     prepare_root_motion(*animator, joints, scratch.root_motion);
 
-    advance_animator_state(renderer, *graph, *animator, delta_time, scratch);
+    advance_animator_state(renderer.mesh.is_valid() ? std::span<const assets::animation_clip_handle>{renderer.mesh->animation_clips()} : std::span<const assets::animation_clip_handle>{}, *graph, *animator, delta_time, scratch);
   }
 
   if (graph == nullptr || animator->layers.empty()) {
@@ -1436,6 +1432,40 @@ auto evaluate_skeleton_pose(const assets::skeleton& skeleton, const scenes::mesh
     pose.joint_world_matrices[index] = (parent_index < 0) ? locals[index] : pose.joint_world_matrices[static_cast<std::size_t>(parent_index)] * locals[index];
 
     pose.skinning_matrices[index] = pose.joint_world_matrices[index] * joints[index].inverse_bind_matrix;
+  }
+}
+
+auto evaluate_node_pose(scenes::animator& animator, std::float_t delta_time, pose_scratch& scratch) -> void {
+  const auto* graph = animator.graph.is_valid() ? animator.graph.get() : nullptr;
+
+  if (graph == nullptr) {
+    return;
+  }
+
+  const auto& joints = animator.node_joints;
+  const auto joint_count = joints.size();
+
+  animator.node_translations.resize(joint_count);
+  animator.node_rotations.resize(joint_count);
+  animator.node_scales.resize(joint_count);
+
+  scratch.root_motion = root_motion_context{};
+
+  advance_animator_state(animator.node_clips, *graph, animator, delta_time, scratch);
+
+  // A model's clips carry no events.
+  scratch.fired_events.clear();
+
+  if (animator.layers.empty()) {
+    animator.node_translations.clear(); // no pose yet; the caller leaves the nodes alone
+    return;
+  }
+
+  // The base layer always has full weight over every node; the rest blend over it in order, exactly as over a skeleton.
+  sample_layer_pose(graph->layers().front(), animator.layers.front(), animator.parameters, false, joints, animator.node_translations, animator.node_rotations, animator.node_scales, scratch);
+
+  for (auto index = std::size_t{1u}; index < animator.layers.size(); ++index) {
+    apply_layer(graph->layers()[index], animator.layers[index], animator.parameters, joints, animator.node_translations, animator.node_rotations, animator.node_scales, scratch);
   }
 }
 

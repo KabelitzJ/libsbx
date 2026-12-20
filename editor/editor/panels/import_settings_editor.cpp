@@ -212,6 +212,34 @@ auto import_settings_editor::_draw_mesh(sbx::assets::mesh_import_options& settin
     ImGui::SetTooltip("Off keeps every glTF mesh as its own part and generates a prefab with the node hierarchy, so sockets, doors and wheels stay separate nodes. On merges the model into one mesh. Skinned models and models with a primitive selection are always one mesh.");
   }
 
+  {
+    // The graph the generated prefab's animator plays, for models whose clips animate their nodes.
+    const auto current = settings.animation_graph != sbx::math::uuid::nil() ? to_picker_item(settings.animation_graph) : sbx::render::asset_picker_item{};
+
+    const auto options = sbx::render::asset_picker_options{
+      .kind = sbx::assets::asset_type::animation_graph,
+      .allow_none = true,
+      .width = ImGui::CalcItemWidth(),
+    };
+
+    ImGui::TextUnformatted("Animation Graph");
+    ImGui::SameLine();
+
+    const auto result = sbx::render::draw_asset_picker("##import_animation_graph", current, {}, options);
+
+    if (result.cleared) {
+      settings.animation_graph = sbx::math::uuid::nil();
+      changed = true;
+    } else if (result.changed) {
+      settings.animation_graph = result.picked.id;
+      changed = true;
+    }
+
+    if (ImGui::IsItemHovered()) {
+      ImGui::SetTooltip("Played by the animator on the generated prefab when the model has clips that animate its nodes, such as turning wheels.");
+    }
+  }
+
   changed |= ImGui::Checkbox("Generate LODs", &settings.generate_lods);
 
   ImGui::BeginDisabled(!settings.generate_lods);

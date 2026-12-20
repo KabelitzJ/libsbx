@@ -458,6 +458,14 @@ auto assets_module::save_particle_effect(particle_effect_handle& effect, const s
   return id;
 }
 
+auto assets_module::model_clips_of(const math::uuid& model) const -> std::vector<model_clip> {
+  return asset_cooker::resolve_model_clips(model);
+}
+
+auto assets_module::load_model_clips(const math::uuid& model) -> std::vector<animation_clip_handle> {
+  return _residency.load_model_clips(model);
+}
+
 auto assets_module::load_animation_graph(const math::uuid& id) -> animation_graph_handle {
   return _residency.load_animation_graph(id);
 }
@@ -596,7 +604,7 @@ auto generated_node_id(const math::uuid& model, std::size_t index) -> math::uuid
 }
 
 // Stored as the name of a model's parts-group id; a model synced under an older value is synced again, so a change to what sync writes reaches existing projects.
-inline constexpr auto model_sync_version = std::string_view{"2"};
+inline constexpr auto model_sync_version = std::string_view{"3"};
 
 auto is_gltf_file(const std::filesystem::path& path) -> bool {
   auto extension = path.extension().string();
@@ -706,6 +714,7 @@ auto assets_module::sync_model_prefab(const math::uuid& model) -> math::uuid {
   };
 
   auto nodes = YAML::Node{YAML::NodeType::Sequence};
+  auto animation_graphs = YAML::Node{YAML::NodeType::Sequence};
 
   // The import's rotation turns the whole model, so it sits on a root node every glTF root hangs from.
   const auto root_id = generated_node_id(model, 0u);
@@ -717,6 +726,34 @@ auto assets_module::sync_model_prefab(const math::uuid& model) -> math::uuid {
 
     auto components = YAML::Node{YAML::NodeType::Sequence};
     components.push_back(make_transform(math::vector3::zero, math::quaternion{math::vector3::up, math::angle{math::degree{options->rotation_y}}}, math::vector3{1.0f, 1.0f, 1.0f}));
+
+    // Clips that animate the model's nodes are played by an animator on the root, which finds the nodes through their member ids.
+    if (!hierarchy->clips.empty()) {
+      auto animator = YAML::Node{};
+      animator["type"] = "animator";
+      animator["clip_model"] = model;
+
+      if (options->animation_graph != math::uuid::nil()) {
+        const auto graph_path = _manifest.path_of(options->animation_graph);
+
+        if (graph_path.empty()) {
+          utility::logger<"assets">::warn("The animation graph of '{}' is not in the project", source.generic_string());
+        } else {
+          const auto graph_key = graph_path.stem().string();
+
+          auto graph_entry = YAML::Node{};
+          graph_entry["key"] = graph_key;
+          graph_entry["name"] = graph_key;
+          graph_entry["uuid"] = options->animation_graph;
+          animation_graphs.push_back(graph_entry);
+
+          animator["graph"] = graph_key;
+        }
+      }
+
+      components.push_back(animator);
+    }
+
     root["components"] = components;
 
     nodes.push_back(root);
@@ -746,6 +783,11 @@ auto assets_module::sync_model_prefab(const math::uuid& model) -> math::uuid {
 
   auto snapshot = YAML::Node{};
   snapshot["assets"]["static_meshes"] = static_meshes;
+
+  if (animation_graphs.size() > 0u) {
+    snapshot["assets"]["animation_graphs"] = animation_graphs;
+  }
+
   snapshot["nodes"] = nodes;
 
   auto document = YAML::Node{};

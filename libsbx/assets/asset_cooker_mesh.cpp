@@ -3,12 +3,16 @@
 #include <libsbx/assets/asset_cooker.hpp>
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <fstream>
 #include <numeric>
+#include <optional>
 #include <span>
+#include <sstream>
 #include <system_error>
 #include <unordered_map>
+#include <utility>
 
 #include <fastgltf/core.hpp>
 #include <fastgltf/tools.hpp>
@@ -498,6 +502,129 @@ auto asset_cooker::_optimize_and_generate_lods(std::vector<vertex>& vertices, st
   return lods;
 }
 
+/**
+ * @brief Reads one glTF animation into clip data.
+ *
+ * @tparam Target Callable taking a glTF node index and returning an optional pair of the index its channel is stored under and the rotation applied to its keys.
+ *
+ * @param gltf The parsed asset, buffers loaded.
+ * @param gltf_animation The animation to read.
+ * @param gltf_animation_index Its index in the asset, used to name an unnamed clip.
+ * @param scale_factor The import's scale, applied to translation keys.
+ * @param source The model file, for warnings.
+ * @param target_of Which nodes the clip drives; a channel on any other node is skipped.
+ *
+ * @return The clip, or nullopt when no channel applies, for instance when it only animates morph target weights.
+ */
+template<typename Target>
+auto read_animation_clip(const fastgltf::Asset& gltf, const fastgltf::Animation& gltf_animation, std::size_t gltf_animation_index, std::float_t scale_factor, const std::filesystem::path& source, const Target& target_of) -> std::optional<animation_clip_data> {
+  auto channels = std::vector<animation_joint_channel>{};
+
+  const auto find_or_create_channel = [&](std::uint32_t joint_index) -> animation_joint_channel& {
+    for (auto& existing : channels) {
+      if (existing.joint_index == joint_index) {
+        return existing;
+      }
+    }
+
+    auto& created = channels.emplace_back();
+    created.joint_index = joint_index;
+    return created;
+  };
+
+  for (const auto& gltf_channel : gltf_animation.channels) {
+    if (!gltf_channel.nodeIndex.has_value()) {
+      continue;
+    }
+
+    const auto target = target_of(gltf_channel.nodeIndex.value());
+
+    if (!target.has_value()) {
+      continue;
+    }
+
+    const auto& sampler = gltf_animation.samplers[gltf_channel.samplerIndex];
+
+    const auto interpolation = (sampler.interpolation == fastgltf::AnimationInterpolation::Step) ? animation_interpolation::step
+      : (sampler.interpolation == fastgltf::AnimationInterpolation::CubicSpline) ? animation_interpolation::cubic_spline
+      : animation_interpolation::linear;
+
+    if (interpolation == animation_interpolation::cubic_spline) {
+      utility::logger<"assets">::warn("Cook: mesh '{}' animation '{}' uses CUBICSPLINE interpolation, unsupported -- skipping channel", source.generic_string(), std::string{gltf_animation.name.begin(), gltf_animation.name.end()});
+      continue;
+    }
+
+    if (gltf_channel.path != fastgltf::AnimationPath::Translation && gltf_channel.path != fastgltf::AnimationPath::Rotation && gltf_channel.path != fastgltf::AnimationPath::Scale) {
+      continue; // morph target weights don't apply to skinning or to node animation
+    }
+
+    auto& channel = find_or_create_channel(target->first);
+    const auto channel_rotation = target->second;
+
+    auto times = std::vector<std::float_t>{};
+    fastgltf::iterateAccessor<std::float_t>(gltf, gltf.accessors[sampler.inputAccessor], [&](std::float_t value) {
+      times.push_back(value);
+    });
+
+    switch (gltf_channel.path) {
+      case fastgltf::AnimationPath::Translation: {
+        channel.translation_interpolation = interpolation;
+        auto index = std::size_t{0u};
+        fastgltf::iterateAccessor<fastgltf::math::fvec3>(gltf, gltf.accessors[sampler.outputAccessor], [&](fastgltf::math::fvec3 value) {
+          if (index < times.size()) {
+            channel.translation_keys.push_back({times[index], channel_rotation * (math::vector3{value[0], value[1], value[2]} * scale_factor)});
+          }
+          ++index;
+        });
+        break;
+      }
+      case fastgltf::AnimationPath::Rotation: {
+        channel.rotation_interpolation = interpolation;
+        auto index = std::size_t{0u};
+        fastgltf::iterateAccessor<fastgltf::math::fvec4>(gltf, gltf.accessors[sampler.outputAccessor], [&](fastgltf::math::fvec4 value) {
+          if (index < times.size()) {
+            channel.rotation_keys.push_back({times[index], channel_rotation * math::quaternion::wxyz(value[3], value[0], value[1], value[2])});
+          }
+          ++index;
+        });
+        break;
+      }
+      case fastgltf::AnimationPath::Scale: {
+        channel.scale_interpolation = interpolation;
+        auto index = std::size_t{0u};
+        fastgltf::iterateAccessor<fastgltf::math::fvec3>(gltf, gltf.accessors[sampler.outputAccessor], [&](fastgltf::math::fvec3 value) {
+          if (index < times.size()) {
+            channel.scale_keys.push_back({times[index], math::vector3{value[0], value[1], value[2]}});
+          }
+          ++index;
+        });
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  if (channels.empty()) {
+    return std::nullopt;
+  }
+
+  auto duration = 0.0f;
+
+  for (const auto& channel : channels) {
+    if (!channel.translation_keys.empty()) duration = std::max(duration, channel.translation_keys.back().time);
+    if (!channel.rotation_keys.empty()) duration = std::max(duration, channel.rotation_keys.back().time);
+    if (!channel.scale_keys.empty()) duration = std::max(duration, channel.scale_keys.back().time);
+  }
+
+  auto clip_data = animation_clip_data{};
+  clip_data.name = gltf_animation.name.empty() ? fmt::format("clip_{}", gltf_animation_index) : std::string{gltf_animation.name.begin(), gltf_animation.name.end()};
+  clip_data.duration = duration;
+  clip_data.channels = std::move(channels);
+
+  return clip_data;
+}
+
 auto asset_cooker::derive_part_mesh_uuid(const math::uuid& model, std::size_t gltf_mesh_index) -> math::uuid {
   // splitmix64 like derive_material_uuid, salted differently so part, material, skeleton and clip uuids never collide.
   auto x = model.value() ^ (0xd6e8feb86659fd93ull * (static_cast<std::uint64_t>(gltf_mesh_index) + 1ull));
@@ -522,6 +649,59 @@ auto mesh_has_geometry(const fastgltf::Mesh& gltf_mesh) -> bool {
   return std::ranges::any_of(gltf_mesh.primitives, [](const fastgltf::Primitive& primitive) {
     return primitive.findAttribute("POSITION") != primitive.attributes.end();
   });
+}
+
+/**
+ * @brief The glTF node indices of the default scene in depth-first order, parents before their children.
+ *
+ * A model_hierarchy lists its nodes in this order, and node clips address nodes by position in it.
+ *
+ * @param gltf The parsed asset.
+ *
+ * @return The node indices.
+ */
+auto scene_node_order(const fastgltf::Asset& gltf) -> std::vector<std::size_t> {
+  auto order = std::vector<std::size_t>{};
+
+  if (gltf.scenes.empty()) {
+    return order;
+  }
+
+  const auto visit = [&](const auto& self, std::size_t node_index) -> void {
+    order.push_back(node_index);
+
+    for (const auto child : gltf.nodes[node_index].children) {
+      self(self, child);
+    }
+  };
+
+  for (const auto root : gltf.scenes[gltf.defaultScene.value_or(std::size_t{0})].nodeIndices) {
+    visit(visit, root);
+  }
+
+  return order;
+}
+
+/**
+ * @brief Whether a glTF animation channel animates a node's translation, rotation or scale in a way node clips support.
+ *
+ * @param gltf_animation The animation the channel belongs to.
+ * @param gltf_channel The channel.
+ *
+ * @return False for morph target weights, cubic spline samplers and channels without a node.
+ */
+auto drives_node(const fastgltf::Animation& gltf_animation, const fastgltf::AnimationChannel& gltf_channel) -> bool {
+  if (!gltf_channel.nodeIndex.has_value()) {
+    return false;
+  }
+
+  const auto path = gltf_channel.path;
+
+  if (path != fastgltf::AnimationPath::Translation && path != fastgltf::AnimationPath::Rotation && path != fastgltf::AnimationPath::Scale) {
+    return false;
+  }
+
+  return gltf_animation.samplers[gltf_channel.samplerIndex].interpolation != fastgltf::AnimationInterpolation::CubicSpline;
 }
 
 auto asset_cooker::describe_model_hierarchy(const std::filesystem::path& source, const math::uuid& id, const mesh_import_options& options) -> std::optional<model_hierarchy> {
@@ -621,19 +801,43 @@ auto asset_cooker::describe_model_hierarchy(const std::filesystem::path& source,
     return std::nullopt;
   }
 
+  const auto order = scene_node_order(gltf);
+
+  for (auto animation_index = std::size_t{0u}; animation_index < gltf.animations.size(); ++animation_index) {
+    const auto& gltf_animation = gltf.animations[animation_index];
+
+    if (!options.included_animations.empty() && std::ranges::find(options.included_animations, animation_index) == options.included_animations.end()) {
+      continue;
+    }
+
+    const auto drives = std::ranges::any_of(gltf_animation.channels, [&](const fastgltf::AnimationChannel& channel) {
+      return drives_node(gltf_animation, channel) && std::ranges::find(order, channel.nodeIndex.value()) != order.end();
+    });
+
+    if (drives) {
+      hierarchy.clips.push_back(model_clip{gltf_animation.name.empty() ? fmt::format("clip_{}", animation_index) : std::string{gltf_animation.name.begin(), gltf_animation.name.end()}, derive_animation_clip_uuid(id, animation_index)});
+    }
+  }
+
   return hierarchy;
 }
 
 auto asset_cooker::cook_model_parts(const std::filesystem::path& source, const math::uuid& id, const mesh_import_options& options) -> bool {
   const auto marker = cooked_path(derive_model_parts_uuid(id), ".sbxprt");
 
-  // Judged stale by this file, so it is written even when the model has no parts to cook.
+  // Judged stale by this file, so it is written even when the model has no parts to cook. It lists the node clips cooked alongside, one "id<tab>name" line each.
+  auto clips = std::vector<model_clip>{};
+
   const auto write_marker = [&]() -> bool {
     auto error = std::error_code{};
     std::filesystem::create_directories(marker.parent_path(), error);
 
     auto out = std::ofstream{marker, std::ios::binary};
-    out << "parts";
+    out << "parts\n";
+
+    for (const auto& clip : clips) {
+      out << clip.id.value() << '\t' << clip.name << '\n';
+    }
 
     return static_cast<bool>(out);
   };
@@ -761,9 +965,77 @@ auto asset_cooker::cook_model_parts(const std::filesystem::path& source, const m
     }
   }
 
-  utility::logger<"assets">::debug("Cooked {} part meshes of '{}'", mesh_indices.size(), source.generic_string());
+  // Node clips: channels address nodes by position in the hierarchy, which scene_node_order and describe_model_hierarchy agree on.
+  const auto order = scene_node_order(gltf);
+  auto node_to_index = std::unordered_map<std::size_t, std::uint32_t>{};
+
+  for (auto index = std::size_t{0u}; index < order.size(); ++index) {
+    node_to_index.emplace(order[index], static_cast<std::uint32_t>(index));
+  }
+
+  for (auto animation_index = std::size_t{0u}; animation_index < gltf.animations.size(); ++animation_index) {
+    if (!options.included_animations.empty() && std::ranges::find(options.included_animations, animation_index) == options.included_animations.end()) {
+      continue;
+    }
+
+    const auto& gltf_animation = gltf.animations[animation_index];
+
+    const auto clip = read_animation_clip(gltf, gltf_animation, animation_index, options.scale_factor, source, [&](std::size_t node_index) -> std::optional<std::pair<std::uint32_t, math::quaternion>> {
+      const auto entry = node_to_index.find(node_index);
+
+      if (entry == node_to_index.end()) {
+        return std::nullopt;
+      }
+
+      return std::pair{entry->second, math::quaternion::identity};
+    });
+
+    if (!clip.has_value()) {
+      continue;
+    }
+
+    const auto clip_id = derive_animation_clip_uuid(id, animation_index);
+
+    if (!_cook_animation_clip(clip_id, *clip)) {
+      return false;
+    }
+
+    clips.push_back(model_clip{clip->name, clip_id});
+  }
+
+  utility::logger<"assets">::debug("Cooked {} part meshes and {} clips of '{}'", mesh_indices.size(), clips.size(), source.generic_string());
 
   return write_marker();
+}
+
+auto asset_cooker::resolve_model_clips(const math::uuid& model) -> std::vector<model_clip> {
+  auto clips = std::vector<model_clip>{};
+
+  const auto text = filesystem::read_file(cooked_path(derive_model_parts_uuid(model), ".sbxprt"));
+
+  if (!text.has_value()) {
+    return clips;
+  }
+
+  auto stream = std::istringstream{*text};
+  auto line = std::string{};
+
+  // The first line is the record's own tag.
+  std::getline(stream, line);
+
+  while (std::getline(stream, line)) {
+    const auto separator = line.find('\t');
+
+    auto value = std::uint64_t{0u};
+
+    if (separator == std::string::npos || std::from_chars(line.data(), line.data() + separator, value).ec != std::errc{}) {
+      continue;
+    }
+
+    clips.push_back(model_clip{line.substr(separator + 1u), math::uuid::from_value(value)});
+  }
+
+  return clips;
 }
 
 auto asset_cooker::_cook_gltf_materials(const std::filesystem::path& source, const math::uuid& id) -> std::optional<std::vector<math::uuid>> {
@@ -1193,105 +1465,21 @@ auto asset_cooker::_cook_mesh(const std::filesystem::path& source, const math::u
 
       const auto& gltf_animation = gltf.animations[gltf_animation_index];
 
-      auto channels = std::vector<animation_joint_channel>{};
-
-      const auto find_or_create_channel = [&](std::uint32_t joint_index) -> animation_joint_channel& {
-        for (auto& existing : channels) {
-          if (existing.joint_index == joint_index) {
-            return existing;
-          }
-        }
-
-        auto& created = channels.emplace_back();
-        created.joint_index = joint_index;
-        return created;
-      };
-
-      for (const auto& gltf_channel : gltf_animation.channels) {
-        if (!gltf_channel.nodeIndex.has_value()) {
-          continue;
-        }
-
-        const auto joint_entry = node_to_joint.find(gltf_channel.nodeIndex.value());
+      const auto clip = read_animation_clip(gltf, gltf_animation, gltf_animation_index, options.scale_factor, source, [&](std::size_t node_index) -> std::optional<std::pair<std::uint32_t, math::quaternion>> {
+        const auto joint_entry = node_to_joint.find(node_index);
 
         if (joint_entry == node_to_joint.end()) {
-          continue; // not one of this skin's joints
+          return std::nullopt; // not one of this skin's joints
         }
 
-        const auto& sampler = gltf_animation.samplers[gltf_channel.samplerIndex];
+        return std::pair{static_cast<std::uint32_t>(joint_entry->second), joints[joint_entry->second].parent_index < 0 ? root_rotation : math::quaternion::identity};
+      });
 
-        const auto interpolation = (sampler.interpolation == fastgltf::AnimationInterpolation::Step) ? animation_interpolation::step
-          : (sampler.interpolation == fastgltf::AnimationInterpolation::CubicSpline) ? animation_interpolation::cubic_spline
-          : animation_interpolation::linear;
-
-        if (interpolation == animation_interpolation::cubic_spline) {
-          utility::logger<"assets">::warn("Cook: mesh '{}' animation '{}' uses CUBICSPLINE interpolation, unsupported -- skipping channel", source.generic_string(), std::string{gltf_animation.name.begin(), gltf_animation.name.end()});
-          continue;
-        }
-
-        auto& channel = find_or_create_channel(static_cast<std::uint32_t>(joint_entry->second));
-        const auto channel_rotation = joints[joint_entry->second].parent_index < 0 ? root_rotation : math::quaternion::identity;
-
-        auto times = std::vector<std::float_t>{};
-        fastgltf::iterateAccessor<std::float_t>(gltf, gltf.accessors[sampler.inputAccessor], [&](std::float_t value) {
-          times.push_back(value);
-        });
-
-        switch (gltf_channel.path) {
-          case fastgltf::AnimationPath::Translation: {
-            channel.translation_interpolation = interpolation;
-            auto index = std::size_t{0u};
-            fastgltf::iterateAccessor<fastgltf::math::fvec3>(gltf, gltf.accessors[sampler.outputAccessor], [&](fastgltf::math::fvec3 value) {
-              if (index < times.size()) {
-                channel.translation_keys.push_back({times[index], channel_rotation * (math::vector3{value[0], value[1], value[2]} * options.scale_factor)});
-              }
-              ++index;
-            });
-            break;
-          }
-          case fastgltf::AnimationPath::Rotation: {
-            channel.rotation_interpolation = interpolation;
-            auto index = std::size_t{0u};
-            fastgltf::iterateAccessor<fastgltf::math::fvec4>(gltf, gltf.accessors[sampler.outputAccessor], [&](fastgltf::math::fvec4 value) {
-              if (index < times.size()) {
-                channel.rotation_keys.push_back({times[index], channel_rotation * math::quaternion::wxyz(value[3], value[0], value[1], value[2])});
-              }
-              ++index;
-            });
-            break;
-          }
-          case fastgltf::AnimationPath::Scale: {
-            channel.scale_interpolation = interpolation;
-            auto index = std::size_t{0u};
-            fastgltf::iterateAccessor<fastgltf::math::fvec3>(gltf, gltf.accessors[sampler.outputAccessor], [&](fastgltf::math::fvec3 value) {
-              if (index < times.size()) {
-                channel.scale_keys.push_back({times[index], math::vector3{value[0], value[1], value[2]}});
-              }
-              ++index;
-            });
-            break;
-          }
-          default:
-            break; // morph target weights don't apply to skeletal skinning
-        }
+      if (!clip.has_value()) {
+        continue;
       }
 
-      if (channels.empty()) {
-        continue; // e.g. only morph target weights
-      }
-
-      auto duration = 0.0f;
-
-      for (const auto& channel : channels) {
-        if (!channel.translation_keys.empty()) duration = std::max(duration, channel.translation_keys.back().time);
-        if (!channel.rotation_keys.empty()) duration = std::max(duration, channel.rotation_keys.back().time);
-        if (!channel.scale_keys.empty()) duration = std::max(duration, channel.scale_keys.back().time);
-      }
-
-      auto clip_data = animation_clip_data{};
-      clip_data.name = gltf_animation.name.empty() ? fmt::format("clip_{}", gltf_animation_index) : std::string{gltf_animation.name.begin(), gltf_animation.name.end()};
-      clip_data.duration = duration;
-      clip_data.channels = std::move(channels);
+      const auto& clip_data = *clip;
 
       if (!_cook_animation_clip(derive_animation_clip_uuid(id, static_cast<std::uint32_t>(gltf_animation_index)), clip_data)) {
         return false;

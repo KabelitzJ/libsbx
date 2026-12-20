@@ -254,22 +254,41 @@ auto animation_graph_panel::_draw_blend_preview(const sbx::assets::animation_mot
   ImGui::TextDisabled("Cross: the parameters' default values.");
 }
 
+auto animation_graph_panel::_preview_clip_names() const -> std::vector<std::string> {
+  auto names = std::vector<std::string>{};
+
+  if (!_preview_mesh.is_valid()) {
+    return names;
+  }
+
+  // A skinned mesh carries its clips; an unskinned model's clips animate its nodes and are listed by the model.
+  for (const auto& clip : _preview_mesh->animation_clips()) {
+    if (clip.is_valid() && !clip->name().empty()) {
+      names.push_back(clip->name());
+    }
+  }
+
+  if (names.empty()) {
+    for (const auto& clip : sbx::core::engine::get_module<sbx::assets::assets_module>().model_clips_of(_preview_mesh->id())) {
+      names.push_back(clip.name);
+    }
+  }
+
+  return names;
+}
+
 auto animation_graph_panel::_draw_motion(sbx::assets::animation_motion& motion) -> bool {
   auto changed = false;
 
   if (motion.kind == sbx::assets::animation_motion_kind::clip) {
-    const auto* preview_clips = (_preview_mesh.is_valid() && !_preview_mesh->animation_clips().empty()) ? &_preview_mesh->animation_clips() : nullptr;
+    const auto clip_names = _preview_clip_names();
 
-    if (preview_clips != nullptr) {
+    if (!clip_names.empty()) {
       // Picked from the preview mesh's clips to avoid typos; clips still resolve by name at runtime.
       if (ImGui::BeginCombo("Clip", motion.clip_name.empty() ? "(none)" : motion.clip_name.c_str())) {
-        for (const auto& clip : *preview_clips) {
-          if (!clip.is_valid()) {
-            continue;
-          }
-
-          if (ImGui::Selectable(clip->name().c_str(), clip->name() == motion.clip_name)) {
-            motion.clip_name = clip->name();
+        for (const auto& name : clip_names) {
+          if (ImGui::Selectable(name.c_str(), name == motion.clip_name)) {
+            motion.clip_name = name;
             changed = true;
           }
         }
@@ -277,12 +296,8 @@ auto animation_graph_panel::_draw_motion(sbx::assets::animation_motion& motion) 
         ImGui::EndCombo();
       }
 
-      if (!motion.clip_name.empty()) {
-        const auto resolves = std::ranges::any_of(*preview_clips, [&motion](const auto& clip) { return clip.is_valid() && clip->name() == motion.clip_name; });
-
-        if (!resolves) {
-          ImGui::TextColored(ImVec4{1.0f, 0.6f, 0.2f, 1.0f}, ICON_MDI_ALERT " No clip named '%s' on the preview mesh; it holds the bind pose at runtime.", motion.clip_name.c_str());
-        }
+      if (!motion.clip_name.empty() && std::ranges::find(clip_names, motion.clip_name) == clip_names.end()) {
+        ImGui::TextColored(ImVec4{1.0f, 0.6f, 0.2f, 1.0f}, ICON_MDI_ALERT " No clip named '%s' on the preview mesh; it holds the bind pose at runtime.", motion.clip_name.c_str());
       }
     } else {
       changed |= draw_text_field("Clip", motion.clip_name);

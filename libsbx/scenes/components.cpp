@@ -124,19 +124,28 @@ auto write_animator(std::string_view key, ecs::registry& registry, ecs::entity e
 
   const auto& anim = registry.get<animator>(entity);
 
-  if (!anim.graph.is_valid()) {
+  // A node animator is worth saving without a graph: its clips come from its model.
+  if (!anim.graph.is_valid() && anim.clip_model == math::uuid::nil()) {
     return;
   }
 
-  if (anim.graph->id() == math::uuid::nil()) {
+  if (anim.graph.is_valid() && anim.graph->id() == math::uuid::nil()) {
     utility::logger<"scenes">::warn("Skipping a transient animation_graph override (no file asset — save it first)");
     return;
   }
 
   auto component = YAML::Node{};
   component["type"] = std::string{key};
-  component["graph"] = context.key_of(anim.graph);
+
+  if (anim.graph.is_valid()) {
+    component["graph"] = context.key_of(anim.graph);
+  }
+
   component["playing"] = anim.playing;
+
+  if (anim.clip_model != math::uuid::nil()) {
+    component["clip_model"] = anim.clip_model;
+  }
 
   // Written only when changed: the editor finds unsaved changes by comparing a fresh serialization with the file, so scenes saved before these existed must serialize unchanged.
   const auto defaults = animator{};
@@ -177,6 +186,11 @@ auto read_animator(node& target, const YAML::Node& entry, const deserialization_
   }
 
   anim.playing = entry["playing"] ? entry["playing"].as<bool>() : true;
+
+  if (entry["clip_model"]) {
+    anim.clip_model = entry["clip_model"].as<math::uuid>();
+    anim.node_bound = false;
+  }
 
   if (entry["apply_root_motion"]) anim.apply_root_motion = entry["apply_root_motion"].as<bool>();
   if (entry["root_motion_joint"]) anim.root_motion_joint = entry["root_motion_joint"].as<std::string>();

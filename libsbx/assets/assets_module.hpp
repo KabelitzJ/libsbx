@@ -49,6 +49,18 @@
 namespace sbx::assets {
 
 /**
+ * @brief The uuid the Nth node of a model's generated prefab gets; 0 is the root that carries the import rotation, the glTF nodes follow in model_hierarchy order.
+ *
+ * Stable per model and index, so prefab instances keep matching their nodes when the prefab is regenerated, and node animation finds the nodes it drives through them.
+ *
+ * @param model The model's uuid.
+ * @param index The node's position, with 0 for the root.
+ *
+ * @return The node's id.
+ */
+[[nodiscard]] auto generated_node_id(const math::uuid& model, std::size_t index) -> math::uuid;
+
+/**
  * @brief Owns the asset database and GPU residency: a facade over asset_manifest, asset_residency and ibl_baker.
  *
  * `load_*` path overloads resolve relative to the assets directory; import, import_directory, move_asset and delete_asset take cwd-resolvable paths instead.
@@ -378,6 +390,24 @@ public:
   auto save_particle_effect(particle_effect_handle& effect, const std::filesystem::path& path) -> math::uuid;
 
   auto load_animation_graph(const math::uuid& id) -> animation_graph_handle;
+
+  /**
+   * @brief The node clips of an unskinned model: its animations that drive the nodes of its hierarchy.
+   *
+   * @param model The model's uuid.
+   *
+   * @return The clips with their names, empty when the model has none or its parts have not been cooked yet.
+   */
+  [[nodiscard]] auto model_clips_of(const math::uuid& model) const -> std::vector<model_clip>;
+
+  /**
+   * @brief Loads the node clips of an unskinned model.
+   *
+   * @param model The model's uuid.
+   *
+   * @return One handle per clip, valid immediately and filled in as each loads; empty until the model's parts have been cooked.
+   */
+  [[nodiscard]] auto load_model_clips(const math::uuid& model) -> std::vector<animation_clip_handle>;
 
   auto load_animation_graph(const std::filesystem::path& path) -> animation_graph_handle;
 

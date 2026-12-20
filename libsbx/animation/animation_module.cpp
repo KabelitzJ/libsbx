@@ -3,7 +3,10 @@
 #include <libsbx/animation/animation_module.hpp>
 
 #include <algorithm>
+#include <cstdint>
 #include <optional>
+#include <unordered_map>
+#include <vector>
 
 #include <libsbx/utility/profiler.hpp>
 
@@ -119,6 +122,67 @@ auto animation_module::post_update() -> void {
     });
   }
 
+  // Node animation writes local transforms, so it only runs while simulating: in the editor the scene stays at rest, and stopping play restores the scene from its snapshot.
+  _node_entries.clear();
+
+  if (scenes_module.is_simulating()) {
+    for (auto&& [entity, animator] : scene.query<scenes::animator>(ecs::exclude<scenes::inactive>).each()) {
+      if (animator.clip_model == math::uuid::nil() || !animator.graph.is_valid()) {
+        continue;
+      }
+
+      if (animator.node_bound || _bind_node_animator(scene, entity, animator)) {
+        _node_entries.push_back(memory::make_observer(animator));
+      }
+    }
+  }
+
+  if (!_node_entries.empty()) {
+    SBX_STATS_SCOPE("animation::node_poses");
+
+    _node_scratch.resize(std::max(_node_scratch.size(), (_node_entries.size() + poses_per_chunk - 1u) / poses_per_chunk));
+
+    core::engine::get_module<async::async_module>().pool().parallel_for_chunks(0u, _node_entries.size(), poses_per_chunk, [&](std::size_t begin, std::size_t end) {
+      SBX_PROFILE_SCOPE("Node poses");
+
+      auto& scratch = _node_scratch[begin / poses_per_chunk];
+
+      for (auto index = begin; index < end; ++index) {
+        evaluate_node_pose(*_node_entries[index], delta_time, scratch);
+      }
+    });
+
+    // Written serially: the poses only read their own animator, but the transforms belong to other nodes.
+    for (const auto& entry : _node_entries) {
+      auto& animator = *entry;
+
+      if (animator.node_translations.size() != animator.node_targets.size()) {
+        continue; // no pose evaluated yet: the graph's layers are still being set up
+      }
+
+      for (auto index = std::size_t{0u}; index < animator.node_targets.size(); ++index) {
+        const auto& target = animator.node_targets[index];
+
+        if (target == math::uuid::nil()) {
+          continue;
+        }
+
+        auto node = scene.find(target);
+
+        if (!node.is_valid()) {
+          animator.node_bound = false;
+          break;
+        }
+
+        auto& local = node.get_component<scenes::local_transform>();
+
+        local.position = animator.node_translations[index];
+        local.rotation = animator.node_rotations[index];
+        local.scale = animator.node_scales[index];
+      }
+    }
+  }
+
   // Before late_update builds world transforms, so attachments follow this frame's pose.
   for (auto&& [entity, attachment, relationship, local] : scene.query<scenes::bone_attachment, scenes::relationship, scenes::local_transform>(ecs::exclude<scenes::inactive>).each()) {
     const auto pose = scene.node_of(relationship.parent).try_get_component<scenes::skeleton_pose>();
@@ -171,6 +235,100 @@ auto animation_module::post_update() -> void {
       _apply_root_motion(motion);
     }
   }
+}
+
+auto animation_module::_bind_node_animator(scenes::scene& scene, ecs::entity entity, scenes::animator& animator) -> bool {
+  // How long to wait before looking for the model's clips again while they are not there yet.
+  static constexpr auto retry_frames = std::uint32_t{30u};
+
+  if (animator.node_retry_frames > 0u) {
+    --animator.node_retry_frames;
+    return false;
+  }
+
+  auto& assets_module = core::engine::get_module<assets::assets_module>();
+
+  if (animator.node_clips.empty()) {
+    animator.node_clips = assets_module.load_model_clips(animator.clip_model);
+
+    if (animator.node_clips.empty()) {
+      animator.node_retry_frames = retry_frames;
+      return false;
+    }
+  }
+
+  // Which nodes the clips drive is only known once their channels are in.
+  if (!std::ranges::all_of(animator.node_clips, [](const assets::animation_clip_handle& clip) { return clip.is_valid() && clip.is_loaded(); })) {
+    return false;
+  }
+
+  auto count = std::size_t{0u};
+
+  for (const auto& clip : animator.node_clips) {
+    for (const auto& channel : clip->channels()) {
+      count = std::max(count, static_cast<std::size_t>(channel.joint_index) + 1u);
+    }
+  }
+
+  // The generated prefab gives every node an id the model and its position determine, which each instance keeps as its member id.
+  auto members = std::unordered_map<math::uuid, math::uuid>{};
+  auto pending = std::vector<ecs::entity>{entity};
+
+  while (!pending.empty()) {
+    const auto current = pending.back();
+    pending.pop_back();
+
+    auto node = scene.node_of(current);
+
+    if (const auto member = node.try_get_component<scenes::prefab_member>()) {
+      members.emplace(member->member_id, node.id());
+    }
+
+    for (const auto child : node.get_component<scenes::relationship>().children) {
+      pending.push_back(child);
+    }
+  }
+
+  animator.node_targets.assign(count, math::uuid::nil());
+  animator.node_joints.assign(count, assets::skeleton::joint{});
+
+  auto driven = std::vector<bool>(count, false);
+
+  for (const auto& clip : animator.node_clips) {
+    for (const auto& channel : clip->channels()) {
+      driven[channel.joint_index] = true;
+    }
+  }
+
+  for (auto index = std::size_t{0u}; index < count; ++index) {
+    if (!driven[index]) {
+      continue;
+    }
+
+    const auto member = members.find(assets::generated_node_id(animator.clip_model, index + 1u));
+
+    if (member == members.end()) {
+      continue; // a node of the model this instance does not have
+    }
+
+    auto node = scene.find(member->second);
+    const auto& local = node.get_component<scenes::local_transform>();
+
+    animator.node_targets[index] = member->second;
+
+    auto& joint = animator.node_joints[index];
+    joint.name = node.name().str();
+    joint.bind_local_translation = local.position;
+    joint.bind_local_rotation = local.rotation;
+    joint.bind_local_scale = local.scale;
+  }
+
+  animator.node_translations.clear();
+  animator.node_rotations.clear();
+  animator.node_scales.clear();
+  animator.node_bound = true;
+
+  return true;
 }
 
 auto animation_module::_apply_root_motion(const root_motion_event& motion) -> void {

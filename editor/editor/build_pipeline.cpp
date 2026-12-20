@@ -427,6 +427,11 @@ auto build_pipeline::_write() -> void {
 
     // A model's part meshes are listed under the model's path with it as their parent, so they resolve in the build.
     if (type == sbx::assets::asset_type::mesh) {
+      // Node clips are found by uuid from the parts record, so they are only packed, not listed.
+      for (const auto& clip : assets_module.model_clips_of(id)) {
+        pack_blobs_of(clip.id);
+      }
+
       for (const auto& derived : assets_module.derived_assets_of(id)) {
         pack_blobs_of(derived);
 

@@ -398,8 +398,25 @@ struct animator {
   std::float_t foot_reach{0.5f}; // how far above and below each foot the ground is searched
   layer_mask foot_ground_layers{}; // what counts as ground; leave the character's own layer out
 
+  // Node animation: the unskinned model whose clips this animator plays on its node's descendants, found through the prefab member ids the model's generated prefab gives them. Nil for the animator of a skinned mesh.
+  math::uuid clip_model{math::uuid::nil()};
+
   // One per graph layer, the base layer first; grown and seeded lazily while the graph streams in.
   std::vector<animator_layer> layers{};
+
+  // Runtime-only, not persisted, node animation only: the model's clips as they stream in.
+  std::vector<assets::animation_clip_handle> node_clips{};
+
+  // Runtime-only: one slot per node of the model's hierarchy, up to the last one a clip drives. The id of the node it maps to (nil for one no clip drives), its name and rest pose for layer masks and blending, and the pose evaluated this frame.
+  std::vector<math::uuid> node_targets{};
+  std::vector<assets::skeleton::joint> node_joints{};
+  std::vector<math::vector3> node_translations{};
+  std::vector<math::quaternion> node_rotations{};
+  std::vector<math::vector3> node_scales{};
+
+  // Runtime-only: whether node_targets matches the current hierarchy, and the frames to wait before looking for the clips again while the model's parts are still cooking.
+  bool node_bound{false};
+  std::uint32_t node_retry_frames{0u};
 
   // Runtime-only, not persisted: this frame's root motion in the node's own space (yaw about its up axis), and the resolved root joint (-1 until resolved, or none).
   math::vector3 root_motion_delta_position{0.0f, 0.0f, 0.0f};

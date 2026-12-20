@@ -83,6 +83,19 @@ private:
    */
   auto _apply_root_motion(const root_motion_event& motion) -> void;
 
+  /**
+   * @brief Finds the clips and nodes of a node animator.
+   *
+   * Needs every clip of the model loaded, which needs the model's parts cooked, so it is tried again on later frames until it succeeds.
+   *
+   * @param scene The active scene.
+   * @param entity The animator's node.
+   * @param animator The animator; node_clips, node_targets and node_joints are filled in.
+   *
+   * @return Whether the animator is bound and can be evaluated.
+   */
+  auto _bind_node_animator(scenes::scene& scene, ecs::entity entity, scenes::animator& animator) -> bool;
+
   struct skinned_entry {
     math::uuid node{math::uuid::nil()};
     memory::observer_ptr<const scenes::mesh_renderer> renderer{};
@@ -93,6 +106,10 @@ private:
   }; // struct skinned_entry
 
   std::vector<skinned_entry> _entries{};
+
+  // Animators that play a model's clips on their node's descendants, evaluated like skeletons but written to local transforms.
+  std::vector<memory::observer_ptr<scenes::animator>> _node_entries{};
+  std::vector<pose_scratch> _node_scratch{};
 
   // One per parallel chunk.
   std::vector<pose_scratch> _scratch{};

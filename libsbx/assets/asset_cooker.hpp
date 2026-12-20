@@ -39,7 +39,7 @@ inline constexpr auto audio_clip_cook_version = std::uint32_t{2u}; // 2: surroun
 inline constexpr auto environment_cook_version = std::uint32_t{1u};
 inline constexpr auto material_cook_version = std::uint32_t{7u};
 inline constexpr auto skeleton_cook_version = std::uint32_t{1u};
-inline constexpr auto animation_cook_version = std::uint32_t{1u};
+inline constexpr auto animation_cook_version = std::uint32_t{2u}; // 2: a model's node hierarchy cooks clips too
 inline constexpr auto mesh_cook_version = std::uint32_t{12u}; // 12: skinned LODs simplified with joint-aware attributes
 
 // A mesh cook also emits its materials, skeleton and animation clips, so its freshness depends on all four cookers.
@@ -77,9 +77,20 @@ struct model_node {
   std::string mesh_name;
 }; // struct model_node
 
+/** @brief One glTF animation of an unskinned model, which animates the nodes of its hierarchy. */
+struct model_clip {
+  std::string name;
+
+  /** @brief The clip asset's uuid, derived from the model and the animation's glTF index. */
+  math::uuid id;
+}; // struct model_clip
+
 /** @brief A model's node tree for generating its prefab; empty when the model is imported as one mesh. */
 struct model_hierarchy {
   std::vector<model_node> nodes{};
+
+  /** @brief The animations that drive at least one of the nodes. Their channels address nodes by index in nodes. */
+  std::vector<model_clip> clips{};
 }; // struct model_hierarchy
 
 /** @brief Decoded, GPU-independent pixel data. */
@@ -375,6 +386,15 @@ public:
    * @return The derived uuid.
    */
   [[nodiscard]] static auto derive_model_parts_uuid(const math::uuid& model) -> math::uuid;
+
+  /**
+   * @brief The node clips a model's last parts cook wrote, read from its parts record.
+   *
+   * @param model The model's uuid.
+   *
+   * @return The clips, empty when the model has none or its parts have not been cooked yet.
+   */
+  [[nodiscard]] static auto resolve_model_clips(const math::uuid& model) -> std::vector<model_clip>;
 
   /**
    * @brief Describes the node tree a model imports as, without cooking.

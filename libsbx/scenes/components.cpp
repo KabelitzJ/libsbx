@@ -125,7 +125,7 @@ auto write_animator(std::string_view key, ecs::registry& registry, ecs::entity e
   const auto& anim = registry.get<animator>(entity);
 
   // A node animator is worth saving without a graph: its clips come from its model.
-  if (!anim.graph.is_valid() && anim.clip_model == math::uuid::nil()) {
+  if (!anim.graph.is_valid() && anim.clip_model == math::uuid::nil() && anim.clip_library == math::uuid::nil()) {
     return;
   }
 
@@ -145,6 +145,10 @@ auto write_animator(std::string_view key, ecs::registry& registry, ecs::entity e
 
   if (anim.clip_model != math::uuid::nil()) {
     component["clip_model"] = anim.clip_model;
+  }
+
+  if (anim.clip_library != math::uuid::nil()) {
+    component["clip_library"] = anim.clip_library;
   }
 
   // Written only when changed: the editor finds unsaved changes by comparing a fresh serialization with the file, so scenes saved before these existed must serialize unchanged.
@@ -190,6 +194,10 @@ auto read_animator(node& target, const YAML::Node& entry, const deserialization_
   if (entry["clip_model"]) {
     anim.clip_model = entry["clip_model"].as<math::uuid>();
     anim.node_bound = false;
+  }
+
+  if (entry["clip_library"]) {
+    anim.set_clip_library(entry["clip_library"].as<math::uuid>());
   }
 
   if (entry["apply_root_motion"]) anim.apply_root_motion = entry["apply_root_motion"].as<bool>();

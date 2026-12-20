@@ -308,6 +308,10 @@ auto assets_module::cook(const math::uuid& id) -> bool {
       });
     }
     case asset_type::mesh: {
+      if (asset_cooker::is_animation_library(source, settings_or_default<mesh_import_options>(settings))) {
+        return _cook_animation_library(id, source);
+      }
+
       if (!resolve(".sbxmsh", mesh_cooker_version, [&](const auto& cooked, bool needs_cook, bool& did_cook) {
         return asset_cooker::resolve_mesh(source, id, cooked, settings_or_default<mesh_import_options>(settings), needs_cook, did_cook).has_value();
       })) {
@@ -456,6 +460,62 @@ auto assets_module::save_particle_effect(particle_effect_handle& effect, const s
   _note_own_write(path);
 
   return id;
+}
+
+auto assets_module::is_animation_library(const math::uuid& id) -> bool {
+  _manifest.ensure_loaded();
+
+  const auto source = _manifest.path_of(id);
+
+  // A packaged build has no sources to look into, but it carries the record a library's cook left.
+  if (core::engine::is_packaged()) {
+    return filesystem::file_exists(asset_cooker::library_record_path(id));
+  }
+
+  if (source.empty() || asset_type_of(source) != asset_type::mesh) {
+    return false;
+  }
+
+  const auto options = settings_or_default<mesh_import_options>(_manifest.import_settings_of(id));
+
+  // What a cook left behind says what the file is, which saves parsing every mesh when the picker lists them.
+  if (options.role == model_role::automatic) {
+    if (std::filesystem::exists(asset_cooker::library_record_path(id))) {
+      return true;
+    }
+
+    if (std::filesystem::exists(_manifest.cooked_path(id, ".sbxmsh"))) {
+      return false;
+    }
+  }
+
+  return asset_cooker::is_animation_library(source, options);
+}
+
+auto assets_module::load_animation_library(const math::uuid& library) -> animation_library {
+  _manifest.ensure_loaded();
+
+  const auto source = _manifest.path_of(library);
+
+  if (source.empty() || !is_animation_library(library) || !_cook_animation_library(library, source)) {
+    return animation_library{};
+  }
+
+  return animation_library{_residency.load_model_clips(library), _residency.load_skeleton(asset_cooker::derive_skeleton_uuid(library))};
+}
+
+auto assets_module::_cook_animation_library(const math::uuid& id, const std::filesystem::path& source) -> bool {
+  if (!_manifest.is_cooked_stale(id, source, asset_cooker::library_record_path(id), mesh_cooker_version)) {
+    return true;
+  }
+
+  if (!asset_cooker::cook_animation_library(source, id, settings_or_default<mesh_import_options>(_manifest.import_settings_of(id)))) {
+    return false;
+  }
+
+  _manifest.record_cook(id, mesh_cooker_version, source);
+
+  return true;
 }
 
 auto assets_module::model_clips_of(const math::uuid& model) const -> std::vector<model_clip> {

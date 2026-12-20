@@ -32,6 +32,13 @@ struct texture_import_settings {
   auto operator==(const texture_import_settings&) const -> bool = default;
 }; // struct texture_import_settings
 
+/** @brief What a glTF file is imported as. */
+enum class [[=reflection::named]] model_role : std::uint8_t {
+  automatic, // an animation library when the file has a skin and clips but nothing to draw, a mesh otherwise
+  mesh,
+  animation_library // only the skeleton and clips are cooked, for other skinned models with the same skeleton to play
+}; // enum class model_role
+
 /**
  * @brief Import choices for a mesh.
  *
@@ -43,6 +50,9 @@ struct mesh_import_options {
 
   /** @brief Cooks the skin data, skeleton and animation clips; off loads the mesh as unskinned. */
   bool import_skeleton{true};
+
+  /** @brief Whether the file is a mesh or a library of clips. An animation library cooks no geometry, and animators play its clips through their clip library. */
+  model_role role{model_role::automatic};
 
   /** @brief Which primitives, in mesh_source_summary::primitives order, become submeshes. Empty means all. */
   std::vector<std::size_t> included_primitives{};

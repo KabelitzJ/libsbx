@@ -121,6 +121,9 @@ private:
   // The mesh whose clips Clip Name lists; editor-only, seeded from the opening context and overridable.
   sbx::assets::mesh_handle _preview_mesh{};
 
+  // The animation library whose clips Clip Name also lists, nil for none; editor-only like the preview mesh.
+  sbx::math::uuid _preview_library{sbx::math::uuid::nil()};
+
   // States whose editor position was seeded since the last _open(); the node editor remembers positions after that.
   std::unordered_set<std::uint32_t> _seeded_positions{};
 

@@ -388,11 +388,43 @@ public:
   [[nodiscard]] static auto derive_model_parts_uuid(const math::uuid& model) -> math::uuid;
 
   /**
-   * @brief The node clips a model's last parts cook wrote, read from its parts record.
+   * @brief Whether a glTF file imports as an animation library instead of a mesh.
+   *
+   * @param source The `.gltf`/`.glb` file.
+   * @param options The model's import options; its role decides, and `automatic` looks at the file.
+   *
+   * @return True when the role is `animation_library`, or `automatic` and the file has a skin and clips but no geometry the default scene draws. False for anything else, including a file that can't be parsed.
+   */
+  [[nodiscard]] static auto is_animation_library(const std::filesystem::path& source, const mesh_import_options& options) -> bool;
+
+  /**
+   * @brief Cooks the skeleton and every clip of an animation library, then the library record that resolve_model_clips reads.
+   *
+   * @param source The `.gltf`/`.glb` file.
+   * @param id The library's uuid, which the skeleton and clip uuids derive from.
+   * @param options The library's import options.
+   *
+   * @return False if the file can't be read, has no skin or a blob can't be written.
+   */
+  static auto cook_animation_library(const std::filesystem::path& source, const math::uuid& id, const mesh_import_options& options) -> bool;
+
+  /**
+   * @brief The path of the record an animation library's cook leaves, which its cook is judged stale by.
+   *
+   * @param library The library's uuid.
+   *
+   * @return The record's path.
+   */
+  [[nodiscard]] static auto library_record_path(const math::uuid& library) -> std::filesystem::path;
+
+  /**
+   * @brief The clips a model's last cook wrote, read from its animation library record or its parts record.
+   *
+   * Clips of an animation library address the library's skeleton joints, clips of a model with parts address its nodes.
    *
    * @param model The model's uuid.
    *
-   * @return The clips, empty when the model has none or its parts have not been cooked yet.
+   * @return The clips, empty when the model has none or has not been cooked yet.
    */
   [[nodiscard]] static auto resolve_model_clips(const math::uuid& model) -> std::vector<model_clip>;
 

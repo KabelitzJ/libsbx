@@ -133,6 +133,7 @@ auto animation_graph_panel::_open(sbx::assets::animation_graph_handle graph, std
   _seeded_positions.clear();
   _any_state_seeded = false;
   _preview_mesh = std::move(preview_mesh);
+  _preview_library = sbx::math::uuid::nil();
 
   if (_graph.is_valid()) {
     _edit.name = _graph->name();
@@ -257,9 +258,17 @@ auto animation_graph_panel::_draw_blend_preview(const sbx::assets::animation_mot
 auto animation_graph_panel::_preview_clip_names() const -> std::vector<std::string> {
   auto names = std::vector<std::string>{};
 
+  if (_preview_library != sbx::math::uuid::nil()) {
+    for (const auto& clip : sbx::core::engine::get_module<sbx::assets::assets_module>().model_clips_of(_preview_library)) {
+      names.push_back(clip.name);
+    }
+  }
+
   if (!_preview_mesh.is_valid()) {
     return names;
   }
+
+  const auto library_count = names.size();
 
   // A skinned mesh carries its clips; an unskinned model's clips animate its nodes and are listed by the model.
   for (const auto& clip : _preview_mesh->animation_clips()) {
@@ -268,7 +277,7 @@ auto animation_graph_panel::_preview_clip_names() const -> std::vector<std::stri
     }
   }
 
-  if (names.empty()) {
+  if (names.size() == library_count) {
     for (const auto& clip : sbx::core::engine::get_module<sbx::assets::assets_module>().model_clips_of(_preview_mesh->id())) {
       names.push_back(clip.name);
     }
@@ -531,6 +540,26 @@ auto animation_graph_panel::_draw_toolbar() -> void {
     _preview_mesh = sbx::assets::mesh_handle{};
   } else if (result.changed) {
     _preview_mesh = assets_module.load_mesh(result.picked.path);
+  }
+
+  ImGui::SameLine();
+  ImGui::TextUnformatted("Clip Library:");
+  ImGui::SameLine();
+
+  const auto library_current = _preview_library != sbx::math::uuid::nil() ? sbx::render::asset_picker_item{_preview_library, relative_asset_path(_preview_library)} : sbx::render::asset_picker_item{};
+
+  const auto library_options = sbx::render::asset_picker_options{
+    .kind = sbx::assets::asset_type::mesh,
+    .allow_none = true,
+    .accepts = [](const sbx::math::uuid& id) { return sbx::core::engine::get_module<sbx::assets::assets_module>().is_animation_library(id); }
+  };
+
+  const auto library_result = sbx::render::draw_asset_picker("##animation_graph_preview_library", library_current, {}, library_options);
+
+  if (library_result.cleared) {
+    _preview_library = sbx::math::uuid::nil();
+  } else if (library_result.changed) {
+    _preview_library = library_result.picked.id;
   }
 }
 

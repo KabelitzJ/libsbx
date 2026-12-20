@@ -33,6 +33,7 @@ auto decode_import_settings(asset_type type, const YAML::Node& node) -> import_s
   } else if (auto* mesh = std::get_if<mesh_import_options>(&settings)) {
     mesh->extract_materials = node["extract_materials"].as<bool>(mesh->extract_materials);
     mesh->import_skeleton = node["import_skeleton"].as<bool>(mesh->import_skeleton);
+    mesh->role = reflection::from_string<model_role>(node["role"].as<std::string>("")).value_or(mesh->role);
     mesh->included_primitives = node["included_primitives"].as<std::vector<std::size_t>>(mesh->included_primitives);
     mesh->included_animations = node["included_animations"].as<std::vector<std::size_t>>(mesh->included_animations);
     mesh->scale_factor = node["scale_factor"].as<std::float_t>(mesh->scale_factor);
@@ -97,6 +98,7 @@ auto encode_import_settings(const import_settings& settings) -> YAML::Node {
     // Written only when changed, so .meta files and cook hashes from before these existed stay as they were.
     const auto defaults = mesh_import_options{};
 
+    if (mesh->role != defaults.role) node["role"] = std::string{reflection::to_string(mesh->role)};
     if (mesh->flatten != defaults.flatten) node["flatten"] = mesh->flatten;
     if (mesh->animation_graph != defaults.animation_graph) node["animation_graph"] = mesh->animation_graph;
     if (mesh->rotation_y != defaults.rotation_y) node["rotation_y"] = mesh->rotation_y;

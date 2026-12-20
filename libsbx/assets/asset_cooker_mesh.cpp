@@ -10,6 +10,7 @@
 #include <optional>
 #include <span>
 #include <sstream>
+#include <string_view>
 #include <system_error>
 #include <unordered_map>
 #include <utility>
@@ -139,6 +140,12 @@ auto read_primitive_attributes(const fastgltf::Asset& gltf, const fastgltf::Prim
 
 auto asset_cooker::resolve_mesh(const std::filesystem::path& source, const math::uuid& id, const std::filesystem::path& cooked, const mesh_import_options& options, bool needs_cook, bool& did_cook, const math::uuid& parts_of) -> std::optional<cooked_mesh_data> {
   did_cook = false;
+
+  // A library has no mesh to load; its clips come from the record its own cook writes.
+  if (needs_cook && parts_of == math::uuid::nil() && is_animation_library(source, options)) {
+    utility::logger<"assets">::debug("'{}' is an animation library, not a mesh", source.generic_string());
+    return std::nullopt;
+  }
 
   const auto cook = [&]() {
     return parts_of == math::uuid::nil() ? _cook_mesh(source, id, cooked, options) : cook_model_parts(source, parts_of, options);
@@ -652,6 +659,74 @@ auto mesh_has_geometry(const fastgltf::Mesh& gltf_mesh) -> bool {
 }
 
 /**
+ * @brief Whether the default scene draws any geometry, or any mesh does when there is no scene.
+ *
+ * @param gltf The parsed asset.
+ *
+ * @return True if a drawn glTF mesh has a primitive with positions.
+ */
+auto draws_geometry(const fastgltf::Asset& gltf) -> bool {
+  if (gltf.scenes.empty()) {
+    return std::ranges::any_of(gltf.meshes, mesh_has_geometry);
+  }
+
+  auto drawn = false;
+
+  fastgltf::iterateSceneNodes(gltf, gltf.defaultScene.value_or(std::size_t{0}), fastgltf::math::fmat4x4{}, [&](const fastgltf::Node& node, const fastgltf::math::fmat4x4&) {
+    drawn = drawn || (node.meshIndex.has_value() && mesh_has_geometry(gltf.meshes[node.meshIndex.value()]));
+  });
+
+  return drawn;
+}
+
+/**
+ * @brief Whether a parsed glTF file imports as an animation library.
+ *
+ * @param gltf The parsed asset.
+ * @param options The import options whose role decides.
+ *
+ * @return True for the `animation_library` role, and for `automatic` when the file has a skin and clips but draws nothing.
+ */
+auto is_library_source(const fastgltf::Asset& gltf, const mesh_import_options& options) -> bool {
+  switch (options.role) {
+    case model_role::mesh: {
+      return false;
+    }
+    case model_role::animation_library: {
+      return true;
+    }
+    case model_role::automatic: {
+      return !gltf.skins.empty() && !gltf.animations.empty() && !draws_geometry(gltf);
+    }
+  }
+
+  return false;
+}
+
+/**
+ * @brief Writes the record that lists a model's clips, one "id<tab>name" line each after the tag line.
+ *
+ * @param path Where the record goes; its folder is created.
+ * @param tag The first line, which tells what kind of record it is.
+ * @param clips The clips cooked alongside.
+ *
+ * @return False if the file can't be written.
+ */
+auto write_clip_record(const std::filesystem::path& path, std::string_view tag, const std::vector<model_clip>& clips) -> bool {
+  auto error = std::error_code{};
+  std::filesystem::create_directories(path.parent_path(), error);
+
+  auto out = std::ofstream{path, std::ios::binary};
+  out << tag << '\n';
+
+  for (const auto& clip : clips) {
+    out << clip.id.value() << '\t' << clip.name << '\n';
+  }
+
+  return static_cast<bool>(out);
+}
+
+/**
  * @brief The glTF node indices of the default scene in depth-first order, parents before their children.
  *
  * A model_hierarchy lists its nodes in this order, and node clips address nodes by position in it.
@@ -829,17 +904,7 @@ auto asset_cooker::cook_model_parts(const std::filesystem::path& source, const m
   auto clips = std::vector<model_clip>{};
 
   const auto write_marker = [&]() -> bool {
-    auto error = std::error_code{};
-    std::filesystem::create_directories(marker.parent_path(), error);
-
-    auto out = std::ofstream{marker, std::ios::binary};
-    out << "parts\n";
-
-    for (const auto& clip : clips) {
-      out << clip.id.value() << '\t' << clip.name << '\n';
-    }
-
-    return static_cast<bool>(out);
+    return write_clip_record(marker, "parts", clips);
   };
 
   if (options.flatten || !options.included_primitives.empty()) {
@@ -1008,10 +1073,44 @@ auto asset_cooker::cook_model_parts(const std::filesystem::path& source, const m
   return write_marker();
 }
 
+auto asset_cooker::is_animation_library(const std::filesystem::path& source, const mesh_import_options& options) -> bool {
+  if (options.role != model_role::automatic) {
+    return options.role == model_role::animation_library;
+  }
+
+  auto data = fastgltf::GltfDataBuffer::FromPath(source);
+
+  if (data.error() != fastgltf::Error::None) {
+    return false;
+  }
+
+  auto parser = fastgltf::Parser{fastgltf::Extensions::KHR_materials_emissive_strength | fastgltf::Extensions::KHR_materials_ior};
+
+  // Structure only: no buffers are read.
+  auto loaded = parser.loadGltf(data.get(), source.parent_path(), fastgltf::Options::None);
+
+  return loaded.error() == fastgltf::Error::None && is_library_source(loaded.get(), options);
+}
+
+auto asset_cooker::cook_animation_library(const std::filesystem::path& source, const math::uuid& id, const mesh_import_options& options) -> bool {
+  auto library = options;
+  library.role = model_role::animation_library;
+
+  return _cook_mesh(source, id, cooked_path(id, ".sbxmsh"), library);
+}
+
+auto asset_cooker::library_record_path(const math::uuid& library) -> std::filesystem::path {
+  return cooked_path(library, ".sbxlib");
+}
+
 auto asset_cooker::resolve_model_clips(const math::uuid& model) -> std::vector<model_clip> {
   auto clips = std::vector<model_clip>{};
 
-  const auto text = filesystem::read_file(cooked_path(derive_model_parts_uuid(model), ".sbxprt"));
+  auto text = filesystem::read_file(library_record_path(model));
+
+  if (!text.has_value()) {
+    text = filesystem::read_file(cooked_path(derive_model_parts_uuid(model), ".sbxprt"));
+  }
 
   if (!text.has_value()) {
     return clips;
@@ -1161,7 +1260,10 @@ auto asset_cooker::_cook_mesh(const std::filesystem::path& source, const math::u
 
   auto& gltf = loaded.get();
 
-  auto materials = _cook_gltf_materials(source, id);
+  // A library keeps only the skeleton and the clips: no geometry, no materials.
+  const auto library = is_library_source(gltf, options);
+
+  auto materials = library ? std::optional<std::vector<math::uuid>>{std::vector<math::uuid>{}} : _cook_gltf_materials(source, id);
 
   if (!materials.has_value()) {
     return false;
@@ -1208,6 +1310,11 @@ auto asset_cooker::_cook_mesh(const std::filesystem::path& source, const math::u
         utility::logger<"assets">::warn("Cook: mesh '{}' references multiple skins; only the first is used", source.generic_string());
       }
     });
+  }
+
+  // No mesh uses the skin of a library, so its first skin is the skeleton.
+  if (library && !primary_skin_index.has_value() && !gltf.skins.empty()) {
+    primary_skin_index = std::size_t{0u};
   }
 
   if (primary_skin_index.has_value()) {
@@ -1427,7 +1534,7 @@ auto asset_cooker::_cook_mesh(const std::filesystem::path& source, const math::u
     }
   };
 
-  if (!gltf.scenes.empty()) {
+  if (!gltf.scenes.empty() && !library) {
     const auto scene_index = gltf.defaultScene.value_or(std::size_t{0});
 
     fastgltf::iterateSceneNodes(gltf, scene_index, fastgltf::math::fmat4x4{}, [&](const fastgltf::Node& node, const fastgltf::math::fmat4x4& world) {
@@ -1439,18 +1546,19 @@ auto asset_cooker::_cook_mesh(const std::filesystem::path& source, const math::u
 
       append(gltf.meshes[node.meshIndex.value()], is_skinned ? fastgltf::math::fmat4x4{} : world, is_skinned);
     });
-  } else {
+  } else if (!library) {
     for (const auto& gltf_mesh : gltf.meshes) {
       append(gltf_mesh, fastgltf::math::fmat4x4{}, false);
     }
   }
 
-  if (vertices.empty() || indices.empty()) {
+  if (!library && (vertices.empty() || indices.empty())) {
     utility::logger<"assets">::warn("Cook: mesh '{}' has no drawable geometry", source.generic_string());
     return false;
   }
 
   auto animation_clip_original_indices = std::vector<std::uint32_t>{};
+  auto library_clips = std::vector<model_clip>{};
 
   if (has_skin_data) {
     if (!_cook_skeleton(derive_skeleton_uuid(id), joints)) {
@@ -1481,12 +1589,26 @@ auto asset_cooker::_cook_mesh(const std::filesystem::path& source, const math::u
 
       const auto& clip_data = *clip;
 
-      if (!_cook_animation_clip(derive_animation_clip_uuid(id, static_cast<std::uint32_t>(gltf_animation_index)), clip_data)) {
+      const auto clip_id = derive_animation_clip_uuid(id, static_cast<std::uint32_t>(gltf_animation_index));
+
+      if (!_cook_animation_clip(clip_id, clip_data)) {
         return false;
       }
 
       animation_clip_original_indices.push_back(static_cast<std::uint32_t>(gltf_animation_index));
+      library_clips.push_back(model_clip{clip_data.name, clip_id});
     }
+  }
+
+  if (library) {
+    if (!has_skin_data) {
+      utility::logger<"assets">::warn("Cook: animation library '{}' has no skin to take clips from", source.generic_string());
+      return false;
+    }
+
+    utility::logger<"assets">::debug("Cooked animation library '{}' ({} joints, {} clips)", source.generic_string(), joints.size(), library_clips.size());
+
+    return write_clip_record(library_record_path(id), "library", library_clips);
   }
 
   auto error = std::error_code{};

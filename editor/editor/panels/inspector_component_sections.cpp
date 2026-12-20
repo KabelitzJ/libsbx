@@ -789,6 +789,42 @@ auto draw_animator_section(editor_state& state, sbx::scenes::scene& target, sbx:
     state.push_command(target, std::make_unique<modify_component_command<sbx::scenes::animator>>(node.id(), before, anim, "Edit Animator"));
   }
 
+  // A skinned mesh's graph also plays the clips of an animation library; a clip name the mesh has itself resolves to the mesh's own clip.
+  if (!is_node_animator) {
+    const auto current = anim.clip_library != sbx::math::uuid::nil() ? to_picker_item(anim.clip_library) : sbx::render::asset_picker_item{};
+
+    const auto options = sbx::render::asset_picker_options{
+      .kind = sbx::assets::asset_type::mesh,
+      .allow_none = true,
+      .width = ImGui::CalcItemWidth(),
+      .accepts = [](const sbx::math::uuid& id) { return sbx::core::engine::get_module<sbx::assets::assets_module>().is_animation_library(id); }
+    };
+
+    auto picked = std::optional<sbx::math::uuid>{};
+
+    const auto changed = draw_property_row("Clip Library", [&] {
+      const auto result = sbx::render::draw_asset_picker("##animator_clip_library", current, {}, options);
+
+      if (result.cleared) {
+        picked = sbx::math::uuid::nil();
+      } else if (result.changed) {
+        picked = result.picked.id;
+      }
+
+      return picked.has_value();
+    });
+
+    if (changed && picked.has_value()) {
+      const auto before = anim;
+      anim.set_clip_library(*picked);
+      state.push_command(target, std::make_unique<modify_component_command<sbx::scenes::animator>>(node.id(), before, anim, "Edit Animator"));
+    }
+
+    if (anim.library_failed) {
+      ImGui::TextColored(ImVec4{1.0f, 0.6f, 0.2f, 1.0f}, ICON_MDI_ALERT " The library does not fit this mesh's skeleton, or has no clips. See the log.");
+    }
+  }
+
   if (!anim.graph.is_valid()) {
     ImGui::TextDisabled("Assign an Animation Graph asset to drive this mesh.");
     return;

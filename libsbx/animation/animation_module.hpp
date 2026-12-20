@@ -96,6 +96,16 @@ private:
    */
   auto _bind_node_animator(scenes::scene& scene, ecs::entity entity, scenes::animator& animator) -> bool;
 
+  /**
+   * @brief Loads an animator's clip library and checks that its skeleton names the joints of the animated mesh the same way.
+   *
+   * Runs on the main thread before the poses are evaluated. It is tried on later frames while the library's skeleton is still loading, and gives up with a warning when the library can't be cooked or its skeleton does not fit.
+   *
+   * @param animator The animator; library_clips, library_skeleton and library_ready are filled in.
+   * @param skeleton The skeleton of the mesh the animator poses.
+   */
+  auto _bind_clip_library(scenes::animator& animator, const assets::skeleton& skeleton) -> void;
+
   struct skinned_entry {
     math::uuid node{math::uuid::nil()};
     memory::observer_ptr<const scenes::mesh_renderer> renderer{};

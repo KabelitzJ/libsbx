@@ -401,6 +401,15 @@ struct animator {
   // Node animation: the unskinned model whose clips this animator plays on its node's descendants, found through the prefab member ids the model's generated prefab gives them. Nil for the animator of a skinned mesh.
   math::uuid clip_model{math::uuid::nil()};
 
+  // Skinned mesh animators: an animation library whose clips the graph's clip names also resolve against, after the mesh's own. Its skeleton has to name its joints like the mesh's. Nil for none.
+  math::uuid clip_library{math::uuid::nil()};
+
+  // Runtime-only, not persisted: the library's clips and skeleton as they stream in, and whether binding gave up on the library (not cooked, or its skeleton does not fit the mesh's).
+  std::vector<assets::animation_clip_handle> library_clips{};
+  assets::skeleton_handle library_skeleton{};
+  bool library_ready{false}; // the skeleton is loaded and fits, so library_clips can be played
+  bool library_failed{false};
+
   // One per graph layer, the base layer first; grown and seeded lazily while the graph streams in.
   std::vector<animator_layer> layers{};
 
@@ -464,6 +473,24 @@ struct animator {
 
     }
 
+    layers.clear();
+    resolved_generation = 0u;
+    root_motion_joint_index = -1;
+  }
+
+  /**
+   * @brief Points this instance at an animation library, or none, and plays from the entry state again.
+   *
+   * The library is cooked and checked against the mesh's skeleton the next time animation::animation_module evaluates this instance.
+   *
+   * @param library The library's uuid, or nil for none.
+   */
+  auto set_clip_library(const math::uuid& library) -> void {
+    clip_library = library;
+    library_clips.clear();
+    library_skeleton = assets::skeleton_handle{};
+    library_ready = false;
+    library_failed = false;
     layers.clear();
     resolved_generation = 0u;
     root_motion_joint_index = -1;

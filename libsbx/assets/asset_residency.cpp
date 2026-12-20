@@ -2829,6 +2829,15 @@ auto asset_residency::_finalize_skeleton(asset_loader::skeleton_result& result) 
 auto asset_residency::load_model_clips(const math::uuid& model) -> std::vector<animation_clip_handle> {
   const auto clips = asset_cooker::resolve_model_clips(model);
 
+  // The model's import settings own the clips' events, as a skinned mesh's do.
+  {
+    auto lock = std::lock_guard{_mutex};
+
+    for (const auto& clip : clips) {
+      _clip_meshes[clip.id] = model;
+    }
+  }
+
   auto handles = std::vector<animation_clip_handle>{};
   handles.reserve(clips.size());
 

@@ -9,6 +9,7 @@
 #include <vector>
 
 #include <libsbx/utility/profiler.hpp>
+#include <libsbx/utility/logger.hpp>
 
 #include <libsbx/core/engine.hpp>
 
@@ -62,6 +63,8 @@ auto animation_module::post_update() -> void {
     auto animator = scene.node_of(entity).try_get_component<scenes::animator>();
 
     if (animator != nullptr) {
+      _bind_clip_library(*animator, *pose.skeleton);
+
       needs_ground |= std::ranges::any_of(animator->ik_chains, &scenes::animator_ik_chain::foot_placement);
     }
 
@@ -235,6 +238,47 @@ auto animation_module::post_update() -> void {
       _apply_root_motion(motion);
     }
   }
+}
+
+auto animation_module::_bind_clip_library(scenes::animator& animator, const assets::skeleton& skeleton) -> void {
+  if (animator.clip_library == math::uuid::nil() || animator.library_ready || animator.library_failed) {
+    return;
+  }
+
+  if (animator.library_clips.empty()) {
+    auto library = core::engine::get_module<assets::assets_module>().load_animation_library(animator.clip_library);
+
+    if (library.clips.empty() || !library.skeleton.is_valid()) {
+      utility::logger<"animation">::warn("Animation library {} has no clips to play: it is not an animation library or its cook failed", animator.clip_library);
+      animator.library_failed = true;
+      return;
+    }
+
+    animator.library_clips = std::move(library.clips);
+    animator.library_skeleton = std::move(library.skeleton);
+  }
+
+  if (!animator.library_skeleton.is_loaded()) {
+    return;
+  }
+
+  const auto& library_joints = animator.library_skeleton->joints();
+  const auto& joints = skeleton.joints();
+
+  // The mesh's own skeleton is still streaming in.
+  if (joints.empty()) {
+    return;
+  }
+
+  for (auto index = std::size_t{0u}; index < library_joints.size(); ++index) {
+    if (index >= joints.size() || joints[index].name != library_joints[index].name) {
+      utility::logger<"animation">::warn("Animation library {} does not fit the skeleton: joint {} is '{}' there and '{}' here", animator.clip_library, index, library_joints[index].name, index < joints.size() ? joints[index].name : std::string{"missing"});
+      animator.library_failed = true;
+      return;
+    }
+  }
+
+  animator.library_ready = true;
 }
 
 auto animation_module::_bind_node_animator(scenes::scene& scene, ecs::entity entity, scenes::animator& animator) -> bool {

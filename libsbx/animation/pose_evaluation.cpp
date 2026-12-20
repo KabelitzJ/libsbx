@@ -347,10 +347,18 @@ auto accumulate_leaf_weights(const assets::animation_motion& motion, const std::
   }
 }
 
-auto resolve_clip(std::span<const assets::animation_clip_handle> available, const std::string& name) -> assets::animation_clip_handle {
-  for (const auto& clip : available) {
-    if (clip.is_valid() && clip->name() == name) {
-      return clip;
+// Where a graph's clip names resolve: the animated mesh's own clips, then the clips of the animator's clip library.
+struct clip_sources {
+  std::span<const assets::animation_clip_handle> own{};
+  std::span<const assets::animation_clip_handle> library{};
+}; // struct clip_sources
+
+auto resolve_clip(const clip_sources& available, const std::string& name) -> assets::animation_clip_handle {
+  for (const auto clips : {available.own, available.library}) {
+    for (const auto& clip : clips) {
+      if (clip.is_valid() && clip->name() == name) {
+        return clip;
+      }
     }
   }
 
@@ -358,7 +366,7 @@ auto resolve_clip(std::span<const assets::animation_clip_handle> available, cons
 }
 
 // Appends the clip of every leaf under motion, in accumulate_leaf_weights' order; an unresolved name leaves an invalid handle (that leaf holds the bind pose).
-auto resolve_motion_clips(std::span<const assets::animation_clip_handle> available, const assets::animation_motion& motion, std::vector<assets::animation_clip_handle>& clips) -> void {
+auto resolve_motion_clips(const clip_sources& available, const assets::animation_motion& motion, std::vector<assets::animation_clip_handle>& clips) -> void {
   if (motion.kind == assets::animation_motion_kind::clip) {
     clips.push_back(resolve_clip(available, motion.clip_name));
     return;
@@ -371,7 +379,7 @@ auto resolve_motion_clips(std::span<const assets::animation_clip_handle> availab
   }
 }
 
-auto resolve_state_clips(std::span<const assets::animation_clip_handle> available, const assets::animation_state* state, std::vector<assets::animation_clip_handle>& clips) -> void {
+auto resolve_state_clips(const clip_sources& available, const assets::animation_state* state, std::vector<assets::animation_clip_handle>& clips) -> void {
   clips.clear();
 
   if (state != nullptr) {
@@ -588,7 +596,7 @@ auto reconcile_animator_layers(const assets::animation_graph& graph, scenes::ani
 }
 
 // One layer's state machine step: current state time, transition checks, and crossfade progress.
-auto advance_layer(std::span<const assets::animation_clip_handle> available, const assets::animation_layer& layer, scenes::animator_layer& runtime, std::uint32_t layer_index, const std::vector<std::pair<std::string, assets::animation_parameter_value>>& parameters, bool playing, std::float_t delta_time, pose_scratch& scratch) -> void {
+auto advance_layer(const clip_sources& available, const assets::animation_layer& layer, scenes::animator_layer& runtime, std::uint32_t layer_index, const std::vector<std::pair<std::string, assets::animation_parameter_value>>& parameters, bool playing, std::float_t delta_time, pose_scratch& scratch) -> void {
   // A state deleted from an edited graph restarts the layer at its entry state.
   if (find_animation_state(layer, runtime.current_state_id) == nullptr) {
     runtime.current_state_id = layer.entry_state_id;
@@ -686,7 +694,7 @@ auto advance_layer(std::span<const assets::animation_clip_handle> available, con
   }
 }
 
-auto advance_animator_state(std::span<const assets::animation_clip_handle> available, const assets::animation_graph& graph, scenes::animator& animator, std::float_t delta_time, pose_scratch& scratch) -> void {
+auto advance_animator_state(const clip_sources& available, const assets::animation_graph& graph, scenes::animator& animator, std::float_t delta_time, pose_scratch& scratch) -> void {
   reconcile_animator_parameters(graph, animator);
   reconcile_animator_layers(graph, animator);
 
@@ -1382,7 +1390,7 @@ auto evaluate_skeleton_pose(const assets::skeleton& skeleton, const scenes::mesh
 
     prepare_root_motion(*animator, joints, scratch.root_motion);
 
-    advance_animator_state(renderer.mesh.is_valid() ? std::span<const assets::animation_clip_handle>{renderer.mesh->animation_clips()} : std::span<const assets::animation_clip_handle>{}, *graph, *animator, delta_time, scratch);
+    advance_animator_state(clip_sources{renderer.mesh.is_valid() ? std::span<const assets::animation_clip_handle>{renderer.mesh->animation_clips()} : std::span<const assets::animation_clip_handle>{}, animator->library_ready ? std::span<const assets::animation_clip_handle>{animator->library_clips} : std::span<const assets::animation_clip_handle>{}}, *graph, *animator, delta_time, scratch);
   }
 
   if (graph == nullptr || animator->layers.empty()) {
@@ -1451,7 +1459,7 @@ auto evaluate_node_pose(scenes::animator& animator, std::float_t delta_time, pos
 
   scratch.root_motion = root_motion_context{};
 
-  advance_animator_state(animator.node_clips, *graph, animator, delta_time, scratch);
+  advance_animator_state(clip_sources{animator.node_clips, {}}, *graph, animator, delta_time, scratch);
 
   // A model's clips carry no events.
   scratch.fired_events.clear();

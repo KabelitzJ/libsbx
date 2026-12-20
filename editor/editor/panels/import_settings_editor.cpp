@@ -195,6 +195,31 @@ auto import_settings_editor::_draw_texture(sbx::assets::texture_import_settings&
 auto import_settings_editor::_draw_mesh(sbx::assets::mesh_import_options& settings) -> bool {
   auto changed = false;
 
+  {
+    static constexpr auto roles = std::array<std::pair<sbx::assets::model_role, const char*>, 3u>{{
+      {sbx::assets::model_role::automatic, "Automatic"},
+      {sbx::assets::model_role::mesh, "Mesh"},
+      {sbx::assets::model_role::animation_library, "Animation Library"}
+    }};
+
+    const auto current = std::ranges::find(roles, settings.role, &std::pair<sbx::assets::model_role, const char*>::first);
+
+    if (ImGui::BeginCombo("Import As", current->second)) {
+      for (const auto& [role, label] : roles) {
+        if (ImGui::Selectable(label, role == settings.role)) {
+          settings.role = role;
+          changed = true;
+        }
+      }
+
+      ImGui::EndCombo();
+    }
+
+    if (ImGui::IsItemHovered()) {
+      ImGui::SetTooltip("Automatic imports a file with a skin and clips but nothing to draw as an animation library. A library cooks only its skeleton and clips, which animators of other skinned meshes with the same skeleton play through their Clip Library. Use the same Scale Factor and Rotation Y as those meshes.");
+    }
+  }
+
   if (ImGui::DragFloat("Scale Factor", &settings.scale_factor, 0.01f, 0.0001f, 10000.0f, "%.4g", ImGuiSliderFlags_Logarithmic)) {
     settings.scale_factor = std::max(settings.scale_factor, 0.0001f);
     changed = true;

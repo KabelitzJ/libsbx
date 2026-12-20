@@ -38,6 +38,7 @@ struct asset_picker_options {
   std::float_t preview_size{0.0f}; // the preview tile's side; at least one row tall, and from two rows up the name and buttons stack beside it
   std::float_t width{0.0f};        // the whole field's width, so the label column lines up with ImGui's labeled widgets; 0 fits the content
   std::function<void()> extra_buttons{}; // caller-drawn buttons appended to the button row
+  std::function<bool(const math::uuid&)> accepts{}; // lists only the assets it returns true for, e.g. the meshes that are animation libraries; empty lists them all
 }; // struct asset_picker_options
 
 struct asset_picker_result {

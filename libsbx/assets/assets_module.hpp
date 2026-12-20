@@ -60,6 +60,15 @@ namespace sbx::assets {
  */
 [[nodiscard]] auto generated_node_id(const math::uuid& model, std::size_t index) -> math::uuid;
 
+/** @brief The clips of an animation library and the skeleton their channels address. */
+struct animation_library {
+  /** @brief One handle per clip; a clip's channels index the joints of skeleton. */
+  std::vector<animation_clip_handle> clips{};
+
+  /** @brief The library's own skeleton, whose joint names say which joint of another skeleton each channel drives. */
+  skeleton_handle skeleton{};
+}; // struct animation_library
+
 /**
  * @brief Owns the asset database and GPU residency: a facade over asset_manifest, asset_residency and ibl_baker.
  *
@@ -401,6 +410,26 @@ public:
   [[nodiscard]] auto model_clips_of(const math::uuid& model) const -> std::vector<model_clip>;
 
   /**
+   * @brief Whether an asset is a glTF file that imports as an animation library: its role says so, or it has a skin and clips but nothing to draw.
+   *
+   * @param id The asset's uuid.
+   *
+   * @return False for an unknown asset or any other type.
+   */
+  [[nodiscard]] auto is_animation_library(const math::uuid& id) -> bool;
+
+  /**
+   * @brief Loads an animation library: its clips, and the skeleton they address.
+   *
+   * Cooks the library first when it was never cooked or its source or settings changed, which holds the main thread for as long as the cook takes.
+   *
+   * @param library The library's uuid.
+   *
+   * @return The clips and skeleton as handles that fill in as they load; empty when the asset is not an animation library or its cook failed.
+   */
+  [[nodiscard]] auto load_animation_library(const math::uuid& library) -> animation_library;
+
+  /**
    * @brief Loads the node clips of an unskinned model.
    *
    * @param model The model's uuid.
@@ -649,6 +678,16 @@ private:
    *
    * @param path The saved file, assets-relative or absolute.
    */
+  /**
+   * @brief Cooks an animation library unless its record is current, and records the cook.
+   *
+   * @param id The library's uuid.
+   * @param source The library's `.gltf`/`.glb` file.
+   *
+   * @return False if the cook failed.
+   */
+  auto _cook_animation_library(const math::uuid& id, const std::filesystem::path& source) -> bool;
+
   auto _note_own_write(const std::filesystem::path& path) -> void;
 
   /**

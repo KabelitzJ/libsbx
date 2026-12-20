@@ -203,7 +203,9 @@ auto draw_asset_picker(const char* popup_id, const asset_picker_item& current, c
       candidates.clear();
 
       for (auto& [id, path] : assets_module.assets_of(options.kind)) {
-        candidates.push_back(asset_picker_item{id, std::move(path)});
+        if (!options.accepts || options.accepts(id)) {
+          candidates.push_back(asset_picker_item{id, std::move(path)});
+        }
       }
 
       if (options.alternate_kind != assets::asset_type::unknown) {

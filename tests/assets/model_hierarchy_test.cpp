@@ -141,3 +141,47 @@ TEST(model_hierarchy_test, lists_the_animations_that_drive_nodes) {
   ASSERT_TRUE(filtered.has_value());
   EXPECT_TRUE(filtered->clips.empty());
 }
+
+// Two joints under a root and a clip turning one of them, with no mesh node at all.
+static auto write_skeleton_only_model(const std::filesystem::path& path) -> void {
+  auto out = std::ofstream{path};
+
+  out << R"({
+    "asset": {"version": "2.0"},
+    "scene": 0,
+    "scenes": [{"nodes": [0]}],
+    "nodes": [{"name": "Root", "children": [1]}, {"name": "Hips"}],
+    "skins": [{"joints": [0, 1]}],
+    "animations": [{"name": "Idle", "samplers": [{"input": 0, "output": 1}], "channels": [{"sampler": 0, "target": {"node": 1, "path": "rotation"}}]}],
+    "accessors": [
+      {"bufferView": 0, "componentType": 5126, "count": 2, "type": "SCALAR"},
+      {"bufferView": 0, "componentType": 5126, "count": 2, "type": "VEC4"}
+    ],
+    "bufferViews": [{"buffer": 0, "byteLength": 36}],
+    "buffers": [{"byteLength": 36, "uri": "data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}]
+  })";
+}
+
+TEST(model_hierarchy_test, a_file_with_a_skin_and_clips_but_nothing_to_draw_is_an_animation_library) {
+  const auto directory = std::filesystem::temp_directory_path() / "libsbx_model_hierarchy_test";
+  std::filesystem::create_directories(directory);
+
+  const auto library = directory / "soldier_clips.gltf";
+  write_skeleton_only_model(library);
+
+  const auto truck = directory / "plain_truck.gltf";
+  write_model(truck, "");
+
+  EXPECT_TRUE(asset_cooker::is_animation_library(library, mesh_import_options{}));
+  EXPECT_FALSE(asset_cooker::is_animation_library(truck, mesh_import_options{}));
+
+  // The role overrides what the file looks like.
+  auto as_mesh = mesh_import_options{};
+  as_mesh.role = model_role::mesh;
+
+  auto as_library = mesh_import_options{};
+  as_library.role = model_role::animation_library;
+
+  EXPECT_FALSE(asset_cooker::is_animation_library(library, as_mesh));
+  EXPECT_TRUE(asset_cooker::is_animation_library(truck, as_library));
+}

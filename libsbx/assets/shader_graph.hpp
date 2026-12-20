@@ -79,6 +79,7 @@ enum class shader_value_type : std::uint8_t {
 
 enum class shader_node_type : std::uint8_t {
   input_uv,
+  input_uv1,
   input_normal,
   input_view_dir,
   input_vertex_position,
@@ -134,6 +135,15 @@ enum class shader_node_type : std::uint8_t {
   split,
   combine,
   property,
+  input_vertex_color,
+  input_vertex_uv1,
+  input_instance_position,
+  world_to_object_direction,
+  unpack_normal,
+  wind_direction,
+  wind_speed,
+  wind_turbulence,
+  wind_gust_frequency,
   output_vertex,
   output_fragment_lit,
   output_fragment_unlit
@@ -146,11 +156,21 @@ enum class shader_node_type : std::uint8_t {
 [[nodiscard]] inline auto shader_node_type_to_string(shader_node_type type) -> const char* {
   switch (type) {
     case shader_node_type::input_uv: return "input_uv";
+    case shader_node_type::input_uv1: return "input_uv1";
     case shader_node_type::input_normal: return "input_normal";
     case shader_node_type::input_view_dir: return "input_view_dir";
     case shader_node_type::input_vertex_position: return "input_vertex_position";
     case shader_node_type::input_vertex_normal: return "input_vertex_normal";
     case shader_node_type::input_vertex_tangent: return "input_vertex_tangent";
+    case shader_node_type::input_vertex_color: return "input_vertex_color";
+    case shader_node_type::input_vertex_uv1: return "input_vertex_uv1";
+    case shader_node_type::input_instance_position: return "input_instance_position";
+    case shader_node_type::world_to_object_direction: return "world_to_object_direction";
+    case shader_node_type::unpack_normal: return "unpack_normal";
+    case shader_node_type::wind_direction: return "wind_direction";
+    case shader_node_type::wind_speed: return "wind_speed";
+    case shader_node_type::wind_turbulence: return "wind_turbulence";
+    case shader_node_type::wind_gust_frequency: return "wind_gust_frequency";
     case shader_node_type::camera_position: return "camera_position";
     case shader_node_type::main_light_direction: return "main_light_direction";
     case shader_node_type::main_light_color: return "main_light_color";
@@ -211,11 +231,21 @@ enum class shader_node_type : std::uint8_t {
 
 [[nodiscard]] inline auto shader_node_type_from_string(std::string_view value) -> shader_node_type {
   if (value == "input_uv") return shader_node_type::input_uv;
+  if (value == "input_uv1") return shader_node_type::input_uv1;
   if (value == "input_normal") return shader_node_type::input_normal;
   if (value == "input_view_dir") return shader_node_type::input_view_dir;
   if (value == "input_vertex_position") return shader_node_type::input_vertex_position;
   if (value == "input_vertex_normal") return shader_node_type::input_vertex_normal;
   if (value == "input_vertex_tangent") return shader_node_type::input_vertex_tangent;
+  if (value == "input_vertex_color") return shader_node_type::input_vertex_color;
+  if (value == "input_vertex_uv1") return shader_node_type::input_vertex_uv1;
+  if (value == "input_instance_position") return shader_node_type::input_instance_position;
+  if (value == "world_to_object_direction") return shader_node_type::world_to_object_direction;
+  if (value == "unpack_normal") return shader_node_type::unpack_normal;
+  if (value == "wind_direction") return shader_node_type::wind_direction;
+  if (value == "wind_speed") return shader_node_type::wind_speed;
+  if (value == "wind_turbulence") return shader_node_type::wind_turbulence;
+  if (value == "wind_gust_frequency") return shader_node_type::wind_gust_frequency;
   if (value == "camera_position") return shader_node_type::camera_position;
   if (value == "main_light_direction") return shader_node_type::main_light_direction;
   if (value == "main_light_color") return shader_node_type::main_light_color;
@@ -275,11 +305,21 @@ enum class shader_node_type : std::uint8_t {
 [[nodiscard]] inline auto shader_node_display_name(shader_node_type type) -> const char* {
   switch (type) {
     case shader_node_type::input_uv: return "UV";
+    case shader_node_type::input_uv1: return "UV1";
     case shader_node_type::input_normal: return "Normal";
     case shader_node_type::input_view_dir: return "View Direction";
     case shader_node_type::input_vertex_position: return "Vertex Position";
     case shader_node_type::input_vertex_normal: return "Vertex Normal";
     case shader_node_type::input_vertex_tangent: return "Vertex Tangent";
+    case shader_node_type::input_vertex_color: return "Vertex Color";
+    case shader_node_type::input_vertex_uv1: return "Vertex UV1";
+    case shader_node_type::input_instance_position: return "Instance Position";
+    case shader_node_type::world_to_object_direction: return "World To Object Direction";
+    case shader_node_type::unpack_normal: return "Unpack Normal";
+    case shader_node_type::wind_direction: return "Wind Direction";
+    case shader_node_type::wind_speed: return "Wind Speed";
+    case shader_node_type::wind_turbulence: return "Wind Turbulence";
+    case shader_node_type::wind_gust_frequency: return "Wind Gust Frequency";
     case shader_node_type::camera_position: return "Camera Position";
     case shader_node_type::main_light_direction: return "Main Light Direction";
     case shader_node_type::main_light_color: return "Main Light Color";
@@ -357,11 +397,19 @@ enum class shader_node_category : std::uint8_t {
 [[nodiscard]] inline auto shader_node_category_of(shader_node_type type) -> shader_node_category {
   switch (type) {
     case shader_node_type::input_uv:
+    case shader_node_type::input_uv1:
     case shader_node_type::input_normal:
     case shader_node_type::input_view_dir:
     case shader_node_type::input_vertex_position:
     case shader_node_type::input_vertex_normal:
     case shader_node_type::input_vertex_tangent:
+    case shader_node_type::input_vertex_color:
+    case shader_node_type::input_vertex_uv1:
+    case shader_node_type::input_instance_position:
+    case shader_node_type::wind_direction:
+    case shader_node_type::wind_speed:
+    case shader_node_type::wind_turbulence:
+    case shader_node_type::wind_gust_frequency:
     case shader_node_type::camera_position:
     case shader_node_type::main_light_direction:
     case shader_node_type::main_light_color:
@@ -413,6 +461,8 @@ enum class shader_node_category : std::uint8_t {
     case shader_node_type::length:
     case shader_node_type::distance:
     case shader_node_type::reflect:
+    case shader_node_type::world_to_object_direction:
+    case shader_node_type::unpack_normal:
     case shader_node_type::fresnel_effect:
       return shader_node_category::vector;
     case shader_node_type::simple_noise:
@@ -499,11 +549,19 @@ enum class shader_node_category : std::uint8_t {
 [[nodiscard]] inline auto shader_node_input_count(shader_node_type type) -> std::size_t {
   switch (type) {
     case shader_node_type::input_uv:
+    case shader_node_type::input_uv1:
     case shader_node_type::input_normal:
     case shader_node_type::input_view_dir:
     case shader_node_type::input_vertex_position:
     case shader_node_type::input_vertex_normal:
     case shader_node_type::input_vertex_tangent:
+    case shader_node_type::input_vertex_color:
+    case shader_node_type::input_vertex_uv1:
+    case shader_node_type::input_instance_position:
+    case shader_node_type::wind_direction:
+    case shader_node_type::wind_speed:
+    case shader_node_type::wind_turbulence:
+    case shader_node_type::wind_gust_frequency:
     case shader_node_type::camera_position:
     case shader_node_type::main_light_direction:
     case shader_node_type::main_light_color:
@@ -519,6 +577,8 @@ enum class shader_node_category : std::uint8_t {
     case shader_node_type::property:
       return 0u;
     case shader_node_type::scene_depth:
+    case shader_node_type::world_to_object_direction:
+    case shader_node_type::unpack_normal:
     case shader_node_type::normalize:
     case shader_node_type::saturate:
     case shader_node_type::negate:
@@ -573,6 +633,8 @@ enum class shader_node_category : std::uint8_t {
     case shader_node_type::texture_sample: return pin == 0u ? "UV" : "Texture";
     case shader_node_type::scene_depth: return "UV";
     case shader_node_type::normalize: return "In";
+    case shader_node_type::world_to_object_direction: return "World";
+    case shader_node_type::unpack_normal: return "RGBA";
     case shader_node_type::saturate: return "In";
     case shader_node_type::swizzle: return "In";
     case shader_node_type::split: return "In";
@@ -684,6 +746,8 @@ struct shader_graph_edge {
 [[nodiscard]] inline auto shader_node_fixed_output_type(shader_node_type type, std::size_t pin) -> std::optional<shader_value_type> {
   switch (type) {
     case shader_node_type::input_uv:
+    case shader_node_type::input_uv1:
+    case shader_node_type::input_vertex_uv1:
     case shader_node_type::constant_vector2:
       return shader_value_type::vector2;
     case shader_node_type::input_normal:
@@ -691,6 +755,10 @@ struct shader_graph_edge {
     case shader_node_type::input_vertex_position:
     case shader_node_type::input_vertex_normal:
     case shader_node_type::input_vertex_tangent:
+    case shader_node_type::input_instance_position:
+    case shader_node_type::world_to_object_direction:
+    case shader_node_type::unpack_normal:
+    case shader_node_type::wind_direction:
     case shader_node_type::camera_position:
     case shader_node_type::main_light_direction:
     case shader_node_type::main_light_color:
@@ -700,6 +768,9 @@ struct shader_graph_edge {
     case shader_node_type::input_world_position:
       return shader_value_type::vector3;
     case shader_node_type::constant_float:
+    case shader_node_type::wind_speed:
+    case shader_node_type::wind_turbulence:
+    case shader_node_type::wind_gust_frequency:
     case shader_node_type::dot:
     case shader_node_type::split:
     case shader_node_type::time:
@@ -713,6 +784,7 @@ struct shader_graph_edge {
       return shader_value_type::scalar;
     case shader_node_type::constant_vector4:
     case shader_node_type::constant_color:
+    case shader_node_type::input_vertex_color:
     case shader_node_type::screen_position:
       return shader_value_type::vector4;
     case shader_node_type::texture_sample:
@@ -728,10 +800,13 @@ struct shader_graph_edge {
   switch (type) {
     case shader_node_type::texture_sample:
       return pin == 0u ? shader_value_type::vector2 : shader_value_type::texture2d;
+    case shader_node_type::unpack_normal:
+      return shader_value_type::vector4;
     case shader_node_type::scene_depth:
       return shader_value_type::vector2;
     case shader_node_type::cross:
     case shader_node_type::reflect:
+    case shader_node_type::world_to_object_direction:
       return shader_value_type::vector3;
     case shader_node_type::combine:
       return shader_value_type::scalar;

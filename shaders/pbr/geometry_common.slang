@@ -30,6 +30,7 @@ struct vertex_output {
   [[vk::location(2)]] float2 uv : TEXCOORD;
   [[vk::location(3)]] float4 tangent : TANGENT;
   [[vk::location(4)]] nointerpolation float lod_fade : LOD_FADE; // lod_fade_of(instance), for apply_lod_fade
+  [[vk::location(5)]] float2 uv1 : TEXCOORD1;
   float4 sv_position : SV_Position;
 }; // struct vertex_output
 
@@ -39,6 +40,7 @@ struct fragment_input {
   [[vk::location(2)]] float2 uv : TEXCOORD;
   [[vk::location(3)]] float4 tangent : TANGENT;
   [[vk::location(4)]] nointerpolation float lod_fade : LOD_FADE;
+  [[vk::location(5)]] float2 uv1 : TEXCOORD1;
   float4 sv_position : SV_Position;
   bool is_front_face : SV_IsFrontFace;
 }; // struct fragment_input
@@ -75,6 +77,7 @@ lighting_input build_lighting_input(fragment_input input) {
   result.position = input.position;
   result.normal = input.normal;
   result.uv = input.uv;
+  result.uv1 = input.uv1;
   result.tangent = input.tangent;
   result.color = float4(1.0, 1.0, 1.0, 1.0);
   result.sv_position = input.sv_position;

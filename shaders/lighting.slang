@@ -16,6 +16,7 @@ struct lighting_input {
   float3 position;
   float3 normal;
   float2 uv;
+  float2 uv1;
   float4 tangent;
   float4 color;
   float4 sv_position;
@@ -183,7 +184,7 @@ void apply_decals(lighting_input input, cluster_range cluster, float3 vertex_nor
     t = normalize(t);
     float3 b = cross(n, t);
 
-    float3 decal_normal = textures[decal.normal_index].SampleGrad(sampler, uv, uv_dx, uv_dy).rgb * 2.0 - 1.0;
+    float3 decal_normal = unpack_tangent_normal(textures[decal.normal_index].SampleGrad(sampler, uv, uv_dx, uv_dy));
     float3 bent = normalize(decal_normal.x * t + decal_normal.y * b + decal_normal.z * n);
 
     n = normalize(lerp(n, bent, saturate(coverage * decal.axis_x.w)));
@@ -420,15 +421,19 @@ lighting_output evaluate_lit_surface<let ReceivesShadows : bool>(lighting_input 
 lit_surface builtin_lit_surface(lighting_input input) {
   material_data material = input.frame_data.materials[input.material_index];
   SamplerState sampler = samplers[input.sampler_index];
-  float2 uv = apply_uv_transform(material, input.uv);
+  float2 albedo_uv = material_uv(material, material_flags::albedo_uv1, input.uv, input.uv1);
+  float2 normal_uv = material_uv(material, material_flags::normal_uv1, input.uv, input.uv1);
+  float2 metallic_roughness_uv = material_uv(material, material_flags::metallic_roughness_uv1, input.uv, input.uv1);
+  float2 occlusion_uv = material_uv(material, material_flags::occlusion_uv1, input.uv, input.uv1);
+  float2 emissive_uv = material_uv(material, material_flags::emissive_uv1, input.uv, input.uv1);
 
-  float4 base = material.base_color_factor * input.color * textures[material.albedo_index].Sample(sampler, uv);
+  float4 base = material.base_color_factor * input.color * textures[material.albedo_index].Sample(sampler, albedo_uv);
 
-  float4 mr = textures[material.metallic_roughness_index].Sample(sampler, uv);
+  float4 mr = textures[material.metallic_roughness_index].Sample(sampler, metallic_roughness_uv);
 
-  float ao = lerp(1.0, textures[material.occlusion_index].Sample(sampler, uv).r, material.occlusion_strength);
+  float ao = lerp(1.0, textures[material.occlusion_index].Sample(sampler, occlusion_uv).r, material.occlusion_strength);
 
-  float3 tangent_normal = textures[material.normal_index].Sample(sampler, uv).rgb * 2.0 - 1.0;
+  float3 tangent_normal = unpack_tangent_normal(textures[material.normal_index].Sample(sampler, normal_uv));
   tangent_normal.xy *= material.normal_scale;
 
   lit_surface s;
@@ -436,7 +441,7 @@ lit_surface builtin_lit_surface(lighting_input input) {
   s.tangent_space_normal = tangent_normal;
   s.metallic = mr.b * material.metallic_factor;
   s.roughness = mr.g * material.roughness_factor;
-  s.emissive = material.emissive_factor.rgb * material.emissive_strength * textures[material.emissive_index].Sample(sampler, uv).rgb;
+  s.emissive = material.emissive_factor.rgb * material.emissive_strength * textures[material.emissive_index].Sample(sampler, emissive_uv).rgb;
   s.ao = ao;
   s.alpha = base.a;
   s.dielectric_f0 = pow((material.ior - 1.0) / max(material.ior + 1.0, 0.0001), 2.0);
@@ -448,7 +453,7 @@ lit_surface builtin_lit_surface(lighting_input input) {
 lighting_output evaluate_lighting<let ReceivesShadows : bool>(lighting_input input) {
   material_data material = input.frame_data.materials[input.material_index];
 
-  apply_alpha_cutout(material, input.uv, input.sampler_index);
+  apply_alpha_cutout(material, input.uv, input.uv1, input.sampler_index);
 
   return evaluate_lit_surface<ReceivesShadows>(input, builtin_lit_surface(input));
 }
@@ -456,13 +461,14 @@ lighting_output evaluate_lighting<let ReceivesShadows : bool>(lighting_input inp
 lighting_output evaluate_unlit(lighting_input input) {
   material_data material = input.frame_data.materials[input.material_index];
   SamplerState sampler = samplers[input.sampler_index];
-  float2 uv = apply_uv_transform(material, input.uv);
+  float2 albedo_uv = material_uv(material, material_flags::albedo_uv1, input.uv, input.uv1);
+  float2 emissive_uv = material_uv(material, material_flags::emissive_uv1, input.uv, input.uv1);
 
-  float4 base = material.base_color_factor * input.color * textures[material.albedo_index].Sample(sampler, uv);
+  float4 base = material.base_color_factor * input.color * textures[material.albedo_index].Sample(sampler, albedo_uv);
 
-  apply_alpha_cutout(material, input.uv, input.sampler_index);
+  apply_alpha_cutout(material, input.uv, input.uv1, input.sampler_index);
 
-  float3 emissive = material.emissive_factor.rgb * material.emissive_strength * textures[material.emissive_index].Sample(sampler, uv).rgb;
+  float3 emissive = material.emissive_factor.rgb * material.emissive_strength * textures[material.emissive_index].Sample(sampler, emissive_uv).rgb;
 
   lighting_output output;
 

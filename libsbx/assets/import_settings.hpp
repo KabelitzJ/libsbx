@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <string>
 #include <variant>
 #include <vector>
@@ -21,6 +22,29 @@
 
 namespace sbx::assets {
 
+/** @brief What a texture's channels hold, which decides how it is filtered and compressed. */
+enum class [[=reflection::named]] texture_type : std::uint8_t {
+  color,     // sRGB color: mips are averaged in linear light
+  data,      // linear values such as roughness, metallic and occlusion
+  normal_map // tangent-space normal: linear, mips are renormalized, compressed to two channels
+}; // enum class texture_type
+
+/** @brief The GPU format a texture is cooked to. */
+enum class [[=reflection::named]] texture_compression : std::uint8_t {
+  automatic, // BC5 for normal maps, BC7 for everything else
+  none,      // RGBA8, mips generated on the GPU
+  bc1,       // 4 bits per texel, opaque or 1-bit alpha
+  bc5,       // two channels, 8 bits per texel
+  bc7        // four channels, 8 bits per texel
+}; // enum class texture_compression
+
+/** @brief Encoder effort for block compression. */
+enum class [[=reflection::named]] texture_quality : std::uint8_t {
+  fast,
+  normal,
+  high
+}; // enum class texture_quality
+
 struct texture_import_settings {
   bool generate_mipmaps{true};
 
@@ -28,6 +52,16 @@ struct texture_import_settings {
   std::uint32_t max_size{0u};
 
   bool flip_y{false};
+
+  /** @brief What the channels hold. A new `.meta` gets it from the file name suffix (see default_texture_type). */
+  texture_type type{texture_type::color};
+
+  texture_compression compression{texture_compression::automatic};
+
+  texture_quality quality{texture_quality::normal};
+
+  /** @brief Rescales the alpha of every mip so the share of texels above 0.5 stays that of the base level, which keeps cutout foliage from thinning out with distance. */
+  bool preserve_alpha_coverage{false};
 
   auto operator==(const texture_import_settings&) const -> bool = default;
 }; // struct texture_import_settings
@@ -125,10 +159,36 @@ struct audio_clip_import_settings {
 /** @brief The `importer:` block of a `.meta`; monostate for types without settings. */
 using import_settings = std::variant<std::monostate, texture_import_settings, mesh_import_options, font_import_settings, audio_clip_import_settings>;
 
-[[nodiscard]] auto default_import_settings(asset_type type) -> import_settings;
+/**
+ * @brief The import settings of a file that has none saved.
+ *
+ * @param type The asset type.
+ * @param path The file's path, which textures read their default type from. Empty means the plain default.
+ *
+ * @return The default settings, monostate for types without any.
+ */
+[[nodiscard]] auto default_import_settings(asset_type type, const std::filesystem::path& path = {}) -> import_settings;
+
+/**
+ * @brief The texture type a file name suggests: `_Normal` (or `_N`) is a normal map, `_ORM`, `_MRO`, `_Roughness`, `_Metallic`, `_AO`, `_Height` and `_Mask` are data, anything else is color.
+ *
+ * @param path The texture's path; only the stem's last underscore-separated word is read, case-insensitively.
+ *
+ * @return The type to start from.
+ */
+[[nodiscard]] auto default_texture_type(const std::filesystem::path& path) -> texture_type;
+
+/**
+ * @brief The compression a texture is actually cooked to.
+ *
+ * @param settings The texture's import settings.
+ *
+ * @return `settings.compression`, with automatic resolved from the texture type.
+ */
+[[nodiscard]] auto resolved_compression(const texture_import_settings& settings) noexcept -> texture_compression;
 
 /** @brief Missing keys fall back to defaults, so older `.meta` files keep working. */
-[[nodiscard]] auto decode_import_settings(asset_type type, const YAML::Node& node) -> import_settings;
+[[nodiscard]] auto decode_import_settings(asset_type type, const YAML::Node& node, const std::filesystem::path& path = {}) -> import_settings;
 
 /** @brief A null node for monostate. */
 [[nodiscard]] auto encode_import_settings(const import_settings& settings) -> YAML::Node;

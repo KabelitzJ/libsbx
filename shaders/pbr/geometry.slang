@@ -15,6 +15,7 @@ struct vertex_output {
   [[vk::location(3)]] float4 tangent : TANGENT;
   [[vk::location(4)]] float4 color : COLOR;
   [[vk::location(5)]] nointerpolation float lod_fade : LOD_FADE;
+  [[vk::location(6)]] float2 uv1 : TEXCOORD1;
   float4 sv_position : SV_Position;
 }; // struct vertex_output
 
@@ -25,6 +26,7 @@ struct fragment_input {
   [[vk::location(3)]] float4 tangent : TANGENT;
   [[vk::location(4)]] float4 color : COLOR;
   [[vk::location(5)]] nointerpolation float lod_fade : LOD_FADE;
+  [[vk::location(6)]] float2 uv1 : TEXCOORD1;
   float4 sv_position : SV_Position;
   bool is_front_face : SV_IsFrontFace;
 }; // struct fragment_input
@@ -66,8 +68,11 @@ vertex_output vertex_main(vertex_input input) {
   output.position = world_position.xyz;
   output.normal = normalize(mul(instance.normal, float4(v.normal, 0.0)).xyz);
   output.tangent = float4(normalize(mul(instance.normal, float4(v.tangent.xyz, 0.0)).xyz), v.tangent.w);
-  output.uv = v.uv;
-  output.color = v.color * instance.color;
+  output.uv = v.uv0;
+  output.uv1 = v.uv1;
+  // The mesh's vertex colour is often baked data rather than a tint, so only a material that asks for it gets it.
+  bool use_vertex_color = (frame_data.materials[push.material_index].flags & material_flags::use_vertex_color) != 0u;
+  output.color = (use_vertex_color ? v.color : float4(1.0, 1.0, 1.0, 1.0)) * instance.color;
   output.lod_fade = lod_fade_of(instance);
   output.sv_position = mul(frame_data.projection, mul(frame_data.view, world_position));
 
@@ -79,6 +84,7 @@ lighting_input build_lighting_input(fragment_input input) {
   result.position = input.position;
   result.normal = input.normal;
   result.uv = input.uv;
+  result.uv1 = input.uv1;
   result.tangent = input.tangent;
   result.color = input.color;
   result.sv_position = input.sv_position;

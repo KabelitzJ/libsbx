@@ -99,10 +99,16 @@ auto extract_material_to_asset(const sbx::assets::material_handle& source, const
   info.is_double_sided = source->is_double_sided();
   info.casts_shadow = source->casts_shadow();
   info.receives_shadow = source->receives_shadow();
+  info.use_vertex_color = source->use_vertex_color();
+  info.uv1_slots = source->uv1_slots();
   info.normal_scale = source->normal_scale();
   info.occlusion_strength = source->occlusion_strength();
   info.emissive_strength = source->emissive_strength();
   info.ior = source->ior();
+  info.uv0_tiling = source->uv0_tiling();
+  info.uv0_offset = source->uv0_offset();
+  info.uv1_tiling = source->uv1_tiling();
+  info.uv1_offset = source->uv1_offset();
   info.albedo = source->albedo();
   info.normal = source->normal();
   info.metallic_roughness = source->metallic_roughness();

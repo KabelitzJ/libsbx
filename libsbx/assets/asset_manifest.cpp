@@ -112,11 +112,11 @@ auto asset_manifest::import_settings_of(const math::uuid& id) -> import_settings
   }
 
   const auto type = asset_type_of(path);
-  auto settings = default_import_settings(type);
+  auto settings = default_import_settings(type, path);
 
   if (has_import_settings(type)) {
     try {
-      settings = decode_import_settings(type, filesystem::load_yaml(_meta_path(path))["importer"]);
+      settings = decode_import_settings(type, filesystem::load_yaml(_meta_path(path))["importer"], path);
     } catch (const std::exception& exception) {
       utility::logger<"assets">::warn("Could not read import settings from '{}' ({}); using defaults", _meta_path(path).generic_string(), exception.what());
     }
@@ -602,7 +602,7 @@ auto asset_manifest::_read_or_create_meta(const std::filesystem::path& path) -> 
 
   // Written out so the settings are visible and diffable next to the asset, like Unity's importer blocks.
   if (const auto type = asset_type_of(path); has_import_settings(type)) {
-    node["importer"] = encode_import_settings(default_import_settings(type));
+    node["importer"] = encode_import_settings(default_import_settings(type, path));
   }
 
   auto out = std::ofstream{meta_path};

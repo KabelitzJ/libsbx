@@ -42,6 +42,19 @@ enum class shading_model : std::uint8_t {
 /** @brief A custom material's shader: a shader graph, a hand-written `.slang` surface shader, or none. */
 using material_shader = std::variant<std::monostate, shader_graph_handle, shader_handle>;
 
+/**
+ * @brief Which texture slots of a standard material sample the mesh's second UV set (glTF TEXCOORD_1) instead of the first.
+ *
+ * Each slot also uses the matching tiling and offset of its set.
+ */
+struct material_uv1_slots {
+  bool albedo{false};
+  bool normal{false};
+  bool metallic_roughness{false};
+  bool occlusion{false};
+  bool emissive{false};
+}; // struct material_uv1_slots
+
 class material final : public loadable {
 
   friend class asset_residency;
@@ -62,12 +75,18 @@ public:
     bool is_double_sided{false};
     bool casts_shadow{true};
     bool receives_shadow{true};
+    /** @brief Multiplies the mesh's vertex colour (glTF COLOR_0) into the albedo. Off by default, since such colours are often baked data such as occlusion. */
+    bool use_vertex_color{false};
+    material_uv1_slots uv1_slots{};
     std::float_t normal_scale{1.0f};
     std::float_t occlusion_strength{1.0f};
     std::float_t emissive_strength{1.0f};
     std::float_t ior{1.5f}; // KHR_materials_ior default, F0 = 0.04
-    math::vector2 uv_tiling{1.0f, 1.0f};
-    math::vector2 uv_offset{0.0f, 0.0f};
+    math::vector2 uv0_tiling{1.0f, 1.0f};
+    math::vector2 uv0_offset{0.0f, 0.0f};
+    /** @brief Applied to the vertex's TEXCOORD_1 by graph and code shaders (the Vertex UV1 node); standard materials sample uv0 only. */
+    math::vector2 uv1_tiling{1.0f, 1.0f};
+    math::vector2 uv1_offset{0.0f, 0.0f};
     texture2d_handle albedo{};
     texture2d_handle normal{};
     texture2d_handle metallic_roughness{};
@@ -95,12 +114,16 @@ public:
     _is_double_sided{create_info.is_double_sided},
     _casts_shadow{create_info.casts_shadow},
     _receives_shadow{create_info.receives_shadow},
+    _use_vertex_color{create_info.use_vertex_color},
+    _uv1_slots{create_info.uv1_slots},
     _normal_scale{create_info.normal_scale},
     _occlusion_strength{create_info.occlusion_strength},
     _emissive_strength{create_info.emissive_strength},
     _ior{create_info.ior},
-    _uv_tiling{create_info.uv_tiling},
-    _uv_offset{create_info.uv_offset},
+    _uv0_tiling{create_info.uv0_tiling},
+    _uv0_offset{create_info.uv0_offset},
+    _uv1_tiling{create_info.uv1_tiling},
+    _uv1_offset{create_info.uv1_offset},
     _albedo{create_info.albedo},
     _normal{create_info.normal},
     _metallic_roughness{create_info.metallic_roughness},
@@ -160,6 +183,14 @@ public:
     return _receives_shadow;
   }
 
+  [[nodiscard]] auto use_vertex_color() const noexcept -> bool {
+    return _use_vertex_color;
+  }
+
+  [[nodiscard]] auto uv1_slots() const noexcept -> const material_uv1_slots& {
+    return _uv1_slots;
+  }
+
   [[nodiscard]] auto normal_scale() const noexcept -> std::float_t {
     return _normal_scale;
   }
@@ -176,12 +207,20 @@ public:
     return _ior;
   }
 
-  [[nodiscard]] auto uv_tiling() const noexcept -> const math::vector2& {
-    return _uv_tiling;
+  [[nodiscard]] auto uv0_tiling() const noexcept -> const math::vector2& {
+    return _uv0_tiling;
   }
 
-  [[nodiscard]] auto uv_offset() const noexcept -> const math::vector2& {
-    return _uv_offset;
+  [[nodiscard]] auto uv0_offset() const noexcept -> const math::vector2& {
+    return _uv0_offset;
+  }
+
+  [[nodiscard]] auto uv1_tiling() const noexcept -> const math::vector2& {
+    return _uv1_tiling;
+  }
+
+  [[nodiscard]] auto uv1_offset() const noexcept -> const math::vector2& {
+    return _uv1_offset;
   }
 
   [[nodiscard]] auto albedo() const noexcept -> const texture2d_handle& {
@@ -244,12 +283,16 @@ public:
     result.is_double_sided = _is_double_sided;
     result.casts_shadow = _casts_shadow;
     result.receives_shadow = _receives_shadow;
+    result.use_vertex_color = _use_vertex_color;
+    result.uv1_slots = _uv1_slots;
     result.normal_scale = _normal_scale;
     result.occlusion_strength = _occlusion_strength;
     result.emissive_strength = _emissive_strength;
     result.ior = _ior;
-    result.uv_tiling = _uv_tiling;
-    result.uv_offset = _uv_offset;
+    result.uv0_tiling = _uv0_tiling;
+    result.uv0_offset = _uv0_offset;
+    result.uv1_tiling = _uv1_tiling;
+    result.uv1_offset = _uv1_offset;
     result.albedo = _albedo;
     result.normal = _normal;
     result.metallic_roughness = _metallic_roughness;
@@ -282,12 +325,16 @@ private:
   bool _is_double_sided{false};
   bool _casts_shadow{true};
   bool _receives_shadow{true};
+  bool _use_vertex_color{false};
+  material_uv1_slots _uv1_slots{};
   std::float_t _normal_scale{1.0f};
   std::float_t _occlusion_strength{1.0f};
   std::float_t _emissive_strength{1.0f};
   std::float_t _ior{1.5f};
-  math::vector2 _uv_tiling{1.0f, 1.0f};
-  math::vector2 _uv_offset{0.0f, 0.0f};
+  math::vector2 _uv0_tiling{1.0f, 1.0f};
+  math::vector2 _uv0_offset{0.0f, 0.0f};
+  math::vector2 _uv1_tiling{1.0f, 1.0f};
+  math::vector2 _uv1_offset{0.0f, 0.0f};
   texture2d_handle _albedo{};
   texture2d_handle _normal{};
   texture2d_handle _metallic_roughness{};

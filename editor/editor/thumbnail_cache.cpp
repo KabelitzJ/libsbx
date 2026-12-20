@@ -71,6 +71,7 @@ struct push_data {
 struct vertex_output {
   [[vk::location(0)]] float3 normal : NORMAL;
   [[vk::location(1)]] float2 uv : TEXCOORD;
+  [[vk::location(2)]] float2 uv1 : TEXCOORD1;
   float4 sv_position : SV_Position;
 }; // struct vertex_output
 
@@ -80,7 +81,8 @@ vertex_output vertex_main(uint vertex_id : SV_VertexID) {
 
   vertex_output output;
   output.normal = v.normal;
-  output.uv = v.uv;
+  output.uv = v.uv0;
+  output.uv1 = v.uv1;
   output.sv_position = mul(push.view_projection, float4(v.position, 1.0));
 
   return output;
@@ -90,7 +92,7 @@ vertex_output vertex_main(uint vertex_id : SV_VertexID) {
 float4 fragment_main(vertex_output input) : SV_Target0 {
   material_data material = push.materials[push.material_index];
 
-  float2 uv = apply_uv_transform(material, input.uv);
+  float2 uv = material_uv(material, material_flags::albedo_uv1, input.uv, input.uv1);
   float3 albedo = material.base_color_factor.rgb * textures[material.albedo_index].Sample(samplers[push.sampler_index], uv).rgb;
 
   float n_dot_l = max(dot(normalize(input.normal), normalize(-push.light_direction.xyz)), 0.0);

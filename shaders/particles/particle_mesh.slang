@@ -60,7 +60,7 @@ vertex_output vertex_main(vertex_input input) {
   float4 world_position = mul(instance.model, float4(v.position, 1.0));
 
   vertex_output output;
-  output.uv = v.uv;
+  output.uv = v.uv0;
   output.color = instance.color;
   output.sv_position = mul(frame_data.projection, mul(frame_data.view, world_position));
 

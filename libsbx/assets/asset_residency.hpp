@@ -523,6 +523,9 @@ private:
     graphics::format format;
     // False for data mips would corrupt, like SDF font atlases where averaging drops thin strokes.
     bool mipmapped{true};
+    // Block-compressed data carries its whole mip chain; format is then the block format.
+    texture_codec codec{texture_codec::rgba8};
+    std::uint32_t level_count{1u};
   }; // struct pending_texture_upload
 
   // A reimported texture's new image, uploaded into its own index while frames keep sampling the old one.
@@ -563,8 +566,10 @@ private:
     std::float_t occlusion_strength;
     std::float_t emissive_strength;
     std::float_t ior;
-    math::vector2 uv_tiling;
-    math::vector2 uv_offset;
+    math::vector2 uv0_tiling;
+    math::vector2 uv0_offset;
+    math::vector2 uv1_tiling;
+    math::vector2 uv1_offset;
     // One float4 per exposed param regardless of type, avoiding packing and alignment pitfalls.
     math::vector4 generic_params[material_max_params];
     std::uint32_t generic_textures[material_max_textures];

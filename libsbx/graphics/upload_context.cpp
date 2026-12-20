@@ -5,6 +5,7 @@
 #include <algorithm>
 
 #include <libsbx/core/engine.hpp>
+#include <libsbx/utility/assert.hpp>
 
 #include <libsbx/graphics/graphics_module.hpp>
 #include <libsbx/graphics/commands/command_buffer.hpp>
@@ -37,6 +38,16 @@ auto upload_context::stage_image(image_handle destination, std::span<const std::
     .aspect = destination_image.aspect(),
     .final_layout = final_layout
   });
+}
+
+auto upload_context::stage_image(image_handle destination, std::span<const std::byte> pixels, std::span<const image_level> levels, image_layout final_layout) -> void {
+  stage_image(destination, pixels, final_layout);
+
+  auto& pending = _pending_images.back();
+
+  utility::assert_that(levels.size() == pending.mip_levels, "A prebuilt image upload needs one level per mip");
+
+  pending.levels.assign(levels.begin(), levels.end());
 }
 
 auto upload_context::stage_buffer(buffer_handle destination, std::span<const std::byte> data, buffer::size_type destination_offset) -> void {
@@ -122,24 +133,45 @@ auto upload_context::flush(command_buffer& commands, std::uint64_t frame_index) 
     to_transfer.old_layout = image_layout::undefined;
     to_transfer.new_layout = image_layout::transfer_destination_optimal;
     to_transfer.aspect_mask = pending.aspect;
+    to_transfer.mip_levels = pending.levels.empty() ? 1u : pending.mip_levels;
     to_transfer.layer_count = pending.array_layers;
 
     commands.transition_image_layout(to_transfer);
 
-    auto region = VkBufferImageCopy{};
-    region.bufferOffset = 0u;
-    region.bufferRowLength = 0u;
-    region.bufferImageHeight = 0u;
-    region.imageSubresource.aspectMask = pending.aspect;
-    region.imageSubresource.mipLevel = 0u;
-    region.imageSubresource.baseArrayLayer = 0u;
-    region.imageSubresource.layerCount = pending.array_layers;
-    region.imageOffset = VkOffset3D{0, 0, 0};
-    region.imageExtent = VkExtent3D{pending.extent.x(), pending.extent.y(), pending.extent.z()};
+    if (pending.levels.empty()) {
+      auto region = VkBufferImageCopy{};
+      region.bufferOffset = 0u;
+      region.bufferRowLength = 0u;
+      region.bufferImageHeight = 0u;
+      region.imageSubresource.aspectMask = pending.aspect;
+      region.imageSubresource.mipLevel = 0u;
+      region.imageSubresource.baseArrayLayer = 0u;
+      region.imageSubresource.layerCount = pending.array_layers;
+      region.imageOffset = VkOffset3D{0, 0, 0};
+      region.imageExtent = VkExtent3D{pending.extent.x(), pending.extent.y(), pending.extent.z()};
 
-    vkCmdCopyBufferToImage(commands.handle(), staging.handle(), destination_image.handle(), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1u, &region);
+      vkCmdCopyBufferToImage(commands.handle(), staging.handle(), destination_image.handle(), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1u, &region);
+    } else {
+      auto regions = std::vector<VkBufferImageCopy>{};
+      regions.reserve(pending.levels.size());
 
-    if (pending.mip_levels > 1u) {
+      for (auto mip = std::uint32_t{0u}; mip < pending.levels.size(); ++mip) {
+        const auto& level = pending.levels[mip];
+
+        auto region = VkBufferImageCopy{};
+        region.bufferOffset = level.offset;
+        region.imageSubresource.aspectMask = pending.aspect;
+        region.imageSubresource.mipLevel = mip;
+        region.imageSubresource.baseArrayLayer = 0u;
+        region.imageSubresource.layerCount = pending.array_layers;
+        region.imageExtent = VkExtent3D{level.width, level.height, 1u};
+        regions.push_back(region);
+      }
+
+      vkCmdCopyBufferToImage(commands.handle(), staging.handle(), destination_image.handle(), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, static_cast<std::uint32_t>(regions.size()), regions.data());
+    }
+
+    if (pending.mip_levels > 1u && pending.levels.empty()) {
       const auto source = mip_chain_source{
         .layout = image_layout::transfer_destination_optimal,
         .stage_mask = VK_PIPELINE_STAGE_2_TRANSFER_BIT,
@@ -159,6 +191,7 @@ auto upload_context::flush(command_buffer& commands, std::uint64_t frame_index) 
       to_final.old_layout = image_layout::transfer_destination_optimal;
       to_final.new_layout = pending.final_layout;
       to_final.aspect_mask = pending.aspect;
+      to_final.mip_levels = pending.mip_levels;
       to_final.layer_count = pending.array_layers;
 
       commands.transition_image_layout(to_final);

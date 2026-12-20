@@ -764,8 +764,22 @@ struct world_environment {
   math::color ambient_color{0.03f, 0.03f, 0.03f, 1.0f}; // with ambient_source color, or sky without an environment map
   [[=reflection::range(0.0f, 16.0f), =reflection::step(0.01f)]] std::float_t ambient_intensity{1.0f}; // scales ambient light and sky reflections
   environment_reflection_source reflection_source{environment_reflection_source::sky};
+
+  /**
+   * @brief The wind that foliage in shader graphs sways with, read through the Wind Direction, Wind Speed, Wind Turbulence and Wind Gust Frequency nodes.
+   *
+   * The engine applies no wind itself; a graph decides what moves.
+   */
+  struct wind_settings {
+    math::vector3 direction{1.0f, 0.0f, 0.55f}; // world direction the wind blows toward; normalized when read, so only its heading matters
+    [[=reflection::min(0.0f), =reflection::step(0.01f)]] std::float_t speed{1.0f}; // metres per second; 0 is calm
+    [[=reflection::range(0.0f, 1.0f), =reflection::step(0.01f)]] std::float_t turbulence{0.5f}; // how much of the sway is fast flutter rather than slow bending
+    [[=reflection::min(0.0f), =reflection::step(0.01f)]] std::float_t gust_frequency{0.35f}; // gusts per second
+  }; // struct wind_settings
+
   fog_settings fog{};
   volumetric_fog_settings volumetric_fog{};
+  wind_settings wind{};
 }; // struct world_environment
 
 enum class [[=reflection::named]] audio_playback_state : std::uint8_t {

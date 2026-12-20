@@ -45,8 +45,9 @@ void compute_main(compute_input input) {
   result.position = mul(skin_matrix, float4(source.position, 1.0)).xyz;
   result.normal = normalize(mul(skin_matrix, float4(source.normal, 0.0)).xyz);
   result.tangent = float4(normalize(mul(skin_matrix, float4(source.tangent.xyz, 0.0)).xyz), source.tangent.w);
-  result.uv = source.uv;
+  result.uv0 = source.uv0;
   result.color = source.color;
+  result.uv1 = source.uv1;
 
   push.output_vertices[index] = result;
 }

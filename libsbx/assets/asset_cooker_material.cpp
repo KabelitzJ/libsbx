@@ -31,8 +31,10 @@ struct material_file_header {
   std::float_t occlusion_strength;
   std::float_t emissive_strength;
   std::float_t ior;
-  std::float_t uv_tiling[2];
-  std::float_t uv_offset[2];
+  std::float_t uv0_tiling[2];
+  std::float_t uv0_offset[2];
+  std::float_t uv1_tiling[2];
+  std::float_t uv1_offset[2];
   std::uint32_t name_length;
   std::uint32_t albedo_path_length;
   std::uint32_t normal_path_length;
@@ -102,8 +104,10 @@ auto asset_cooker::resolve_cooked_material(const math::uuid& id) -> std::optiona
   description.occlusion_strength = header.occlusion_strength;
   description.emissive_strength = header.emissive_strength;
   description.ior = header.ior;
-  description.uv_tiling = math::vector2{header.uv_tiling[0], header.uv_tiling[1]};
-  description.uv_offset = math::vector2{header.uv_offset[0], header.uv_offset[1]};
+  description.uv0_tiling = math::vector2{header.uv0_tiling[0], header.uv0_tiling[1]};
+  description.uv0_offset = math::vector2{header.uv0_offset[0], header.uv0_offset[1]};
+  description.uv1_tiling = math::vector2{header.uv1_tiling[0], header.uv1_tiling[1]};
+  description.uv1_offset = math::vector2{header.uv1_offset[0], header.uv1_offset[1]};
   description.albedo = *albedo;
   description.normal = *normal;
   description.metallic_roughness = *metallic_roughness;
@@ -153,12 +157,24 @@ auto asset_cooker::parse_material_file(const std::filesystem::path& source) -> s
   if (root["is_double_sided"]) description.is_double_sided = root["is_double_sided"].as<bool>();
   if (root["casts_shadow"]) description.casts_shadow = root["casts_shadow"].as<bool>();
   if (root["receives_shadow"]) description.receives_shadow = root["receives_shadow"].as<bool>();
+  if (root["use_vertex_color"]) description.use_vertex_color = root["use_vertex_color"].as<bool>();
+  if (const auto slots = root["uv1_slots"]) {
+    const auto read_slot = [&slots](const char* key, bool& value) { if (slots[key]) value = slots[key].as<bool>(); };
+    read_slot("albedo", description.uv1_slots.albedo);
+    read_slot("normal", description.uv1_slots.normal);
+    read_slot("metallic_roughness", description.uv1_slots.metallic_roughness);
+    read_slot("occlusion", description.uv1_slots.occlusion);
+    read_slot("emissive", description.uv1_slots.emissive);
+  }
   if (root["normal_scale"]) description.normal_scale = root["normal_scale"].as<std::float_t>();
   if (root["occlusion_strength"]) description.occlusion_strength = root["occlusion_strength"].as<std::float_t>();
   if (root["emissive_strength"]) description.emissive_strength = root["emissive_strength"].as<std::float_t>();
   if (root["ior"]) description.ior = root["ior"].as<std::float_t>();
-  if (root["uv_tiling"]) description.uv_tiling = root["uv_tiling"].as<math::vector2>();
-  if (root["uv_offset"]) description.uv_offset = root["uv_offset"].as<math::vector2>();
+  // Files from before the second UV set call the first one just uv_tiling and uv_offset.
+  if (const auto tiling = root["uv0_tiling"] ? root["uv0_tiling"] : root["uv_tiling"]) description.uv0_tiling = tiling.as<math::vector2>();
+  if (const auto offset = root["uv0_offset"] ? root["uv0_offset"] : root["uv_offset"]) description.uv0_offset = offset.as<math::vector2>();
+  if (root["uv1_tiling"]) description.uv1_tiling = root["uv1_tiling"].as<math::vector2>();
+  if (root["uv1_offset"]) description.uv1_offset = root["uv1_offset"].as<math::vector2>();
 
   const auto path_slot = [&](const char* key) -> std::string {
     if (const auto node = root[key]) {
@@ -238,10 +254,14 @@ auto asset_cooker::write_cooked_material(const math::uuid& id, const material_de
   header.occlusion_strength = description.occlusion_strength;
   header.emissive_strength = description.emissive_strength;
   header.ior = description.ior;
-  header.uv_tiling[0] = description.uv_tiling.x();
-  header.uv_tiling[1] = description.uv_tiling.y();
-  header.uv_offset[0] = description.uv_offset.x();
-  header.uv_offset[1] = description.uv_offset.y();
+  header.uv0_tiling[0] = description.uv0_tiling.x();
+  header.uv0_tiling[1] = description.uv0_tiling.y();
+  header.uv0_offset[0] = description.uv0_offset.x();
+  header.uv0_offset[1] = description.uv0_offset.y();
+  header.uv1_tiling[0] = description.uv1_tiling.x();
+  header.uv1_tiling[1] = description.uv1_tiling.y();
+  header.uv1_offset[0] = description.uv1_offset.x();
+  header.uv1_offset[1] = description.uv1_offset.y();
   header.name_length = static_cast<std::uint32_t>(description.name.size());
   header.albedo_path_length = static_cast<std::uint32_t>(description.albedo.size());
   header.normal_path_length = static_cast<std::uint32_t>(description.normal.size());
@@ -295,10 +315,14 @@ auto asset_cooker::_cook_material(const math::uuid& id, const material_descripti
   header.occlusion_strength = description.occlusion_strength;
   header.emissive_strength = description.emissive_strength;
   header.ior = description.ior;
-  header.uv_tiling[0] = description.uv_tiling.x();
-  header.uv_tiling[1] = description.uv_tiling.y();
-  header.uv_offset[0] = description.uv_offset.x();
-  header.uv_offset[1] = description.uv_offset.y();
+  header.uv0_tiling[0] = description.uv0_tiling.x();
+  header.uv0_tiling[1] = description.uv0_tiling.y();
+  header.uv0_offset[0] = description.uv0_offset.x();
+  header.uv0_offset[1] = description.uv0_offset.y();
+  header.uv1_tiling[0] = description.uv1_tiling.x();
+  header.uv1_tiling[1] = description.uv1_tiling.y();
+  header.uv1_offset[0] = description.uv1_offset.x();
+  header.uv1_offset[1] = description.uv1_offset.y();
   header.name_length = static_cast<std::uint32_t>(description.name.size());
   header.albedo_path_length = static_cast<std::uint32_t>(description.albedo.size());
   header.normal_path_length = static_cast<std::uint32_t>(description.normal.size());

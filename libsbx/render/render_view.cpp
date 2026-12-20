@@ -168,6 +168,8 @@ struct frame_data {
   math::vector4 ambient_color;
   atmosphere_data atmosphere;
   volumetric_fog_data volumetric_fog;
+  math::vector4 wind;
+  math::vector4 wind_gust;
 }; // struct frame_data
 
 // A detail level is used while its simplification error stays under this many pixels on screen, times the project's LOD bias.
@@ -1456,6 +1458,12 @@ auto render_view::_prepare_frame(render_context& context, const scene_frame& sce
   _prepare_volumetric_fog(context, projection * context.view->camera.view);
 
   data.volumetric_fog = make_volumetric_fog_data(context.view->environment.volumetric_fog, context.volumetric_fog, context.clamp_sampler_index, scene);
+
+  const auto& wind = context.view->environment.wind;
+  const auto wind_direction = wind.direction.length() > 1e-6f ? math::vector3::normalized(wind.direction) : math::vector3{1.0f, 0.0f, 0.0f};
+
+  data.wind = math::vector4{wind_direction.x(), wind_direction.y(), wind_direction.z(), wind.speed};
+  data.wind_gust = math::vector4{wind.turbulence, wind.gust_frequency, 0.0f, 0.0f};
   data.directional_light_count = directional_light_count;
   data.cluster_scale = cluster_scale;
   data.cluster_range_address = _cluster_range_addresses[context.slot];

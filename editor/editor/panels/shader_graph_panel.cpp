@@ -273,13 +273,21 @@ static auto input_column_width(const sbx::assets::shader_graph_node& node, sbx::
 }
 
 // Every node type for the Add Node palette, grouped by category at draw time so new types are added here only.
-constexpr auto all_node_types = std::array<sbx::assets::shader_node_type, 58u>{
+constexpr auto all_node_types = std::array<sbx::assets::shader_node_type, 68u>{
   sbx::assets::shader_node_type::input_uv,
+  sbx::assets::shader_node_type::input_uv1,
   sbx::assets::shader_node_type::input_normal,
   sbx::assets::shader_node_type::input_view_dir,
   sbx::assets::shader_node_type::input_vertex_position,
   sbx::assets::shader_node_type::input_vertex_normal,
   sbx::assets::shader_node_type::input_vertex_tangent,
+  sbx::assets::shader_node_type::input_vertex_color,
+  sbx::assets::shader_node_type::input_vertex_uv1,
+  sbx::assets::shader_node_type::input_instance_position,
+  sbx::assets::shader_node_type::wind_direction,
+  sbx::assets::shader_node_type::wind_speed,
+  sbx::assets::shader_node_type::wind_turbulence,
+  sbx::assets::shader_node_type::wind_gust_frequency,
   sbx::assets::shader_node_type::camera_position,
   sbx::assets::shader_node_type::main_light_direction,
   sbx::assets::shader_node_type::main_light_color,
@@ -302,6 +310,8 @@ constexpr auto all_node_types = std::array<sbx::assets::shader_node_type, 58u>{
   sbx::assets::shader_node_type::dot,
   sbx::assets::shader_node_type::cross,
   sbx::assets::shader_node_type::normalize,
+  sbx::assets::shader_node_type::world_to_object_direction,
+  sbx::assets::shader_node_type::unpack_normal,
   sbx::assets::shader_node_type::saturate,
   sbx::assets::shader_node_type::pow,
   sbx::assets::shader_node_type::step,

@@ -97,6 +97,7 @@ auto features::required() -> const features& {
     core.fillModeNonSolid = true;
     core.independentBlend = true;
     core.depthClamp = true;
+    core.textureCompressionBC = true;
 
     // 1.1
     vulkan11.shaderDrawParameters = true;
@@ -142,7 +143,6 @@ auto features::optional() -> const features& {
     // Core
     core.sampleRateShading = true;
     core.wideLines = true;
-    core.textureCompressionBC = true;
     core.textureCompressionASTC_LDR = true;
     core.textureCompressionETC2 = true;
     core.vertexPipelineStoresAndAtomics = true;

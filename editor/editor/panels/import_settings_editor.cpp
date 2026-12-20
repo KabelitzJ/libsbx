@@ -8,6 +8,8 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <type_traits>
+#include <utility>
 
 #include <imgui.h>
 
@@ -88,7 +90,7 @@ import_settings_editor::import_settings_editor(std::filesystem::path relative_pa
     _id = assets_module.import(absolute_path);
     _settings = assets_module.import_settings_of(_id);
   } else {
-    _settings = sbx::assets::default_import_settings(_type);
+    _settings = sbx::assets::default_import_settings(_type, absolute_path);
   }
 
   _applied = _settings;
@@ -188,6 +190,47 @@ auto import_settings_editor::_draw_texture(sbx::assets::texture_import_settings&
   }
 
   changed |= ImGui::Checkbox("Flip Vertically", &settings.flip_y);
+
+  const auto combo = [&changed](const char* label, auto& value, const auto& choices, const char* tooltip) {
+    const auto current = std::ranges::find(choices, value, &std::decay_t<decltype(choices[0])>::first);
+
+    if (ImGui::BeginCombo(label, current->second)) {
+      for (const auto& [choice, name] : choices) {
+        if (ImGui::Selectable(name, choice == value)) {
+          value = choice;
+          changed = true;
+        }
+      }
+
+      ImGui::EndCombo();
+    }
+
+    if (ImGui::IsItemHovered()) {
+      ImGui::SetTooltip("%s", tooltip);
+    }
+  };
+
+  using sbx::assets::texture_compression;
+  using sbx::assets::texture_quality;
+  using sbx::assets::texture_type;
+
+  static constexpr auto types = std::array<std::pair<texture_type, const char*>, 3u>{{{texture_type::color, "Color"}, {texture_type::data, "Data"}, {texture_type::normal_map, "Normal Map"}}};
+  static constexpr auto compressions = std::array<std::pair<texture_compression, const char*>, 5u>{{{texture_compression::automatic, "Automatic"}, {texture_compression::none, "None (RGBA8)"}, {texture_compression::bc1, "BC1"}, {texture_compression::bc5, "BC5"}, {texture_compression::bc7, "BC7"}}};
+  static constexpr auto qualities = std::array<std::pair<texture_quality, const char*>, 3u>{{{texture_quality::fast, "Fast"}, {texture_quality::normal, "Normal"}, {texture_quality::high, "High"}}};
+
+  combo("Texture Type", settings.type, types, "Color is averaged in linear light when mips are built. Data (roughness, metallic, occlusion) is stored as is. Normal Map renormalizes its mips. A new file starts from its name suffix (_Normal, _ORM, ...).");
+  combo("Compression", settings.compression, compressions, "Automatic uses BC5 for normal maps and BC7 for everything else. BC1 is half the size with lower quality and 1-bit alpha. None keeps RGBA8, for sharp UI sprites.");
+  combo("Quality", settings.quality, qualities, "Encoder effort. Higher is slower to import and looks slightly better.");
+
+  changed |= ImGui::Checkbox("Preserve Alpha Coverage", &settings.preserve_alpha_coverage);
+
+  if (ImGui::IsItemHovered()) {
+    ImGui::SetTooltip("Keeps the share of texels with alpha above 0.5 the same in every mip, so cutout foliage does not thin out with distance.");
+  }
+
+  const auto compression = sbx::assets::resolved_compression(settings);
+
+  ImGui::TextDisabled("Cooks to %s", compression == texture_compression::none ? "RGBA8" : compression == texture_compression::bc1 ? "BC1" : compression == texture_compression::bc5 ? "BC5" : "BC7");
 
   return changed;
 }

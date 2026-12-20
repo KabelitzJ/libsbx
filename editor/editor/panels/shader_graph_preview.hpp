@@ -35,7 +35,7 @@ static_assert(sizeof(shader_graph_preview_push_constants) == 128u, "Preview push
 /**
  * @brief Mirrors frame_data.slang's `material_data`, byte-identical; one entry per open preview, rewritten from the editor's live values.
  *
- * Only the generic slots and the UV transform matter to a shader graph; the rest stays zero, with uv_tiling defaulting to (1, 1).
+ * Only the generic slots and the UV transform matter to a shader graph; the rest stays zero, with uv0_tiling defaulting to (1, 1).
  */
 struct shader_graph_preview_material_data {
   sbx::math::vector4 base_color_factor{};
@@ -53,8 +53,10 @@ struct shader_graph_preview_material_data {
   std::float_t occlusion_strength{0.0f};
   std::float_t emissive_strength{0.0f};
   std::float_t ior{0.0f};
-  sbx::math::vector2 uv_tiling{1.0f, 1.0f};
-  sbx::math::vector2 uv_offset{0.0f, 0.0f};
+  sbx::math::vector2 uv0_tiling{1.0f, 1.0f};
+  sbx::math::vector2 uv0_offset{0.0f, 0.0f};
+  sbx::math::vector2 uv1_tiling{1.0f, 1.0f};
+  sbx::math::vector2 uv1_offset{0.0f, 0.0f};
   std::array<sbx::math::vector4, sbx::assets::material_max_params> generic_params{};
   std::array<std::uint32_t, sbx::assets::material_max_textures> generic_textures{};
 

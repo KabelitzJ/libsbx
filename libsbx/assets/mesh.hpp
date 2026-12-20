@@ -24,13 +24,14 @@
 
 namespace sbx::assets {
 
-/** @brief Interleaved vertex, scalar-packed to match the shader's scalar-layout buffer pointer. `color` defaults to opaque white. */
+/** @brief Interleaved vertex, scalar-packed to match the shader's scalar-layout buffer pointer. `color` is the glTF COLOR_0 and defaults to opaque white; `uv0` is TEXCOORD_0 and `uv1` is TEXCOORD_1 and defaults to zero. Neither reaches the standard shaders unless a material asks; graph and code shaders read them freely. */
 struct alignas(std::float_t) vertex {
   math::vector3 position;
   math::vector3 normal;
-  math::vector2 uv;
+  math::vector2 uv0;
   math::vector4 tangent;
   math::color color{};
+  math::vector2 uv1{};
 }; // struct vertex
 
 /**

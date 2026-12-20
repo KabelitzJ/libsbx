@@ -73,7 +73,7 @@ struct primitive_attributes {
   bool has_tangent;
 }; // struct primitive_attributes
 
-/** Reads POSITION, NORMAL, TANGENT and TEXCOORD_0 of a primitive into vertices[vertex_start...], transforming by world, then rotation about the up axis, then scale. The primitive must have POSITION. */
+/** Reads POSITION, NORMAL, TANGENT, TEXCOORD_0, TEXCOORD_1 and COLOR_0 of a primitive into vertices[vertex_start...], transforming by world, then rotation about the up axis, then scale. The primitive must have POSITION. */
 auto read_primitive_attributes(const fastgltf::Asset& gltf, const fastgltf::Primitive& primitive, const fastgltf::math::fmat4x4& world, const math::quaternion& rotation, std::float_t scale, std::vector<vertex>& vertices, std::size_t vertex_start, math::volume& submesh_volume, math::volume& mesh_volume) -> primitive_attributes {
   const auto* position = primitive.findAttribute("POSITION");
   const auto& position_accessor = gltf.accessors[position->accessorIndex];
@@ -130,9 +130,31 @@ auto read_primitive_attributes(const fastgltf::Asset& gltf, const fastgltf::Prim
 
   if (const auto* uv = primitive.findAttribute("TEXCOORD_0"); uv != primitive.attributes.end()) {
     fastgltf::iterateAccessorWithIndex<fastgltf::math::fvec2>(gltf, gltf.accessors[uv->accessorIndex], [&](fastgltf::math::fvec2 value, std::size_t index) {
-      vertices[vertex_start + index].uv[0] = value[0];
-      vertices[vertex_start + index].uv[1] = value[1];
+      vertices[vertex_start + index].uv0[0] = value[0];
+      vertices[vertex_start + index].uv0[1] = value[1];
     });
+  }
+
+  if (const auto* uv1 = primitive.findAttribute("TEXCOORD_1"); uv1 != primitive.attributes.end()) {
+    fastgltf::iterateAccessorWithIndex<fastgltf::math::fvec2>(gltf, gltf.accessors[uv1->accessorIndex], [&](fastgltf::math::fvec2 value, std::size_t index) {
+      vertices[vertex_start + index].uv1[0] = value[0];
+      vertices[vertex_start + index].uv1[1] = value[1];
+    });
+  }
+
+  // Normalized integer and float colors both come out as floats; a three-component accessor has no alpha, so it stays opaque.
+  if (const auto* color = primitive.findAttribute("COLOR_0"); color != primitive.attributes.end()) {
+    const auto& accessor = gltf.accessors[color->accessorIndex];
+
+    if (accessor.type == fastgltf::AccessorType::Vec3) {
+      fastgltf::iterateAccessorWithIndex<fastgltf::math::fvec3>(gltf, accessor, [&](fastgltf::math::fvec3 value, std::size_t index) {
+        vertices[vertex_start + index].color = math::color{value[0], value[1], value[2], 1.0f};
+      });
+    } else {
+      fastgltf::iterateAccessorWithIndex<fastgltf::math::fvec4>(gltf, accessor, [&](fastgltf::math::fvec4 value, std::size_t index) {
+        vertices[vertex_start + index].color = math::color{value[0], value[1], value[2], value[3]};
+      });
+    }
   }
 
   return primitive_attributes{has_normal, has_tangent};
@@ -342,8 +364,8 @@ auto asset_cooker::generate_tangents(std::vector<vertex>& vertices, const std::v
     const auto edge1 = v1.position - v0.position;
     const auto edge2 = v2.position - v0.position;
 
-    const auto delta_uv1 = v1.uv - v0.uv;
-    const auto delta_uv2 = v2.uv - v0.uv;
+    const auto delta_uv1 = v1.uv0 - v0.uv0;
+    const auto delta_uv2 = v2.uv0 - v0.uv0;
 
     const auto denom = delta_uv1.x() * delta_uv2.y() - delta_uv2.x() * delta_uv1.y();
     const auto f = (std::abs(denom) > 1e-8f) ? (1.0f / denom) : 0.0f;

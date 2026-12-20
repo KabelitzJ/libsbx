@@ -30,6 +30,15 @@ class upload_context : public utility::noncopyable {
 
 public:
 
+  /** @brief One prebuilt mip level inside the pixel data given to stage_image. */
+  struct image_level {
+    /** @brief Byte offset of the level's data from the start of the pixel data. */
+    std::uint64_t offset;
+    /** @brief The level's size in texels, max(base >> level, 1). */
+    std::uint32_t width;
+    std::uint32_t height;
+  }; // struct image_level
+
   upload_context() = default;
 
   ~upload_context() = default;
@@ -44,6 +53,19 @@ public:
    * @param final_layout The layout the destination image should be transitioned to after the copy.
    */
   auto stage_image(image_handle destination, std::span<const std::byte> pixels, image_layout final_layout = image_layout::shader_read_only_optimal) -> void;
+
+  /**
+   * @brief Queues @p pixels holding every mip level of @p destination, ending in @p final_layout.
+   *
+   * Nothing is generated: block-compressed images cannot be blitted into, so the caller supplies the whole chain.
+   * @p destination must have `image_usage::transfer_destination` and exactly @p levels.size() mip levels.
+   *
+   * @param destination The destination image.
+   * @param pixels The data of every level.
+   * @param levels Where each level, from mip 0 down, starts in @p pixels and how large it is.
+   * @param final_layout The layout the destination image should be transitioned to after the copy.
+   */
+  auto stage_image(image_handle destination, std::span<const std::byte> pixels, std::span<const image_level> levels, image_layout final_layout = image_layout::shader_read_only_optimal) -> void;
 
   /**
    * @brief Queues @p data to be copied into @p destination at @p destination_offset.
@@ -88,6 +110,8 @@ private:
     std::uint32_t array_layers;
     VkImageAspectFlags aspect;
     image_layout final_layout;
+    // Empty: copy mip 0 and generate the rest.
+    std::vector<image_level> levels;
   }; // struct pending_image
 
   struct pending_buffer {

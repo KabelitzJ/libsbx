@@ -33,14 +33,14 @@
 
 namespace sbx::assets {
 
-inline constexpr auto texture_cook_version = std::uint32_t{1u};
+inline constexpr auto texture_cook_version = std::uint32_t{2u}; // 2: block-compressed levels, mips cooked on the CPU
 inline constexpr auto font_cook_version = std::uint32_t{2u};
 inline constexpr auto audio_clip_cook_version = std::uint32_t{2u}; // 2: surround layouts kept instead of downmixed to mono
-inline constexpr auto environment_cook_version = std::uint32_t{1u};
-inline constexpr auto material_cook_version = std::uint32_t{7u};
+inline constexpr auto environment_cook_version = std::uint32_t{2u};
+inline constexpr auto material_cook_version = std::uint32_t{9u};
 inline constexpr auto skeleton_cook_version = std::uint32_t{1u};
 inline constexpr auto animation_cook_version = std::uint32_t{2u}; // 2: a model's node hierarchy cooks clips too
-inline constexpr auto mesh_cook_version = std::uint32_t{12u}; // 12: skinned LODs simplified with joint-aware attributes
+inline constexpr auto mesh_cook_version = std::uint32_t{13u}; // 13: COLOR_0 and TEXCOORD_1 kept in the vertices
 
 // A mesh cook also emits its materials, skeleton and animation clips, so its freshness depends on all four cookers.
 inline constexpr auto mesh_cooker_version = mesh_cook_version * 1000000u + material_cook_version * 10000u + skeleton_cook_version * 100u + animation_cook_version;
@@ -93,11 +93,42 @@ struct model_hierarchy {
   std::vector<model_clip> clips{};
 }; // struct model_hierarchy
 
+/** @brief How the texels of a cooked texture are stored. The GPU format follows from it and the sRGB or linear view the loader asks for. */
+enum class texture_codec : std::uint32_t {
+  rgba8 = 0u, // 4 bytes per texel, one level, mips generated on the GPU
+  bc1 = 1u,   // 8 bytes per 4x4 block
+  bc5 = 2u,   // 16 bytes per 4x4 block, red and green
+  bc7 = 3u    // 16 bytes per 4x4 block
+}; // enum class texture_codec
+
+/** @brief Where one mip level sits in a cooked texture's pixel data. */
+struct texture_level {
+  std::uint64_t offset;
+  std::uint64_t size;
+  std::uint32_t width;
+  std::uint32_t height;
+}; // struct texture_level
+
+/**
+ * @brief Where every mip level of a texture lies in its pixel data, largest first, packed one after the other.
+ *
+ * @param codec How the texels are stored.
+ * @param width Base level width in texels.
+ * @param height Base level height in texels.
+ * @param level_count How many levels there are; each is max(size >> level, 1).
+ *
+ * @return One entry per level. A block-compressed level takes whole 4x4 blocks, so a level smaller than a block still takes one.
+ */
+[[nodiscard]] auto texture_level_layout(texture_codec codec, std::uint32_t width, std::uint32_t height, std::uint32_t level_count) -> std::vector<texture_level>;
+
 /** @brief Decoded, GPU-independent pixel data. */
 struct pixel_data {
   std::vector<std::byte> pixels;
   std::uint32_t width{0u};
   std::uint32_t height{0u};
+  // Textures only. Every level is in pixels, described by texture_level_layout.
+  texture_codec codec{texture_codec::rgba8};
+  std::uint32_t level_count{1u};
 }; // struct pixel_data
 
 /** @brief A cooked SDF font atlas and glyph table. */
@@ -172,12 +203,16 @@ struct material_description {
   bool is_double_sided{false};
   bool casts_shadow{true};
   bool receives_shadow{true};
+  bool use_vertex_color{false};
+  material_uv1_slots uv1_slots{};
   std::float_t normal_scale{1.0f};
   std::float_t occlusion_strength{1.0f};
   std::float_t emissive_strength{1.0f};
   std::float_t ior{1.5f};
-  math::vector2 uv_tiling{1.0f, 1.0f};
-  math::vector2 uv_offset{0.0f, 0.0f};
+  math::vector2 uv0_tiling{1.0f, 1.0f};
+  math::vector2 uv0_offset{0.0f, 0.0f};
+  math::vector2 uv1_tiling{1.0f, 1.0f};
+  math::vector2 uv1_offset{0.0f, 0.0f};
 
   // Assets-relative paths (empty = no slot), not uuids: these are parsed off the main thread, and asset_residency resolves them when finalizing.
   std::string albedo{};
@@ -557,7 +592,7 @@ private:
 
   static auto _cook_texture(const std::filesystem::path& source, const std::filesystem::path& cooked, const texture_import_settings& settings) -> bool;
 
-  static auto _load_cooked_texture(const std::filesystem::path& cooked, std::vector<std::byte>& pixels, std::uint32_t& width, std::uint32_t& height) -> bool;
+  static auto _load_cooked_texture(const std::filesystem::path& cooked, pixel_data& data) -> bool;
 
   static auto _cook_environment_map(const std::filesystem::path& source, const std::filesystem::path& cooked) -> bool;
 

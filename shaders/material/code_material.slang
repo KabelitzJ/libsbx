@@ -24,11 +24,13 @@
 // file does.
 
 struct material_context {
-  // World position/normal/tangent, raw uv, frame data, material/sampler indices.
+  // World position/normal/tangent, raw uv and uv1, frame data, material/sampler indices.
   lighting_input lighting;
   material_data material;
-  // lighting.uv with the material's uv_tiling/uv_offset applied.
+  // lighting.uv with the material's uv0_tiling/uv0_offset applied.
   float2 uv;
+  // lighting.uv1 with the material's uv1_tiling/uv1_offset applied.
+  float2 uv1;
 }; // struct material_context
 
 // geometry_common.slang's vertex_output/fragment_input plus the vertex colour.
@@ -39,6 +41,7 @@ struct code_vertex_output {
   [[vk::location(3)]] float4 tangent : TANGENT;
   [[vk::location(4)]] float4 color : COLOR;
   [[vk::location(5)]] nointerpolation float lod_fade : LOD_FADE;
+  [[vk::location(6)]] float2 uv1 : TEXCOORD1;
   float4 sv_position : SV_Position;
 }; // struct code_vertex_output
 
@@ -49,6 +52,7 @@ struct code_fragment_input {
   [[vk::location(3)]] float4 tangent : TANGENT;
   [[vk::location(4)]] float4 color : COLOR;
   [[vk::location(5)]] nointerpolation float lod_fade : LOD_FADE;
+  [[vk::location(6)]] float2 uv1 : TEXCOORD1;
   float4 sv_position : SV_Position;
   bool is_front_face : SV_IsFrontFace;
 }; // struct code_fragment_input
@@ -66,8 +70,11 @@ code_vertex_output vertex_main(vertex_input input) {
   output.position = world_position.xyz;
   output.normal = normalize(mul(instance.normal, float4(v.normal, 0.0)).xyz);
   output.tangent = float4(normalize(mul(instance.normal, float4(v.tangent.xyz, 0.0)).xyz), v.tangent.w);
-  output.uv = v.uv;
-  output.color = v.color * instance.color;
+  output.uv = v.uv0;
+  output.uv1 = v.uv1;
+  // The mesh's vertex color is often baked data rather than a tint, so only a material that asks for it gets it.
+  bool use_vertex_color = (frame_data.materials[push.material_index].flags & material_flags::use_vertex_color) != 0u;
+  output.color = (use_vertex_color ? v.color : float4(1.0, 1.0, 1.0, 1.0)) * instance.color;
   output.lod_fade = lod_fade_of(instance);
   output.sv_position = mul(frame_data.projection, mul(frame_data.view, world_position));
 
@@ -96,7 +103,7 @@ depth_vertex_output depth_vertex_main(vertex_input input) {
   float4 world_position = mul(instance.model, float4(v.position, 1.0));
 
   depth_vertex_output output;
-  output.uv = v.uv;
+  output.uv = v.uv0;
   output.lod_fade = lod_fade_of(instance);
 
   if (push.cascade_index == 0xFFFFFFFFu) {
@@ -121,6 +128,7 @@ Policy::Output fragment_main<Policy : shading_policy>(code_fragment_input input)
   context.lighting.position = input.position;
   context.lighting.normal = input.normal;
   context.lighting.uv = input.uv;
+  context.lighting.uv1 = input.uv1;
   context.lighting.tangent = input.tangent;
   context.lighting.color = input.color;
   context.lighting.sv_position = input.sv_position;
@@ -131,6 +139,7 @@ Policy::Output fragment_main<Policy : shading_policy>(code_fragment_input input)
   context.lighting.clamp_sampler_index = push.clamp_sampler_index;
   context.material = push.frame_data->materials[push.material_index];
   context.uv = apply_uv_transform(context.material, input.uv);
+  context.uv1 = apply_uv1_transform(context.material, input.uv1);
 
   shading_input shading_input;
   shading_input.lighting = material_fragment<Policy::receives_shadows>(context);

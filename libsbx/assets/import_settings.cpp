@@ -2,6 +2,8 @@
 // Copyright (c) 2026 Jonas Kabelitz
 #include <libsbx/assets/import_settings.hpp>
 
+#include <algorithm>
+#include <cctype>
 #include <string>
 #include <string_view>
 
@@ -9,9 +11,40 @@
 
 namespace sbx::assets {
 
-auto default_import_settings(asset_type type) -> import_settings {
+auto default_texture_type(const std::filesystem::path& path) -> texture_type {
+  auto stem = path.stem().string();
+
+  std::ranges::transform(stem, stem.begin(), [](unsigned char character) { return static_cast<char>(std::tolower(character)); });
+
+  const auto separator = stem.find_last_of("_- .");
+  const auto word = std::string_view{stem}.substr(separator == std::string::npos ? 0u : separator + 1u);
+
+  if (word == "normal" || word == "n" || word == "nrm") {
+    return texture_type::normal_map;
+  }
+
+  if (word == "orm" || word == "mro" || word == "roughness" || word == "metallic" || word == "ao" || word == "occlusion" || word == "height" || word == "mask") {
+    return texture_type::data;
+  }
+
+  return texture_type::color;
+}
+
+auto resolved_compression(const texture_import_settings& settings) noexcept -> texture_compression {
+  if (settings.compression != texture_compression::automatic) {
+    return settings.compression;
+  }
+
+  return settings.type == texture_type::normal_map ? texture_compression::bc5 : texture_compression::bc7;
+}
+
+auto default_import_settings(asset_type type, const std::filesystem::path& path) -> import_settings {
   switch (type) {
-    case asset_type::texture: return texture_import_settings{};
+    case asset_type::texture: {
+      auto texture = texture_import_settings{};
+      texture.type = default_texture_type(path);
+      return texture;
+    }
     case asset_type::mesh: return mesh_import_options{};
     case asset_type::font: return font_import_settings{};
     case asset_type::audio_clip: return audio_clip_import_settings{};
@@ -19,8 +52,8 @@ auto default_import_settings(asset_type type) -> import_settings {
   }
 }
 
-auto decode_import_settings(asset_type type, const YAML::Node& node) -> import_settings {
-  auto settings = default_import_settings(type);
+auto decode_import_settings(asset_type type, const YAML::Node& node, const std::filesystem::path& path) -> import_settings {
+  auto settings = default_import_settings(type, path);
 
   if (!node || !node.IsMap()) {
     return settings;
@@ -30,6 +63,10 @@ auto decode_import_settings(asset_type type, const YAML::Node& node) -> import_s
     texture->generate_mipmaps = node["generate_mipmaps"].as<bool>(texture->generate_mipmaps);
     texture->max_size = node["max_size"].as<std::uint32_t>(texture->max_size);
     texture->flip_y = node["flip_y"].as<bool>(texture->flip_y);
+    texture->type = reflection::from_string<texture_type>(node["type"].as<std::string>("")).value_or(texture->type);
+    texture->compression = reflection::from_string<texture_compression>(node["compression"].as<std::string>("")).value_or(texture->compression);
+    texture->quality = reflection::from_string<texture_quality>(node["quality"].as<std::string>("")).value_or(texture->quality);
+    texture->preserve_alpha_coverage = node["preserve_alpha_coverage"].as<bool>(texture->preserve_alpha_coverage);
   } else if (auto* mesh = std::get_if<mesh_import_options>(&settings)) {
     mesh->extract_materials = node["extract_materials"].as<bool>(mesh->extract_materials);
     mesh->import_skeleton = node["import_skeleton"].as<bool>(mesh->import_skeleton);
@@ -87,6 +124,10 @@ auto encode_import_settings(const import_settings& settings) -> YAML::Node {
     node["generate_mipmaps"] = texture->generate_mipmaps;
     node["max_size"] = texture->max_size;
     node["flip_y"] = texture->flip_y;
+    node["type"] = std::string{reflection::to_string(texture->type)};
+    node["compression"] = std::string{reflection::to_string(texture->compression)};
+    node["quality"] = std::string{reflection::to_string(texture->quality)};
+    node["preserve_alpha_coverage"] = texture->preserve_alpha_coverage;
   } else if (const auto* mesh = std::get_if<mesh_import_options>(&settings)) {
     node["extract_materials"] = mesh->extract_materials;
     node["import_skeleton"] = mesh->import_skeleton;

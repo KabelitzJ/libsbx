@@ -99,18 +99,30 @@ auto inspector_panel::_draw_material_properties(editor_state& state, const asset
   changed |= ImGui::Checkbox("Double Sided", &_material_edit.is_double_sided);
   changed |= ImGui::Checkbox("Casts Shadow", &_material_edit.casts_shadow);
   changed |= ImGui::Checkbox("Receives Shadow", &_material_edit.receives_shadow);
+  changed |= ImGui::Checkbox("Use Vertex Color", &_material_edit.use_vertex_color);
 
-  auto uv_tiling = std::array<std::float_t, 2u>{_material_edit.uv_tiling.x(), _material_edit.uv_tiling.y()};
-  if (draw_vector2_control("UV Tiling", uv_tiling, 1.0f, 0.01f).changed) {
-    _material_edit.uv_tiling = sbx::math::vector2{uv_tiling[0], uv_tiling[1]};
-    changed = true;
+  if (ImGui::IsItemHovered()) {
+    ImGui::SetTooltip("Multiplies the mesh's vertex colour (glTF COLOR_0) into the albedo. Leave it off when the colour is baked data such as occlusion or wind weights.");
   }
 
-  auto uv_offset = std::array<std::float_t, 2u>{_material_edit.uv_offset.x(), _material_edit.uv_offset.y()};
-  if (draw_vector2_control("UV Offset", uv_offset, 0.0f, 0.01f).changed) {
-    _material_edit.uv_offset = sbx::math::vector2{uv_offset[0], uv_offset[1]};
-    changed = true;
-  }
+  const auto uv_controls = [&changed](const char* tiling_label, const char* offset_label, sbx::math::vector2& tiling, sbx::math::vector2& offset) {
+    auto tiling_values = std::array<std::float_t, 2u>{tiling.x(), tiling.y()};
+
+    if (draw_vector2_control(tiling_label, tiling_values, 1.0f, 0.01f).changed) {
+      tiling = sbx::math::vector2{tiling_values[0], tiling_values[1]};
+      changed = true;
+    }
+
+    auto offset_values = std::array<std::float_t, 2u>{offset.x(), offset.y()};
+
+    if (draw_vector2_control(offset_label, offset_values, 0.0f, 0.01f).changed) {
+      offset = sbx::math::vector2{offset_values[0], offset_values[1]};
+      changed = true;
+    }
+  };
+
+  uv_controls("UV0 Tiling", "UV0 Offset", _material_edit.uv0_tiling, _material_edit.uv0_offset);
+  uv_controls("UV1 Tiling", "UV1 Offset", _material_edit.uv1_tiling, _material_edit.uv1_offset);
 
   if (is_custom) {
     ImGui::SeparatorText("Shader");
@@ -233,19 +245,31 @@ auto inspector_panel::_draw_material_properties(editor_state& state, const asset
 
     ImGui::SeparatorText("Textures");
 
-    const auto texture_row = [&](const char* label, const char* popup_id, sbx::assets::texture2d_handle& slot, sbx::graphics::format format) {
+    const auto texture_row = [&](const char* label, const char* popup_id, sbx::assets::texture2d_handle& slot, sbx::graphics::format format, bool& uses_uv1) {
       changed |= draw_property_row(label, [&] { return draw_texture_picker(state, popup_id, slot, format); });
+
+      const auto uv_label = fmt::format("{} UV Set", label);
+      const auto combo_id = fmt::format("##{}_uv_set", popup_id);
+
+      changed |= draw_property_row(uv_label.c_str(), [&] {
+        auto index = uses_uv1 ? 1 : 0;
+        const auto edited = ImGui::Combo(combo_id.c_str(), &index, "UV0\0UV1\0");
+        uses_uv1 = index == 1;
+        return edited;
+      });
     };
 
-    texture_row("Albedo", "##albedo_picker", _material_edit.albedo, sbx::graphics::format::r8g8b8a8_srgb);
+    auto& uv1_slots = _material_edit.uv1_slots;
+
+    texture_row("Albedo", "##albedo_picker", _material_edit.albedo, sbx::graphics::format::r8g8b8a8_srgb, uv1_slots.albedo);
 
     if (is_pbr) {
-      texture_row("Normal", "##normal_picker", _material_edit.normal, sbx::graphics::format::r8g8b8a8_unorm);
-      texture_row("Metallic/Roughness", "##metallic_roughness_picker", _material_edit.metallic_roughness, sbx::graphics::format::r8g8b8a8_unorm);
-      texture_row("Occlusion", "##occlusion_picker", _material_edit.occlusion, sbx::graphics::format::r8g8b8a8_unorm);
+      texture_row("Normal", "##normal_picker", _material_edit.normal, sbx::graphics::format::r8g8b8a8_unorm, uv1_slots.normal);
+      texture_row("Metallic/Roughness", "##metallic_roughness_picker", _material_edit.metallic_roughness, sbx::graphics::format::r8g8b8a8_unorm, uv1_slots.metallic_roughness);
+      texture_row("Occlusion", "##occlusion_picker", _material_edit.occlusion, sbx::graphics::format::r8g8b8a8_unorm, uv1_slots.occlusion);
     }
 
-    texture_row("Emissive", "##emissive_picker", _material_edit.emissive, sbx::graphics::format::r8g8b8a8_srgb);
+    texture_row("Emissive", "##emissive_picker", _material_edit.emissive, sbx::graphics::format::r8g8b8a8_srgb, uv1_slots.emissive);
   }
 
   if (changed) {

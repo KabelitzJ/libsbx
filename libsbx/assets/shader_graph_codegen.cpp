@@ -28,8 +28,13 @@ static auto codegen_context_of(shader_node_type type) -> std::optional<codegen_c
     case shader_node_type::input_vertex_position:
     case shader_node_type::input_vertex_normal:
     case shader_node_type::input_vertex_tangent:
+    case shader_node_type::input_vertex_color:
+    case shader_node_type::input_vertex_uv1:
+    case shader_node_type::input_instance_position:
+    case shader_node_type::world_to_object_direction:
       return codegen_context::vertex;
     case shader_node_type::input_uv:
+    case shader_node_type::input_uv1:
     case shader_node_type::input_normal:
     case shader_node_type::input_view_dir:
     // Unconnected Normal/View Dir default to fragment_main's `n`/`view_dir` locals.
@@ -331,12 +336,22 @@ private:
   [[nodiscard]] auto _emit(const shader_graph_node& node, std::uint32_t output_pin, const std::vector<emitted_value>& inputs) -> emitted_value {
     switch (node.type) {
       case shader_node_type::input_uv: return {"uv", "float2"};
+      case shader_node_type::input_uv1: return {"uv1", "float2"};
       case shader_node_type::input_normal: return {"n", "float3"};
       case shader_node_type::input_view_dir: return {"view_dir", "float3"};
       case shader_node_type::input_world_position: return {"world_position", "float3"};
       case shader_node_type::input_vertex_position: return {"v.position", "float3"};
       case shader_node_type::input_vertex_normal: return {"v.normal", "float3"};
       case shader_node_type::input_vertex_tangent: return {"v.tangent.xyz", "float3"};
+      case shader_node_type::input_vertex_color: return {"v.color", "float4"};
+      case shader_node_type::input_vertex_uv1: return {"apply_uv1_transform(material, v.uv1)", "float2"};
+      case shader_node_type::input_instance_position: return {"mul(instance.model, float4(0.0, 0.0, 0.0, 1.0)).xyz", "float3"};
+      case shader_node_type::wind_direction: return {"push.frame_data->wind.xyz", "float3"};
+      case shader_node_type::wind_speed: return {"push.frame_data->wind.w", "float"};
+      case shader_node_type::wind_turbulence: return {"push.frame_data->wind_gust.x", "float"};
+      case shader_node_type::wind_gust_frequency: return {"push.frame_data->wind_gust.y", "float"};
+      case shader_node_type::unpack_normal: return {fmt::format("unpack_tangent_normal({})", inputs[0].expression), "float3"};
+      case shader_node_type::world_to_object_direction: return {fmt::format("mul(float4({}, 0.0), instance.normal).xyz", inputs[0].expression), "float3"};
 
       case shader_node_type::camera_position: return {"push.frame_data->camera_position.xyz", "float3"};
 
@@ -432,7 +447,7 @@ private:
         // All 5 output pins swizzle one shared sample, emitted the first time any pin is visited, so wiring RGB and A doesn't sample twice.
         // Unconnected Texture samples the node's inline texture, through a hidden slot asset_residency fills from the graph.
         const auto texture_index = inputs[1].expression.empty() ? fmt::format("material.generic_textures[{}]", _inline_texture_slot_of.at(node.id)) : inputs[1].expression;
-        const auto default_uv = _context == codegen_context::fragment ? std::string{"uv"} : std::string{"v.uv"};
+        const auto default_uv = _context == codegen_context::fragment ? std::string{"uv"} : std::string{"v.uv0"};
         const auto& uv = inputs[0].expression.empty() ? default_uv : inputs[0].expression;
 
         const auto cached = _texture_sample_variable.find(node.id);
@@ -548,7 +563,7 @@ private:
       }
 
       case shader_node_type::simple_noise: {
-        const auto default_uv = _context == codegen_context::fragment ? std::string{"uv"} : std::string{"v.uv"};
+        const auto default_uv = _context == codegen_context::fragment ? std::string{"uv"} : std::string{"v.uv0"};
         const auto& uv = inputs[0].expression.empty() ? default_uv : inputs[0].expression;
         const auto scale = inputs[1].expression.empty() ? std::string{"500.0"} : inputs[1].expression;
         return {fmt::format("shader_graph_simple_noise({}, {})", uv, scale), "float"};
@@ -556,7 +571,7 @@ private:
 
       case shader_node_type::voronoi: {
         // Out and Cells each repeat the 9-tap search if both are wired; rare enough not to matter.
-        const auto default_uv = _context == codegen_context::fragment ? std::string{"uv"} : std::string{"v.uv"};
+        const auto default_uv = _context == codegen_context::fragment ? std::string{"uv"} : std::string{"v.uv0"};
         const auto& uv = inputs[0].expression.empty() ? default_uv : inputs[0].expression;
         const auto angle_offset = inputs[1].expression.empty() ? std::string{"2.0"} : inputs[1].expression;
         const auto cell_density = inputs[2].expression.empty() ? std::string{"5.0"} : inputs[2].expression;
@@ -620,7 +635,7 @@ private:
 // `material_declaration` declares the `material` local differently for the real path and the preview.
 static auto emit_vertex_component(const shader_graph_node* vertex_node, std::uint32_t pin, shader_graph_codegen_walker& walker, const std::string& fn_name, const std::string& default_expression, const std::string& material_declaration) -> std::expected<std::string, std::string> {
   if (vertex_node == nullptr) {
-    return fmt::format("float3 {}(vertex v) {{\n  return {};\n}}\n", fn_name, default_expression);
+    return fmt::format("float3 {}(vertex v, transform_data instance) {{\n  return {};\n}}\n", fn_name, default_expression);
   }
 
   const auto value = walker.visit_pin(vertex_node->id, pin);
@@ -630,12 +645,12 @@ static auto emit_vertex_component(const shader_graph_node* vertex_node, std::uin
   }
 
   if (!value) {
-    return fmt::format("float3 {}(vertex v) {{\n  return {};\n}}\n", fn_name, default_expression);
+    return fmt::format("float3 {}(vertex v, transform_data instance) {{\n  return {};\n}}\n", fn_name, default_expression);
   }
 
   // Position/Normal/Tangent are fixed float3; only a float4 source needs its alpha dropped.
   return fmt::format(
-    "float3 {}(vertex v) {{\n"
+    "float3 {}(vertex v, transform_data instance) {{\n"
     "{}"
     "{}"
     "  return {};\n"
@@ -819,9 +834,9 @@ auto generate_shader_graph_source(const std::string& graph_name, const shader_gr
     "\n"
     "  transform_data instance = push.transforms[push.transform_offset + input.instance_id];\n"
     "\n"
-    "  float3 object_position = graph_vertex_position(v);\n"
-    "  float3 object_normal = graph_vertex_normal(v);\n"
-    "  float3 object_tangent = graph_vertex_tangent(v);\n"
+    "  float3 object_position = graph_vertex_position(v, instance);\n"
+    "  float3 object_normal = graph_vertex_normal(v, instance);\n"
+    "  float3 object_tangent = graph_vertex_tangent(v, instance);\n"
     "\n"
     "  float4 world_position = mul(instance.model, float4(object_position, 1.0));\n"
     "\n"
@@ -829,7 +844,8 @@ auto generate_shader_graph_source(const std::string& graph_name, const shader_gr
     "  output.position = world_position.xyz;\n"
     "  output.normal = normalize(mul(instance.normal, float4(object_normal, 0.0)).xyz);\n"
     "  output.tangent = float4(normalize(mul(instance.normal, float4(object_tangent, 0.0)).xyz), v.tangent.w);\n"
-    "  output.uv = v.uv;\n"
+    "  output.uv = v.uv0;\n"
+    "  output.uv1 = v.uv1;\n"
     "  output.lod_fade = lod_fade_of(instance);\n"
     "  output.sv_position = mul(frame_data.projection, mul(frame_data.view, world_position));\n"
     "\n"
@@ -841,12 +857,14 @@ auto generate_shader_graph_source(const std::string& graph_name, const shader_gr
     // `n`/`view_dir` are placeholders; fine for alpha driven by textures or constants.
     "struct depth_vertex_output {{\n"
     "  float2 uv : TEXCOORD;\n"
+    "  float2 uv1 : TEXCOORD1;\n"
     "  nointerpolation float lod_fade : LOD_FADE;\n"
     "  float4 sv_position : SV_Position;\n"
     "}}; // struct depth_vertex_output\n"
     "\n"
     "struct depth_fragment_input {{\n"
     "  float2 uv : TEXCOORD;\n"
+    "  float2 uv1 : TEXCOORD1;\n"
     "  nointerpolation float lod_fade : LOD_FADE;\n"
     "  float4 sv_position : SV_Position;\n"
     "}}; // struct depth_fragment_input\n"
@@ -858,10 +876,11 @@ auto generate_shader_graph_source(const std::string& graph_name, const shader_gr
     "\n"
     "  transform_data instance = push.transforms[push.transform_offset + input.instance_id];\n"
     "\n"
-    "  float4 world_position = mul(instance.model, float4(graph_vertex_position(v), 1.0));\n"
+    "  float4 world_position = mul(instance.model, float4(graph_vertex_position(v, instance), 1.0));\n"
     "\n"
     "  depth_vertex_output output;\n"
-    "  output.uv = v.uv;\n"
+    "  output.uv = v.uv0;\n"
+    "  output.uv1 = v.uv1;\n"
     "  output.lod_fade = lod_fade_of(instance);\n"
     "\n"
     // depth_pre_pass uses camera space, the shadow passes their shadow view's light-space view-projection; cascade_index 0xFFFFFFFF marks the depth pre-pass.
@@ -881,6 +900,7 @@ auto generate_shader_graph_source(const std::string& graph_name, const shader_gr
     "  material_data material = push.frame_data->materials[push.material_index];\n"
     "\n"
     "  float2 uv = apply_uv_transform(material, input.uv);\n"
+    "  float2 uv1 = apply_uv1_transform(material, input.uv1);\n"
     "  float3 n = float3(0.0, 0.0, 1.0);\n"
     "  float3 view_dir = float3(0.0, 0.0, 1.0);\n"
     "  float3 world_position = float3(0.0, 0.0, 0.0);\n" // depth_fragment_input carries no real position -- same dummy-fallback reasoning as n/view_dir above
@@ -898,6 +918,7 @@ auto generate_shader_graph_source(const std::string& graph_name, const shader_gr
     "  material_data material = push.frame_data->materials[push.material_index];\n"
     "\n"
     "  float2 uv = apply_uv_transform(material, input.uv);\n"
+    "  float2 uv1 = apply_uv1_transform(material, input.uv1);\n"
     "  float3 n = normalize(lighting_input.normal);\n"
     "  if (!lighting_input.is_front_face) n = -n;\n" // match evaluate_lit_surface, or back faces of double-sided materials see n facing away (Fresnel = 1)
     "  float3 view_dir = normalize(lighting_input.frame_data.camera_position.xyz - lighting_input.position);\n"
@@ -1071,6 +1092,7 @@ auto generate_shader_graph_preview_source(const std::string& graph_name, const s
     "  [[vk::location(1)]] float3 normal : NORMAL;\n"
     "  [[vk::location(2)]] float2 uv : TEXCOORD;\n"
     "  [[vk::location(3)]] float4 tangent : TANGENT;\n"
+    "  [[vk::location(4)]] float2 uv1 : TEXCOORD1;\n"
     "  float4 sv_position : SV_Position;\n"
     "}}; // struct vertex_output\n"
     "\n"
@@ -1078,15 +1100,23 @@ auto generate_shader_graph_preview_source(const std::string& graph_name, const s
     "vertex_output vertex_main(vertex_input input) {{\n"
     "  vertex v = push.vertices[input.vertex_id];\n"
     "\n"
-    "  float3 object_position = graph_vertex_position(v);\n"
-    "  float3 object_normal = graph_vertex_normal(v);\n"
-    "  float3 object_tangent = graph_vertex_tangent(v);\n"
+    // The preview mesh sits at the origin, unscaled.
+    "  transform_data instance;\n"
+    "  instance.model = float4x4(1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0);\n"
+    "  instance.normal = instance.model;\n"
+    "  instance.color = float4(1.0, 1.0, 1.0, 1.0);\n"
+    "  instance.custom_data = float4(0.0, 0.0, 0.0, 0.0);\n"
+    "\n"
+    "  float3 object_position = graph_vertex_position(v, instance);\n"
+    "  float3 object_normal = graph_vertex_normal(v, instance);\n"
+    "  float3 object_tangent = graph_vertex_tangent(v, instance);\n"
     "\n"
     "  vertex_output output;\n"
     "  output.position = object_position;\n" // preview mesh sits at the origin, unscaled -- no model matrix needed
     "  output.normal = normalize(object_normal);\n"
     "  output.tangent = float4(normalize(object_tangent), v.tangent.w);\n"
-    "  output.uv = v.uv;\n"
+    "  output.uv = v.uv0;\n"
+    "  output.uv1 = v.uv1;\n"
     "  output.sv_position = mul(push.model_view_projection, float4(object_position, 1.0));\n"
     "\n"
     "  return output;\n"
@@ -1097,6 +1127,7 @@ auto generate_shader_graph_preview_source(const std::string& graph_name, const s
     "  [[vk::location(1)]] float3 normal : NORMAL;\n"
     "  [[vk::location(2)]] float2 uv : TEXCOORD;\n"
     "  [[vk::location(3)]] float4 tangent : TANGENT;\n"
+    "  [[vk::location(4)]] float2 uv1 : TEXCOORD1;\n"
     "  float4 sv_position : SV_Position;\n"
     "}}; // struct fragment_input\n"
     "\n"
@@ -1105,6 +1136,7 @@ auto generate_shader_graph_preview_source(const std::string& graph_name, const s
     "  material_data material = *push.material;\n"
     "\n"
     "  float2 uv = apply_uv_transform(material, input.uv);\n"
+    "  float2 uv1 = apply_uv1_transform(material, input.uv1);\n"
     "  float3 n = normalize(input.normal);\n"
     "  float3 view_dir = normalize(push.camera_position.xyz - input.position);\n"
     "  float3 world_position = input.position;\n" // preview mesh sits at the origin unscaled -- object position doubles as "world" position here
@@ -1186,6 +1218,7 @@ auto generate_node_preview_source(const std::string& graph_name, const shader_gr
     "float4 fragment_main(fragment_input input) : SV_Target0 {{\n"
     "  material_data material = *push.material;\n"
     "  float2 uv = input.uv;\n"
+    "  float2 uv1 = input.uv;\n"
     "  float3 n = float3(0.0, 0.0, 1.0);\n"
     "  float3 view_dir = float3(0.0, 0.0, 1.0);\n"
     "\n"

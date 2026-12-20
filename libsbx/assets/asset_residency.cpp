@@ -47,6 +47,12 @@ static auto typed_import_settings(asset_manifest& manifest, const math::uuid& id
 
 inline constexpr auto material_flag_masked = std::uint32_t{1u << 0u};
 inline constexpr auto material_flag_receives_shadow = std::uint32_t{1u << 1u};
+inline constexpr auto material_flag_use_vertex_color = std::uint32_t{1u << 2u};
+inline constexpr auto material_flag_albedo_uv1 = std::uint32_t{1u << 3u};
+inline constexpr auto material_flag_normal_uv1 = std::uint32_t{1u << 4u};
+inline constexpr auto material_flag_metallic_roughness_uv1 = std::uint32_t{1u << 5u};
+inline constexpr auto material_flag_occlusion_uv1 = std::uint32_t{1u << 6u};
+inline constexpr auto material_flag_emissive_uv1 = std::uint32_t{1u << 7u};
 
 static auto sanitize_file_name(std::string name) -> std::string {
   for (auto& character : name) {
@@ -1110,12 +1116,16 @@ auto asset_residency::update_material(material_handle& material, const material:
   material->_is_double_sided = create_info.is_double_sided;
   material->_casts_shadow = create_info.casts_shadow;
   material->_receives_shadow = create_info.receives_shadow;
+  material->_use_vertex_color = create_info.use_vertex_color;
+  material->_uv1_slots = create_info.uv1_slots;
   material->_normal_scale = create_info.normal_scale;
   material->_occlusion_strength = create_info.occlusion_strength;
   material->_emissive_strength = create_info.emissive_strength;
   material->_ior = create_info.ior;
-  material->_uv_tiling = create_info.uv_tiling;
-  material->_uv_offset = create_info.uv_offset;
+  material->_uv0_tiling = create_info.uv0_tiling;
+  material->_uv0_offset = create_info.uv0_offset;
+  material->_uv1_tiling = create_info.uv1_tiling;
+  material->_uv1_offset = create_info.uv1_offset;
   material->_albedo = create_info.albedo;
   material->_normal = create_info.normal;
   material->_metallic_roughness = create_info.metallic_roughness;
@@ -1198,12 +1208,20 @@ auto asset_residency::save_material(material_handle& material, const std::filesy
   node["is_double_sided"] = material->is_double_sided();
   node["casts_shadow"] = material->casts_shadow();
   node["receives_shadow"] = material->receives_shadow();
+  node["use_vertex_color"] = material->use_vertex_color();
+  node["uv1_slots"]["albedo"] = material->uv1_slots().albedo;
+  node["uv1_slots"]["normal"] = material->uv1_slots().normal;
+  node["uv1_slots"]["metallic_roughness"] = material->uv1_slots().metallic_roughness;
+  node["uv1_slots"]["occlusion"] = material->uv1_slots().occlusion;
+  node["uv1_slots"]["emissive"] = material->uv1_slots().emissive;
   node["normal_scale"] = material->normal_scale();
   node["occlusion_strength"] = material->occlusion_strength();
   node["emissive_strength"] = material->emissive_strength();
   node["ior"] = material->ior();
-  node["uv_tiling"] = material->uv_tiling();
-  node["uv_offset"] = material->uv_offset();
+  node["uv0_tiling"] = material->uv0_tiling();
+  node["uv0_offset"] = material->uv0_offset();
+  node["uv1_tiling"] = material->uv1_tiling();
+  node["uv1_offset"] = material->uv1_offset();
 
   if (const auto slot = path_of(material->albedo())) {
     node["albedo"] = *slot;
@@ -2293,7 +2311,16 @@ auto asset_residency::_finalize_texture(asset_loader::texture_result& result) ->
     return;
   }
 
-  _pending_textures.push_back(pending_texture_upload{entry->second, std::move(result.data->pixels), result.data->width, result.data->height, request.format, request.settings.generate_mipmaps});
+  const auto codec = result.data->codec;
+  const auto is_srgb = request.format == graphics::format::r8g8b8a8_srgb || request.format == graphics::format::b8g8r8a8_srgb;
+
+  // The same bits serve sRGB and linear reads, so the view format follows what the caller asked for.
+  const auto view_format = codec == texture_codec::bc1 ? (is_srgb ? graphics::format::bc1_rgba_srgb : graphics::format::bc1_rgba_unorm)
+    : codec == texture_codec::bc5 ? graphics::format::bc5_unorm
+    : codec == texture_codec::bc7 ? (is_srgb ? graphics::format::bc7_srgb : graphics::format::bc7_unorm)
+    : request.format;
+
+  _pending_textures.push_back(pending_texture_upload{entry->second, std::move(result.data->pixels), result.data->width, result.data->height, view_format, request.settings.generate_mipmaps, codec, result.data->level_count});
 
   // Means decoded and queued, not uploaded; that's is_resident().
   entry->second->_bump_generation();
@@ -2568,12 +2595,16 @@ auto asset_residency::_finalize_material(asset_loader::material_result& result) 
   info.is_double_sided = description.is_double_sided;
   info.casts_shadow = description.casts_shadow;
   info.receives_shadow = description.receives_shadow;
+  info.use_vertex_color = description.use_vertex_color;
+  info.uv1_slots = description.uv1_slots;
   info.normal_scale = description.normal_scale;
   info.occlusion_strength = description.occlusion_strength;
   info.emissive_strength = description.emissive_strength;
   info.ior = description.ior;
-  info.uv_tiling = description.uv_tiling;
-  info.uv_offset = description.uv_offset;
+  info.uv0_tiling = description.uv0_tiling;
+  info.uv0_offset = description.uv0_offset;
+  info.uv1_tiling = description.uv1_tiling;
+  info.uv1_offset = description.uv1_offset;
 
   const auto load_slot = [this](const std::string& path, graphics::format format) -> texture2d_handle {
     return path.empty() ? texture2d_handle{} : load_texture(std::filesystem::path{path}, format);
@@ -2984,7 +3015,8 @@ auto asset_residency::process_uploads(std::uint64_t frame_index) -> void {
   }
 
   for (auto& request : pending_textures) {
-    const auto mip_levels = request.mipmapped ? graphics::image::mip_levels_for(math::vector3u{request.width, request.height, 1u}) : 1u;
+    const auto is_prebuilt = request.codec != texture_codec::rgba8;
+    const auto mip_levels = is_prebuilt ? request.level_count : request.mipmapped ? graphics::image::mip_levels_for(math::vector3u{request.width, request.height, 1u}) : 1u;
 
     const auto handle = registry.emplace<graphics::image>(graphics::image::create_info{
       .extent = math::vector3u{request.width, request.height, 1u},
@@ -2996,7 +3028,17 @@ auto asset_residency::process_uploads(std::uint64_t frame_index) -> void {
 
     const auto bytes = std::span<const std::byte>{request.pixels.data(), request.pixels.size()};
 
-    upload_context.stage_image(handle, bytes, graphics::image_layout::shader_read_only_optimal);
+    if (is_prebuilt) {
+      auto levels = std::vector<graphics::upload_context::image_level>{};
+
+      for (const auto& level : texture_level_layout(request.codec, request.width, request.height, request.level_count)) {
+        levels.push_back(graphics::upload_context::image_level{level.offset, level.width, level.height});
+      }
+
+      upload_context.stage_image(handle, bytes, levels, graphics::image_layout::shader_read_only_optimal);
+    } else {
+      upload_context.stage_image(handle, bytes, graphics::image_layout::shader_read_only_optimal);
+    }
 
     // Main-thread readers look these up under _mutex.
     auto lock = std::lock_guard{_mutex};
@@ -3313,13 +3355,15 @@ auto asset_residency::_material_data_of(const material& material) const -> mater
   data.metallic_factor = material.metallic_factor();
   data.roughness_factor = material.roughness_factor();
   data.alpha_cutoff = material.alpha_cutoff();
-  data.flags = ((material.alpha() == alpha_mode::mask) ? material_flag_masked : 0u) | (material.receives_shadow() ? material_flag_receives_shadow : 0u);
+  data.flags = ((material.alpha() == alpha_mode::mask) ? material_flag_masked : 0u) | (material.receives_shadow() ? material_flag_receives_shadow : 0u) | (material.use_vertex_color() ? material_flag_use_vertex_color : 0u) | (material.uv1_slots().albedo ? material_flag_albedo_uv1 : 0u) | (material.uv1_slots().normal ? material_flag_normal_uv1 : 0u) | (material.uv1_slots().metallic_roughness ? material_flag_metallic_roughness_uv1 : 0u) | (material.uv1_slots().occlusion ? material_flag_occlusion_uv1 : 0u) | (material.uv1_slots().emissive ? material_flag_emissive_uv1 : 0u);
   data.normal_scale = material.normal_scale();
   data.occlusion_strength = material.occlusion_strength();
   data.emissive_strength = material.emissive_strength();
   data.ior = material.ior();
-  data.uv_tiling = material.uv_tiling();
-  data.uv_offset = material.uv_offset();
+  data.uv0_tiling = material.uv0_tiling();
+  data.uv0_offset = material.uv0_offset();
+  data.uv1_tiling = material.uv1_tiling();
+  data.uv1_offset = material.uv1_offset();
 
   const auto& generic_params = material.generic_params();
   std::ranges::copy(generic_params, data.generic_params);
@@ -3412,6 +3456,8 @@ auto asset_residency::_extract_gltf_material(const math::uuid& cooked_material_i
   info.is_double_sided = description->is_double_sided;
   info.casts_shadow = description->casts_shadow;
   info.receives_shadow = description->receives_shadow;
+  info.use_vertex_color = description->use_vertex_color;
+  info.uv1_slots = description->uv1_slots;
 
   const auto load_slot = [this](const std::string& path, graphics::format format) -> texture2d_handle {
     return path.empty() ? texture2d_handle{} : load_texture(std::filesystem::path{path}, format);

@@ -10,12 +10,14 @@ struct vertex_input {
 
 struct vertex_output {
   float2 uv : TEXCOORD;
+  float2 uv1 : TEXCOORD1;
   nointerpolation float lod_fade : LOD_FADE;
   float4 sv_position : SV_Position;
 }; // struct vertex_output
 
 struct fragment_input {
   float2 uv : TEXCOORD;
+  float2 uv1 : TEXCOORD1;
   nointerpolation float lod_fade : LOD_FADE;
   float4 sv_position : SV_Position;
 }; // struct fragment_input
@@ -41,7 +43,8 @@ vertex_output vertex_main(vertex_input input) {
 
   vertex_output output;
 
-  output.uv = vertex.uv;
+  output.uv = vertex.uv0;
+  output.uv1 = vertex.uv1;
   output.lod_fade = lod_fade_of(instance);
   output.sv_position = mul(frame.projection, mul(frame.view, world));
 
@@ -55,5 +58,5 @@ void fragment_main(fragment_input input) {
   frame_data frame = push.frame[0];
   material_data material = frame.materials[push.material_index];
 
-  apply_alpha_cutout(material, input.uv, push.sampler_index);
+  apply_alpha_cutout(material, input.uv, input.uv1, push.sampler_index);
 }

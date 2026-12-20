@@ -15,9 +15,10 @@ static const uint material_max_textures = 16;
 struct vertex {
   float3 position;
   float3 normal;
-  float2 uv;
+  float2 uv0;
   float4 tangent;
   float4 color;
+  float2 uv1;
 }; // struct vertex
 
 // Mirrors render_packet.hpp's transform_data. color multiplies the vertex colour in the engine's
@@ -49,10 +50,24 @@ void apply_lod_fade(float fade, float4 sv_position) {
   }
 }
 
+// A tangent-space normal from a sampled normal map. Only red and green are read: BC5 stores nothing else, and for RGBA8 maps the rebuilt z matches the stored one.
+float3 unpack_tangent_normal(float4 texel) {
+  float2 xy = texel.rg * 2.0 - 1.0;
+
+  return float3(xy, sqrt(saturate(1.0 - dot(xy, xy))));
+}
+
 enum class material_flags : uint {
   none = 0,
   alpha_masked = 1 << 0,
-  receives_shadow = 1 << 1
+  receives_shadow = 1 << 1,
+  use_vertex_color = 1 << 2,
+  // A texture slot sampled with the second coordinate set instead of the first.
+  albedo_uv1 = 1 << 3,
+  normal_uv1 = 1 << 4,
+  metallic_roughness_uv1 = 1 << 5,
+  occlusion_uv1 = 1 << 6,
+  emissive_uv1 = 1 << 7
 }; // enum material_flags
 
 struct material_data {
@@ -71,18 +86,31 @@ struct material_data {
   float occlusion_strength;
   float emissive_strength;
   float ior;
-  float2 uv_tiling;
-  float2 uv_offset;
+  float2 uv0_tiling;
+  float2 uv0_offset;
+  float2 uv1_tiling;
+  float2 uv1_offset;
   float4 generic_params[material_max_params];
   uint generic_textures[material_max_textures];
 }; // struct material_data
 
+// The material's UV0 tiling and offset, applied to a first-set texture coordinate.
 float2 apply_uv_transform(material_data material, float2 uv) {
-  return uv * material.uv_tiling + material.uv_offset;
+  return uv * material.uv0_tiling + material.uv0_offset;
 }
 
-void apply_alpha_cutout(material_data material, float2 uv, uint sampler_index) {
-  float2 transformed_uv = apply_uv_transform(material, uv);
+// The same for the second texture coordinate set.
+float2 apply_uv1_transform(material_data material, float2 uv) {
+  return uv * material.uv1_tiling + material.uv1_offset;
+}
+
+// The coordinates a texture slot samples with: the second set, with its own tiling and offset, when the material's flag for the slot is set, the first set otherwise.
+float2 material_uv(material_data material, material_flags uv1_flag, float2 uv0, float2 uv1) {
+  return (material.flags & uv1_flag) != 0u ? apply_uv1_transform(material, uv1) : apply_uv_transform(material, uv0);
+}
+
+void apply_alpha_cutout(material_data material, float2 uv0, float2 uv1, uint sampler_index) {
+  float2 transformed_uv = material_uv(material, material_flags::albedo_uv1, uv0, uv1);
   float alpha = material.base_color_factor.a * textures[material.albedo_index].Sample(samplers[sampler_index], transformed_uv).a;
   uint is_alpha_masked = (material.flags & material_flags::alpha_masked) != 0u;
 
@@ -253,6 +281,8 @@ struct frame_data {
   float4 ambient_color;            // rgb: the ambient light where irradiance_index is unset (the environment's ambient color, or 0 with ambient disabled)
   atmosphere_data atmosphere;      // the physical sky, when the environment's sky mode is physical
   volumetric_fog_data volumetric_fog;
+  float4 wind;                     // xyz: unit world direction the wind blows toward, w: speed in metres per second
+  float4 wind_gust;                // x: turbulence 0..1, y: gust frequency in hertz, zw: unused
 }; // struct frame_data
 
 // Whether the camera draws nodes on layer.

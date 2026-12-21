@@ -24,6 +24,20 @@ namespace sbx::physics {
  */
 [[nodiscard]] auto smoothed_corner_target(const math::vector3& position, const math::vector3& corner, const math::vector3& after_corner, std::float_t smoothing_radius) noexcept -> math::vector3;
 
+/** @brief The slowest speed in meters per second that min_turn_radius is evaluated at, so an agent that is almost at rest can still turn. */
+inline constexpr auto min_turn_radius_speed = 0.5f;
+
+/**
+ * @brief The heading change an agent may make per second given both of its turning limits.
+ *
+ * @param max_turn_rate Largest heading change in radians per second, 0 or less for none.
+ * @param min_turn_radius Tightest turn in meters, 0 or less for none.
+ * @param speed Current speed in meters per second.
+ *
+ * @return The smaller of the two limits that are set, speed divided by the radius for the second one (at least min_turn_radius_speed), or 0 if neither is set.
+ */
+[[nodiscard]] auto effective_turn_rate(std::float_t max_turn_rate, std::float_t min_turn_radius, std::float_t speed) noexcept -> std::float_t;
+
 /**
  * @brief Turns a wanted velocity so that its heading differs from the current heading by at most a turn rate times a time step.
  *

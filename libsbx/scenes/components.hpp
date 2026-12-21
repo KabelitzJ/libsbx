@@ -384,6 +384,9 @@ struct animator {
   std::vector<std::pair<std::string, assets::animation_parameter_value>> parameters{}; // small N -> linear scan, same convention as static_vector-sized data elsewhere in the engine
   bool playing{true};
 
+  /** @brief Fraction of a cycle, 0 to 1, that each layer's first state starts in, so a squad of identical soldiers does not idle in step. Applied when the layers are created; use animator.set_normalized_time to move a running layer. */
+  [[=reflection::range(0.0f, 1.0f)]] std::float_t cycle_offset{0.0f};
+
   // Root motion: the base layer's root joint motion moves the node (or its character controller) instead of the mesh drifting away from it.
   bool apply_root_motion{false};
   std::string root_motion_joint{}; // empty picks the first joint whose translation the clips animate
@@ -558,6 +561,8 @@ struct skeleton_pose {
  */
 struct bone_attachment {
   std::string joint{}; // the joint's name in the parent's skeleton
+
+  [[=reflection::skip]] std::int32_t joint_index{-1}; // where joint was last found, so the name is only searched for again after it or the skeleton changed
 }; // struct bone_attachment
 
 struct directional_light {

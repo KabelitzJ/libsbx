@@ -161,9 +161,12 @@ private:
 
   auto _emit_quad(const math::vector2& position, const math::vector2& size, const math::vector4& uv_rect, std::uint32_t texture_index, const math::color& color, const math::vector2& screen_size, const math::vector4& clip_rect, const math::matrix4x4* to_world) -> void;
 
+  auto _emit_image(const resolved_rect& screen_rect, const ui_image& image, const math::vector4& uv_rect, std::uint32_t texture_index, const math::color& color, const math::vector2& screen_size, const math::vector4& clip_rect, const math::matrix4x4* to_world) -> void;
+
   auto _emit_glyph_quad(const math::vector2& position, const math::vector2& size, const math::vector4& uv_rect, std::uint32_t texture_index, const math::color& color, const math::vector2& screen_size, const math::vector4& clip_rect, const math::matrix4x4* to_world, std::float_t slant) -> void;
 
   canvas_draw_list _draw_list{};
+  std::vector<math::vector2> _fan_points{};
   bool _wants_pointer_capture{false};
   std::uint32_t _world_filter{0u};
   signals::signal<const scenes::node&> _on_button_clicked{};

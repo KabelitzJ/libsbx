@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cmath>
 #include <cstdint>
+#include <span>
 #include <vector>
 
 #include <libsbx/math/vector2.hpp>
@@ -36,6 +37,12 @@ class canvas_draw_list final {
 public:
 
   auto add_quad(const math::vector2& top_left, const math::vector2& size, const math::vector4& uv_rect, std::uint32_t texture_index, const math::color& color, const math::vector2& screen_size, const math::vector4& clip_rect) -> void;
+
+  /** @brief Draws the triangle fan between the center of the rect and each pair of consecutive points, which are given in unit square coordinates of the rect, with texture coordinates interpolated from uv_rect. */
+  auto add_fan(const math::vector2& top_left, const math::vector2& size, const math::vector4& uv_rect, std::span<const math::vector2> points, std::uint32_t texture_index, const math::color& color, const math::vector2& screen_size, const math::vector4& clip_rect) -> void;
+
+  /** @brief add_fan() for a canvas placed in the world. */
+  auto add_fan_world(const math::vector2& top_left, const math::vector2& size, const math::vector4& uv_rect, std::span<const math::vector2> points, std::uint32_t texture_index, const math::color& color, const math::matrix4x4& to_world, std::uint32_t filter, const math::vector4& clip_rect) -> void;
 
   auto add_glyph_quad(const math::vector2& top_left, const math::vector2& size, const math::vector4& uv_rect, std::uint32_t texture_index, const math::color& color, const math::vector2& screen_size, const math::vector4& clip_rect, std::float_t slant) -> void;
 

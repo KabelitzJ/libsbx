@@ -255,6 +255,21 @@ namespace Sbx.Core.Physics
       set { unsafe { InternalCalls.NavAgent_SetCohesionRadius(UUID, value); } }
     }
 
+    /// <summary>
+    /// Tightest turn in world units the agent can drive at speed, 0 for no limit.
+    /// The heading changes by at most speed divided by this per second, on top of <see cref="MaxTurnRate"/>, so a fast wheeled vehicle swings wide and a slow one turns tighter.
+    /// </summary>
+    public float MinTurnRadius
+    {
+      get
+      {
+        float value;
+        unsafe { InternalCalls.NavAgent_GetMinTurnRadius(UUID, &value); }
+        return value;
+      }
+      set { unsafe { InternalCalls.NavAgent_SetMinTurnRadius(UUID, value); } }
+    }
+
     /// <summary>Largest heading change in degrees per second, 0 for no limit. Vehicles set this so they cannot turn on the spot while moving.</summary>
     public float MaxTurnRate
     {

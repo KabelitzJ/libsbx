@@ -25,6 +25,16 @@ namespace sbx::physics {
   return corner + (after_corner - corner) * blend;
 }
 
+[[nodiscard]] auto effective_turn_rate(std::float_t max_turn_rate, std::float_t min_turn_radius, std::float_t speed) noexcept -> std::float_t {
+  if (min_turn_radius <= 0.0f) {
+    return std::max(max_turn_rate, 0.0f);
+  }
+
+  const auto radius_rate = std::max(speed, min_turn_radius_speed) / min_turn_radius;
+
+  return max_turn_rate > 0.0f ? std::min(max_turn_rate, radius_rate) : radius_rate;
+}
+
 [[nodiscard]] auto limit_turn_rate(const math::vector3& current, const math::vector3& wanted, std::float_t max_turn_rate, std::float_t dt) noexcept -> math::vector3 {
   constexpr auto rest_speed = 0.05f;
 

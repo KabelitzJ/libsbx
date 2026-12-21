@@ -60,6 +60,15 @@ namespace Sbx.Core.Physics
       }
     }
 
+    /// <summary>The area of the navmesh polygon nearest to a point, for example mud or road under a unit.</summary>
+    /// <param name="point">World position in meters.</param>
+    /// <param name="profile">The agent profile whose navmesh to ask.</param>
+    /// <returns>The area id, 0 to 63, or -1 if there is no navmesh, no such profile or no polygon.</returns>
+    public static int GetAreaAt(Vector3 point, int profile = 0)
+    {
+      unsafe { return InternalCalls.Nav_GetAreaAt(&point, profile); }
+    }
+
     /// <summary>The cost that forbids an area in <see cref="SetAreaCost"/>.</summary>
     public const float Forbidden = float.PositiveInfinity;
 

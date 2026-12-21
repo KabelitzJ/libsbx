@@ -16,10 +16,12 @@
 
 #include <libsbx/filesystem/packed_files.hpp>
 
+#include <libsbx/physics/nav/nav_area.hpp>
+
 namespace sbx::physics {
 
 inline constexpr auto navmesh_file_magic = std::uint32_t{'S'} | (std::uint32_t{'B'} << 8u) | (std::uint32_t{'X'} << 16u) | (std::uint32_t{'N'} << 24u);
-inline constexpr auto navmesh_file_version = std::uint32_t{3u};
+inline constexpr auto navmesh_file_version = std::uint32_t{4u};
 
 // More profiles than any game needs; a larger count in a file means the file is damaged.
 inline constexpr auto max_navmesh_profiles = std::uint32_t{16u};
@@ -147,6 +149,7 @@ auto write_navmesh(std::ostream& out, std::span<const navmesh> meshes, std::span
     write_raw_array(out, geometry.vertices);
     write_raw_array(out, geometry.indices);
     write_raw_array(out, geometry.areas);
+    write_raw_array(out, geometry.regions);
   }
 }
 
@@ -265,6 +268,15 @@ auto write_navmesh(std::ostream& out, std::span<const navmesh> meshes, std::span
     }
   }
 
+  const auto regions_valid = std::all_of(geometry.regions.begin(), geometry.regions.end(), [](const nav_area_region& region) {
+    return region.shape <= 1u && region.area < nav_areas::count && std::isfinite(region.center_x) && std::isfinite(region.center_y) && std::isfinite(region.center_z)
+      && std::isfinite(region.half_x) && std::isfinite(region.half_y) && std::isfinite(region.half_z) && std::isfinite(region.yaw);
+  });
+
+  if (!regions_valid) {
+    return false;
+  }
+
   return std::all_of(geometry.vertices.begin(), geometry.vertices.end(), [](const math::vector3& vertex) {
     return std::isfinite(vertex.x()) && std::isfinite(vertex.y()) && std::isfinite(vertex.z());
   });
@@ -351,6 +363,7 @@ auto write_navmesh(std::ostream& out, std::span<const navmesh> meshes, std::span
     reader.read_array(file.geometry.vertices);
     reader.read_array(file.geometry.indices);
     reader.read_array(file.geometry.areas);
+    reader.read_array(file.geometry.regions);
 
     if (!reader.ok() || !is_valid_geometry(file.geometry)) {
       return std::nullopt;

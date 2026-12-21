@@ -12,6 +12,7 @@
 
 #include <libsbx/physics/nav/bake_arena.hpp>
 #include <libsbx/physics/nav/heightfield.hpp>
+#include <libsbx/physics/nav/nav_geometry.hpp>
 #include <libsbx/physics/nav/nav_obstacle.hpp>
 #include <libsbx/physics/nav/navmesh.hpp>
 
@@ -108,13 +109,14 @@ auto collect_tile_triangles(const tile_layout& layout, std::float_t cell_size, s
  * @param triangle_areas The area of each triangle, or empty for all walkable.
  * @param triangles The triangle numbers that touch the tile.
  * @param obstacles The obstacles that carve the walkable surface before agents are kept away from walls.
+ * @param regions The area regions, sorted by priority with the lowest first, applied before the obstacles.
  * @param tile_x The tile column.
  * @param tile_z The tile row.
  * @param scratch The worker's reusable memory.
  *
  * @return The tile. It has no polygons if nothing walkable is left, and failed is set if a step gave up.
  */
-[[nodiscard]] auto bake_tile(const config& cfg, const tile_layout& layout, std::span<const math::vector3> vertices, std::span<const std::uint32_t> triangle_indices, std::span<const std::uint8_t> triangle_areas, std::span<const std::uint32_t> triangles, std::span<const nav_obstacle> obstacles, std::int32_t tile_x, std::int32_t tile_z, tile_scratch& scratch) -> tile_bake_result;
+[[nodiscard]] auto bake_tile(const config& cfg, const tile_layout& layout, std::span<const math::vector3> vertices, std::span<const std::uint32_t> triangle_indices, std::span<const std::uint8_t> triangle_areas, std::span<const std::uint32_t> triangles, std::span<const nav_obstacle> obstacles, std::span<const nav_area_region> regions, std::int32_t tile_x, std::int32_t tile_z, tile_scratch& scratch) -> tile_bake_result;
 
 } // namespace sbx::physics
 

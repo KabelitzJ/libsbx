@@ -389,6 +389,10 @@ struct interop {
   static auto animator_get_layer_index(std::uint64_t uuid, managed::utf8_view name) -> std::int32_t;
 
   /** @brief A layer's runtime weight; always 1 for the base layer. */
+  static auto animator_get_normalized_time(std::uint64_t uuid, std::int32_t layer) -> std::float_t;
+  static auto animator_set_normalized_time(std::uint64_t uuid, std::int32_t layer, std::float_t time) -> void;
+  static auto animator_get_cycle_offset(std::uint64_t uuid) -> std::float_t;
+  static auto animator_set_cycle_offset(std::uint64_t uuid, std::float_t offset) -> void;
   static auto animator_get_layer_weight(std::uint64_t uuid, std::int32_t layer) -> std::float_t;
 
   /** @brief Sets a layer's runtime weight, clamped to [0, 1]; the base layer ignores it. */
@@ -917,8 +921,13 @@ struct interop {
   /** @brief The closest point on the navmesh to @p point. False, leaving out_result untouched, if there's no navmesh. */
   static auto nav_sample_position(math::vector3* point, std::int32_t profile, math::vector3* out_result) -> managed::bool32;
 
+  /** @brief The area id of the navmesh polygon nearest to @p point on a profile's navmesh, or -1 if there is no navmesh, no such profile or no polygon. */
+  static auto nav_get_area_at(math::vector3* point, std::int32_t profile) -> std::int32_t;
+
   /** @brief Requests a path to @p target. False if there's no navmesh, the node has no nav_agent, or no path was found. */
   static auto nav_move_group(std::uint64_t* uuids, std::int32_t count, math::vector3* targets, std::int32_t target_count) -> std::int32_t;
+  static auto bone_attachment_get_joint(std::uint64_t uuid, managed::utf8_buffer result) -> std::int32_t;
+  static auto bone_attachment_set_joint(std::uint64_t uuid, managed::utf8_view joint) -> void;
   static auto nav_agent_set_destination(std::uint64_t uuid, math::vector3* target) -> managed::bool32;
 
   /** @brief nav_agent_state as a byte: 0 = Idle, 1 = Moving, 2 = TargetUnreachable. */
@@ -1007,6 +1016,8 @@ struct interop {
   static auto nav_agent_get_cohesion_radius(std::uint64_t uuid, std::float_t* out_value) -> void;
   static auto nav_agent_set_cohesion_radius(std::uint64_t uuid, std::float_t value) -> void;
 
+  static auto nav_agent_get_min_turn_radius(std::uint64_t uuid, std::float_t* out_value) -> void;
+  static auto nav_agent_set_min_turn_radius(std::uint64_t uuid, std::float_t value) -> void;
   static auto nav_agent_get_max_turn_rate(std::uint64_t uuid, std::float_t* out_value) -> void;
   static auto nav_agent_set_max_turn_rate(std::uint64_t uuid, std::float_t value) -> void;
 
@@ -1282,6 +1293,21 @@ struct interop {
 
   /** @brief Loads the sprite at a project-relative @p path. */
   static auto ui_image_load_sprite(std::uint64_t uuid, managed::utf8_view path) -> void;
+
+  /** @brief Draws a texture that is already loaded, by its id. 0 clears the sprite. */
+  static auto ui_image_set_sprite(std::uint64_t uuid, std::uint64_t texture_uuid) -> void;
+
+  static auto ui_image_get_uv_rect(std::uint64_t uuid, math::vector4* out_value) -> void;
+  static auto ui_image_set_uv_rect(std::uint64_t uuid, math::vector4* value) -> void;
+
+  static auto ui_image_get_type(std::uint64_t uuid) -> std::uint32_t;
+  static auto ui_image_set_type(std::uint64_t uuid, std::uint32_t value) -> void;
+
+  static auto ui_image_get_fill_amount(std::uint64_t uuid, std::float_t* out_value) -> void;
+  static auto ui_image_set_fill_amount(std::uint64_t uuid, std::float_t value) -> void;
+
+  static auto ui_image_get_fill_reverse(std::uint64_t uuid) -> managed::bool32;
+  static auto ui_image_set_fill_reverse(std::uint64_t uuid, managed::bool32 value) -> void;
 
   static auto ui_text_get_text(std::uint64_t uuid, managed::utf8_buffer result) -> std::int32_t;
   static auto ui_text_set_text(std::uint64_t uuid, managed::utf8_view value) -> void;

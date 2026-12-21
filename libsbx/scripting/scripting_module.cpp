@@ -24,6 +24,8 @@
 
 #include <libsbx/canvas/components.hpp>
 
+#include <libsbx/physics/nav/nav_area.hpp>
+
 #include <libsbx/scripting/interop.hpp>
 #include <libsbx/scripting/internal_call.hpp>
 #include <libsbx/scripting/managed/field_info.hpp>
@@ -95,6 +97,10 @@ scripting_module::scripting_module() {
   register_internal_call<"Animator_SetLookAt", &interop::animator_set_look_at>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Animator_GetLayerCount", &interop::animator_get_layer_count>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Animator_GetLayerIndex", &interop::animator_get_layer_index>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"Animator_GetNormalizedTime", &interop::animator_get_normalized_time>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"Animator_SetNormalizedTime", &interop::animator_set_normalized_time>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"Animator_GetCycleOffset", &interop::animator_get_cycle_offset>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"Animator_SetCycleOffset", &interop::animator_set_cycle_offset>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Animator_GetLayerWeight", &interop::animator_get_layer_weight>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Animator_SetLayerWeight", &interop::animator_set_layer_weight>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Animator_SetFloat", &interop::animator_set_float>(_core_assembly, "Sbx.Core.InternalCalls");
@@ -302,6 +308,7 @@ scripting_module::scripting_module() {
   register_internal_call<"Nav_Bake", &interop::nav_bake>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Nav_HasNavMesh", &interop::nav_has_navmesh>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Nav_SamplePosition", &interop::nav_sample_position>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"Nav_GetAreaAt", &interop::nav_get_area_at>(_core_assembly, "Sbx.Core.InternalCalls");
 
   register_internal_call<"NavAgent_SetDestination", &interop::nav_agent_set_destination>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"NavAgent_GetState", &interop::nav_agent_get_state>(_core_assembly, "Sbx.Core.InternalCalls");
@@ -333,6 +340,8 @@ scripting_module::scripting_module() {
   register_internal_call<"NavAgent_GetFollowing", &interop::nav_agent_get_following>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"NavAgent_SetFollowing", &interop::nav_agent_set_following>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"NavAgent_SetFollowGoal", &interop::nav_agent_set_follow_goal>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"BoneAttachment_GetJoint", &interop::bone_attachment_get_joint>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"BoneAttachment_SetJoint", &interop::bone_attachment_set_joint>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"NavArea_GetArea", &interop::nav_area_get_area>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"NavArea_SetArea", &interop::nav_area_set_area>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"NavAgent_GetProfile", &interop::nav_agent_get_profile>(_core_assembly, "Sbx.Core.InternalCalls");
@@ -350,6 +359,8 @@ scripting_module::scripting_module() {
   register_internal_call<"NavAgent_SetCohesion", &interop::nav_agent_set_cohesion>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"NavAgent_GetCohesionRadius", &interop::nav_agent_get_cohesion_radius>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"NavAgent_SetCohesionRadius", &interop::nav_agent_set_cohesion_radius>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"NavAgent_GetMinTurnRadius", &interop::nav_agent_get_min_turn_radius>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"NavAgent_SetMinTurnRadius", &interop::nav_agent_set_min_turn_radius>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"NavAgent_GetMaxTurnRate", &interop::nav_agent_get_max_turn_rate>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"NavAgent_SetMaxTurnRate", &interop::nav_agent_set_max_turn_rate>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"NavAgent_GetCornerSmoothing", &interop::nav_agent_get_corner_smoothing>(_core_assembly, "Sbx.Core.InternalCalls");
@@ -451,6 +462,15 @@ scripting_module::scripting_module() {
   register_internal_call<"UIImage_GetTint", &interop::ui_image_get_tint>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"UIImage_SetTint", &interop::ui_image_set_tint>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"UIImage_LoadSprite", &interop::ui_image_load_sprite>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"UIImage_SetSprite", &interop::ui_image_set_sprite>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"UIImage_GetUvRect", &interop::ui_image_get_uv_rect>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"UIImage_SetUvRect", &interop::ui_image_set_uv_rect>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"UIImage_GetType", &interop::ui_image_get_type>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"UIImage_SetType", &interop::ui_image_set_type>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"UIImage_GetFillAmount", &interop::ui_image_get_fill_amount>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"UIImage_SetFillAmount", &interop::ui_image_set_fill_amount>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"UIImage_GetFillReverse", &interop::ui_image_get_fill_reverse>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"UIImage_SetFillReverse", &interop::ui_image_set_fill_reverse>(_core_assembly, "Sbx.Core.InternalCalls");
 
   register_internal_call<"UIText_GetText", &interop::ui_text_get_text>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"UIText_SetText", &interop::ui_text_set_text>(_core_assembly, "Sbx.Core.InternalCalls");
@@ -1268,6 +1288,8 @@ auto scripting_module::_register_managed_components() -> void {
   interop::register_managed_component<scenes::reflection_probe>("Sbx.Core.Components.ReflectionProbe", _core_assembly);
   interop::register_managed_component<physics::rigidbody>("Sbx.Core.Physics.Rigidbody", _core_assembly);
   interop::register_managed_component<physics::nav_agent>("Sbx.Core.Physics.NavAgent", _core_assembly);
+  interop::register_managed_component<physics::nav_area>("Sbx.Core.Physics.NavArea", _core_assembly);
+  interop::register_managed_component<scenes::bone_attachment>("Sbx.Core.Components.BoneAttachment", _core_assembly);
   interop::register_managed_component<physics::character_controller>("Sbx.Core.Physics.CharacterController", _core_assembly);
   interop::register_managed_component<scenes::mesh_renderer>("Sbx.Core.Components.MeshRenderer", _core_assembly);
   interop::register_managed_component<scenes::instanced_mesh_renderer>("Sbx.Core.Components.InstancedMeshRenderer", _core_assembly);

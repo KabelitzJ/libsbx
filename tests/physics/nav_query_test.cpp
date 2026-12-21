@@ -834,6 +834,48 @@ TEST(nav_query_test, an_area_collider_paints_the_ground_under_it_and_a_blocked_o
   EXPECT_GT(distance_xz(closest, hole), 1.0f);
 }
 
+static auto make_region(std::float_t x, std::float_t z, std::float_t half_x, std::float_t half_z, std::uint32_t area, std::int32_t priority) -> physics::nav_area_region {
+  auto region = physics::nav_area_region{};
+  region.center_x = x;
+  region.center_z = z;
+  region.half_x = half_x;
+  region.half_y = 2.0f;
+  region.half_z = half_z;
+  region.area = area;
+  region.priority = priority;
+
+  return region;
+}
+
+TEST(nav_query_test, an_area_volume_repaints_the_ground_and_a_higher_priority_one_wins_where_they_overlap) {
+  auto vertices = std::vector<math::vector3>{};
+  auto indices = std::vector<std::uint32_t>{};
+  flat_plane(60.0f, 40.0f, vertices, indices);
+
+  const auto regions = std::vector<physics::nav_area_region>{
+    make_region(30.0f, 20.0f, 15.0f, 15.0f, 7u, 0),
+    make_region(30.0f, 20.0f, 4.0f, 4.0f, 9u, 1),
+    make_region(8.0f, 13.0f, 3.0f, 3.0f, physics::nav_areas::blocked, 2)
+  };
+
+  auto cfg = flat_plane_config();
+  cfg.tile_size = 32;
+
+  const auto baked = physics::build_navmesh_from_triangles(cfg, vertices, indices, {}, regions);
+
+  ASSERT_TRUE(baked.success);
+
+  EXPECT_EQ(area_at(baked.mesh, {40.0f, 0.0f, 20.0f}), 7u);
+  EXPECT_EQ(area_at(baked.mesh, {30.0f, 0.0f, 20.0f}), 9u);
+  EXPECT_EQ(area_at(baked.mesh, {55.0f, 0.0f, 20.0f}), physics::nav_areas::walkable);
+
+  const auto hole = math::vector3{8.0f, 0.0f, 13.0f};
+  const auto nearest = physics::find_nearest_poly(baked.mesh, hole);
+  const auto closest = physics::closest_point_on_poly(baked.mesh, nearest, hole);
+
+  EXPECT_GT(distance_xz(closest, hole), 1.0f);
+}
+
 TEST(nav_query_test, areas_do_not_change_a_bake_that_has_none) {
   auto vertices = std::vector<math::vector3>{};
   auto indices = std::vector<std::uint32_t>{};
@@ -1016,7 +1058,7 @@ static auto settle(physics::nav_tile_cache& cache, std::vector<physics::navmesh>
 }
 
 static auto baked_plane_meshes(const physics::nav_settings& settings, const physics::nav_geometry& geometry) -> std::vector<physics::navmesh> {
-  auto baked = physics::build_navmesh_from_triangles(physics::to_config(settings), geometry.vertices, geometry.indices, geometry.areas);
+  auto baked = physics::build_navmesh_from_triangles(physics::to_config(settings), geometry.vertices, geometry.indices, geometry.areas, geometry.regions);
 
   auto meshes = std::vector<physics::navmesh>{};
   meshes.push_back(std::move(baked.mesh));
@@ -1152,4 +1194,33 @@ TEST(nav_query_test, a_file_keeps_the_geometry_for_runtime_obstacles) {
 
   ASSERT_TRUE(no_geometry.has_value());
   EXPECT_TRUE(no_geometry->geometry.empty());
+}
+
+TEST(nav_query_test, area_volumes_survive_the_navmesh_file) {
+  auto geometry = physics::nav_geometry{};
+  auto vertices = std::vector<math::vector3>{};
+  auto indices = std::vector<std::uint32_t>{};
+  flat_plane(60.0f, 40.0f, vertices, indices);
+
+  geometry.vertices.assign(vertices.begin(), vertices.end());
+  geometry.indices.assign(indices.begin(), indices.end());
+  geometry.areas.assign(indices.size() / 3u, physics::no_area_override);
+  geometry.regions.push_back(make_region(30.0f, 20.0f, 4.0f, 6.0f, 9u, 3));
+
+  auto settings = obstacle_settings();
+  auto baked = physics::build_navmesh_from_triangles(physics::to_config(settings), geometry.vertices, geometry.indices, geometry.areas, geometry.regions);
+
+  const auto meshes = std::vector<physics::navmesh>{std::move(baked.mesh)};
+  const auto path = std::filesystem::temp_directory_path() / "sbx_area_volume_test.sbxnav";
+
+  ASSERT_TRUE(physics::save_navmesh(path, meshes, std::span<const physics::nav_settings>{&settings, 1u}, geometry));
+
+  const auto loaded = physics::load_navmesh(path);
+  std::filesystem::remove(path);
+
+  ASSERT_TRUE(loaded.has_value());
+  ASSERT_EQ(loaded->geometry.regions.size(), 1u);
+  EXPECT_EQ(loaded->geometry.regions[0].area, 9u);
+  EXPECT_EQ(loaded->geometry.regions[0].priority, 3);
+  EXPECT_FLOAT_EQ(loaded->geometry.regions[0].half_z, 6.0f);
 }

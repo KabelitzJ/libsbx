@@ -18,9 +18,11 @@
 #include <libsbx/physics/nav/crowd.hpp>
 #include <libsbx/physics/nav/crowd_push.hpp>
 #include <libsbx/physics/nav/heightfield.hpp>
+#include <libsbx/physics/nav/path_follow.hpp>
 
 namespace scenes = sbx::scenes;
 namespace math = sbx::math;
+namespace memory = sbx::memory;
 namespace physics = sbx::physics;
 
 // A 10 m square per entry of min_x, linked to the previous square when their edges touch.
@@ -292,6 +294,15 @@ TEST(crowd_test, a_speed_cap_lowers_the_speed_limit_and_zero_means_none) {
   EXPECT_FLOAT_EQ(physics::effective_max_speed(agent), 4.0f);
 }
 
+TEST(crowd_test, the_turn_radius_limits_the_turn_rate_by_speed) {
+  EXPECT_FLOAT_EQ(physics::effective_turn_rate(0.0f, 0.0f, 5.0f), 0.0f);
+  EXPECT_FLOAT_EQ(physics::effective_turn_rate(1.5f, 0.0f, 5.0f), 1.5f);
+  EXPECT_FLOAT_EQ(physics::effective_turn_rate(0.0f, 10.0f, 5.0f), 0.5f);
+  EXPECT_FLOAT_EQ(physics::effective_turn_rate(0.2f, 10.0f, 5.0f), 0.2f);
+  EXPECT_FLOAT_EQ(physics::effective_turn_rate(2.0f, 10.0f, 5.0f), 0.5f);
+  EXPECT_FLOAT_EQ(physics::effective_turn_rate(0.0f, 10.0f, 0.0f), physics::min_turn_radius_speed / 10.0f);
+}
+
 TEST(crowd_test, cohesion_slows_only_an_agent_that_is_ahead_of_its_group) {
   EXPECT_FLOAT_EQ(physics::cohesion_speed_scale(5.0f, 6.0f, 1.0f, true), 1.0f);
   EXPECT_FLOAT_EQ(physics::cohesion_speed_scale(9.0f, 6.0f, 0.0f, true), 1.0f);
@@ -327,7 +338,7 @@ TEST(crowd_test, a_group_move_sends_every_member_along_the_leaders_route) {
 }
 
 TEST(crowd_test, a_group_move_skips_members_without_an_agent_and_reports_unreachable_targets) {
-  const auto mesh = make_mesh({0.0f, 10.0f});
+  const auto mesh = make_mesh({0.0f, 30.0f});
 
   auto crowd = physics::crowd{};
 
@@ -335,10 +346,11 @@ TEST(crowd_test, a_group_move_skips_members_without_an_agent_and_reports_unreach
 
   const auto members = std::vector<physics::crowd::group_member>{
     {memory::observer_ptr<physics::nav_agent>{}, {2.0f, 0.0f, 5.0f}, {5.0f, 0.0f, 5.0f}},
-    {memory::make_observer(a), {2.0f, 0.0f, 5.0f}, {500.0f, 0.0f, 5.0f}}
+    {memory::make_observer(a), {2.0f, 0.0f, 5.0f}, {35.0f, 0.0f, 5.0f}}
   };
 
   EXPECT_EQ(crowd.request_group_move(members, std::span<const physics::navmesh>{&mesh, 1u}), 0u);
+  EXPECT_EQ(a.state, physics::nav_agent_state::target_unreachable);
 }
 
 TEST(crowd_test, a_moving_goal_slides_the_corridor_end_without_a_search) {

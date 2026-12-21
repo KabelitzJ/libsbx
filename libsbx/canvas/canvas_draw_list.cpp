@@ -45,6 +45,28 @@ auto canvas_draw_list::add_glyph_quad(const math::vector2& top_left, const math:
   push_quad(_is_overlay ? _overlay_glyph_vertices : _glyph_vertices, top_left, size, uv_rect, texture_index, color, screen_size, clip_rect, slant);
 }
 
+static auto fan_uv(const math::vector2& unit, const math::vector4& uv_rect) -> math::vector2 {
+  return math::vector2{uv_rect.x() + (uv_rect.z() - uv_rect.x()) * unit.x(), uv_rect.y() + (uv_rect.w() - uv_rect.y()) * unit.y()};
+}
+
+auto canvas_draw_list::add_fan(const math::vector2& top_left, const math::vector2& size, const math::vector4& uv_rect, std::span<const math::vector2> points, std::uint32_t texture_index, const math::color& color, const math::vector2& screen_size, const math::vector4& clip_rect) -> void {
+  auto& vertices = _is_overlay ? _overlay_vertices : _vertices;
+
+  const auto center = math::vector2{0.5f, 0.5f};
+
+  const auto push = [&](const math::vector2& unit) {
+    const auto pixel = math::vector2{top_left.x() + unit.x() * size.x(), top_left.y() + unit.y() * size.y()};
+
+    vertices.push_back(canvas_vertex{to_ndc(pixel, screen_size), color, fan_uv(unit, uv_rect), texture_index, 0u, clip_rect});
+  };
+
+  for (auto i = std::size_t{1}; i < points.size(); ++i) {
+    push(center);
+    push(points[i - 1u]);
+    push(points[i]);
+  }
+}
+
 auto to_world_position(const math::vector2& local_position, const math::matrix4x4& to_world) -> math::vector4 {
   return to_world * math::vector4{local_position.x(), local_position.y(), 0.0f, 1.0f};
 }
@@ -75,6 +97,22 @@ auto push_quad_world(std::vector<canvas_vertex>& vertices, const math::vector2& 
 
 auto canvas_draw_list::add_quad_world(const math::vector2& top_left, const math::vector2& size, const math::vector4& uv_rect, std::uint32_t texture_index, const math::color& color, const math::matrix4x4& to_world, std::uint32_t filter, const math::vector4& clip_rect) -> void {
   push_quad_world(_world_vertices, top_left, size, uv_rect, texture_index, color, to_world, filter, clip_rect);
+}
+
+auto canvas_draw_list::add_fan_world(const math::vector2& top_left, const math::vector2& size, const math::vector4& uv_rect, std::span<const math::vector2> points, std::uint32_t texture_index, const math::color& color, const math::matrix4x4& to_world, std::uint32_t filter, const math::vector4& clip_rect) -> void {
+  const auto center = math::vector2{0.5f, 0.5f};
+
+  const auto push = [&](const math::vector2& unit) {
+    const auto local = math::vector2{top_left.x() + unit.x() * size.x(), top_left.y() + unit.y() * size.y()};
+
+    _world_vertices.push_back(canvas_vertex{to_world_position(local, to_world), color, fan_uv(unit, uv_rect), texture_index, filter, clip_rect});
+  };
+
+  for (auto i = std::size_t{1}; i < points.size(); ++i) {
+    push(center);
+    push(points[i - 1u]);
+    push(points[i]);
+  }
 }
 
 auto canvas_draw_list::add_glyph_quad_world(const math::vector2& top_left, const math::vector2& size, const math::vector4& uv_rect, std::uint32_t texture_index, const math::color& color, const math::matrix4x4& to_world, std::uint32_t filter, const math::vector4& clip_rect, std::float_t slant) -> void {

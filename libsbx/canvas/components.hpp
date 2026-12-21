@@ -74,11 +74,32 @@ struct canvas_group {
   bool ignore_parent_groups{false};
 }; // struct canvas_group
 
+enum class [[=reflection::named]] image_type : std::uint8_t {
+  simple,
+  filled_horizontal,
+  filled_vertical,
+  filled_radial,
+}; // enum class image_type
+
+/**
+ * @brief A tinted rectangle or sprite.
+ *
+ * uv_rect holds the two corners (u0, v0, u1, v1) of the sprite part to draw, v0 at the top, so an atlas cell is a rect and swapping u0 and u1 mirrors the image.
+ */
 struct ui_image {
   assets::texture2d_handle sprite{};
   math::color tint{1.0f, 1.0f, 1.0f, 1.0f};
   math::vector4 uv_rect{0.0f, 0.0f, 1.0f, 1.0f};
   bool raycast_target{true};
+
+  /** @brief How fill_amount cuts the image: not at all, from one side, or in a sweep around the center starting at the top. */
+  image_type type{image_type::simple};
+
+  /** @brief How much of the image is drawn for the filled types, 0 to 1. */
+  [[=reflection::range(0.0f, 1.0f)]] std::float_t fill_amount{1.0f};
+
+  /** @brief Fills from the right, from the top, or counter clockwise instead of from the left, from the bottom, or clockwise. */
+  bool fill_reverse{false};
 }; // struct ui_image
 
 struct ui_text {

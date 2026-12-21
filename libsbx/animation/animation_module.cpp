@@ -195,10 +195,18 @@ auto animation_module::post_update() -> void {
     }
 
     const auto& joints = pose->skeleton->joints();
-    const auto joint = std::ranges::find(joints, attachment.joint, &assets::skeleton::joint::name);
-    const auto index = static_cast<std::size_t>(std::distance(joints.begin(), joint));
 
-    if (joint == joints.end() || index >= pose->joint_world_matrices.size()) {
+    const auto cached = attachment.joint_index >= 0 && static_cast<std::size_t>(attachment.joint_index) < joints.size() && joints[static_cast<std::size_t>(attachment.joint_index)].name == attachment.joint;
+
+    if (!cached) {
+      const auto joint = std::ranges::find(joints, attachment.joint, &assets::skeleton::joint::name);
+
+      attachment.joint_index = joint == joints.end() ? std::int32_t{-1} : static_cast<std::int32_t>(std::distance(joints.begin(), joint));
+    }
+
+    const auto index = static_cast<std::size_t>(attachment.joint_index);
+
+    if (attachment.joint_index < 0 || index >= pose->joint_world_matrices.size()) {
       continue;
     }
 

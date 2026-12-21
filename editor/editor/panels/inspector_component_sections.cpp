@@ -40,6 +40,7 @@
 #include <libsbx/physics/nav/crowd.hpp>
 #include <libsbx/physics/nav/nav_agent.hpp>
 #include <libsbx/physics/nav/nav_area.hpp>
+#include <libsbx/physics/nav/nav_area_volume.hpp>
 #include <libsbx/physics/character_controller.hpp>
 
 #include <libsbx/canvas/components.hpp>
@@ -855,6 +856,13 @@ auto draw_animator_section(editor_state& state, sbx::scenes::scene& target, sbx:
 
     ImGui::TextDisabled("Runs while the game plays; the scene stays at rest in the editor.");
     return;
+  }
+
+  ImGui::SliderFloat("Cycle Offset", &anim.cycle_offset, 0.0f, 1.0f, "%.2f");
+  bracket_edit(state, target, node, anim, pending, "Edit Animator");
+
+  if (ImGui::IsItemHovered()) {
+    ImGui::SetTooltip("Where in its cycle each layer's first state starts, so identical animators do not play in step.");
   }
 
   {
@@ -1791,6 +1799,11 @@ auto draw_nav_agent_section(editor_state& state, sbx::scenes::scene& target, sbx
     ImGui::SetTooltip("Largest heading change per second, 0 for no limit. Set it for vehicles.");
   }
   bracket_edit(state, target, node, agent, pending, "Edit Nav Agent");
+  ImGui::DragFloat("Min Turn Radius", &agent.min_turn_radius, 0.1f, 0.0f, 100.0f, "%.1f m");
+  if (ImGui::IsItemHovered()) {
+    ImGui::SetTooltip("Tightest turn at speed, 0 for no limit. The heading changes by at most speed divided by this per second, so a fast wheeled vehicle swings wide.");
+  }
+  bracket_edit(state, target, node, agent, pending, "Edit Nav Agent");
   ImGui::DragFloat("Corner Smoothing", &agent.corner_smoothing, 0.1f, 0.0f, 20.0f, "%.1f m");
   if (ImGui::IsItemHovered()) {
     ImGui::SetTooltip("Distance before a path corner at which the agent starts rounding it, 0 to steer straight at corners.");
@@ -1844,6 +1857,45 @@ auto draw_nav_area_section(editor_state& state, sbx::scenes::scene& target, sbx:
   bracket_edit(state, target, node, area, pending, "Edit Nav Area");
 
   ImGui::TextDisabled("Applies to this node's colliders and its children's.");
+}
+
+auto draw_nav_area_volume_section(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node) -> void {
+  if (!draw_component_header<sbx::physics::nav_area_volume>(state, target, node, ICON_MDI_ROAD, "Nav Area Volume")) {
+    return;
+  }
+
+  auto& volume = node.get_component<sbx::physics::nav_area_volume>();
+  static auto pending = std::optional<sbx::physics::nav_area_volume>{};
+
+  static constexpr auto shape_labels = std::array<const char*, 2u>{"Box", "Cylinder"};
+
+  auto shape_index = static_cast<int>(volume.shape);
+
+  if (ImGui::Combo("Shape", &shape_index, shape_labels.data(), static_cast<int>(shape_labels.size()))) {
+    volume.shape = static_cast<sbx::physics::nav_volume_shape>(shape_index);
+  }
+  bracket_edit(state, target, node, volume, pending, "Edit Nav Area Volume");
+
+  auto size = std::array<std::float_t, 3u>{volume.size.x(), volume.size.y(), volume.size.z()};
+
+  if (draw_vector3_control("Size", size, 1.0f, 0.05f).changed) {
+    volume.size = sbx::math::vector3{size[0], size[1], size[2]};
+  }
+  bracket_edit(state, target, node, volume, pending, "Edit Nav Area Volume");
+
+  ImGui::DragInt("Area", &volume.area, 0.1f, 0, 63);
+  if (ImGui::IsItemHovered()) {
+    ImGui::SetTooltip("0 is blocked and 63 is the default. The walkable surface inside the volume takes this area at the next navmesh bake, whatever collider it is made of.");
+  }
+  bracket_edit(state, target, node, volume, pending, "Edit Nav Area Volume");
+
+  ImGui::DragInt("Priority", &volume.priority, 0.1f);
+  if (ImGui::IsItemHovered()) {
+    ImGui::SetTooltip("Where volumes overlap, the higher priority wins.");
+  }
+  bracket_edit(state, target, node, volume, pending, "Edit Nav Area Volume");
+
+  ImGui::TextDisabled("Placed by this node's position, yaw and scale.");
 }
 
 // Shared offset/rotation fields of shape_collider and mesh_collider.
@@ -2179,6 +2231,27 @@ auto draw_ui_image_section(editor_state& state, sbx::scenes::scene& target, sbx:
     image.uv_rect = sbx::math::vector4{image.uv_rect.x(), image.uv_rect.y(), uv_max[0], uv_max[1]};
   }
   bracket_edit(state, target, node, image, pending, "Edit UI Image");
+
+  static constexpr auto type_labels = std::array<const char*, 4u>{"Simple", "Filled Horizontal", "Filled Vertical", "Filled Radial"};
+
+  auto type_index = static_cast<int>(image.type);
+
+  if (ImGui::Combo("Type", &type_index, type_labels.data(), static_cast<int>(type_labels.size()))) {
+    image.type = static_cast<sbx::canvas::image_type>(type_index);
+  }
+  bracket_edit(state, target, node, image, pending, "Edit UI Image");
+
+  if (image.type != sbx::canvas::image_type::simple) {
+    ImGui::SliderFloat("Fill Amount", &image.fill_amount, 0.0f, 1.0f, "%.2f");
+    bracket_edit(state, target, node, image, pending, "Edit UI Image");
+
+    ImGui::Checkbox("Fill Reverse", &image.fill_reverse);
+    bracket_edit(state, target, node, image, pending, "Edit UI Image");
+
+    if (ImGui::IsItemHovered()) {
+      ImGui::SetTooltip("Fills from the right, from the top, or counter clockwise instead.");
+    }
+  }
 
   ImGui::Checkbox("Raycast Target", &image.raycast_target);
   bracket_edit(state, target, node, image, pending, "Edit UI Image");

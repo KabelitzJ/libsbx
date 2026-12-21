@@ -589,6 +589,7 @@ auto reconcile_animator_layers(const assets::animation_graph& graph, scenes::ani
 
     auto runtime = scenes::animator_layer{};
     runtime.current_state_id = layer.entry_state_id;
+    runtime.current_time = animator.cycle_offset - std::floor(animator.cycle_offset);
     runtime.weight = layer.weight;
 
     animator.layers.push_back(std::move(runtime));

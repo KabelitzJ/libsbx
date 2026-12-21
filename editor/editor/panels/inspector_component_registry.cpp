@@ -25,6 +25,7 @@
 #include <libsbx/physics/rigidbody.hpp>
 #include <libsbx/physics/nav/nav_agent.hpp>
 #include <libsbx/physics/nav/nav_area.hpp>
+#include <libsbx/physics/nav/nav_area_volume.hpp>
 #include <libsbx/physics/character_controller.hpp>
 
 #include <libsbx/canvas/components.hpp>
@@ -141,6 +142,9 @@ auto component_entries() -> const std::vector<component_entry>& {
 
     make_entry<sbx::physics::nav_area>(ICON_MDI_ROAD, "Nav Area", "3D", 0,
       [](const component_entry&, editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n) { draw_nav_area_section(s, t, n); }),
+
+    make_entry<sbx::physics::nav_area_volume>(ICON_MDI_ROAD, "Nav Area Volume", "3D", 0,
+      [](const component_entry&, editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n) { draw_nav_area_volume_section(s, t, n); }),
 
     make_entry<sbx::physics::shape_collider>(ICON_MDI_SHAPE_OUTLINE, "Shape Collider", "3D", collider_group,
       [](const component_entry&, editor_state& s, sbx::scenes::scene& t, sbx::scenes::node& n) { draw_shape_collider_section(s, t, n); }),

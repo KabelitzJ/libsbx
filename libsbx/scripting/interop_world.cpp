@@ -313,6 +313,29 @@ auto interop::nav_sample_position(math::vector3* point, std::int32_t profile, ma
   return true;
 }
 
+auto interop::nav_get_area_at(math::vector3* point, std::int32_t profile) -> std::int32_t {
+  if (!point) {
+    utility::logger<"scripting">::error("Attempting to call nav_get_area_at with a null point");
+
+    return -1;
+  }
+
+  auto& physics_module = core::engine::get_module<physics::physics_module>();
+
+  if (!physics_module.has_navmesh() || profile < 0 || static_cast<std::size_t>(profile) >= physics_module.nav_profiles().size()) {
+    return -1;
+  }
+
+  const auto& mesh = physics_module.navmesh(static_cast<std::size_t>(profile));
+  const auto ref = physics::find_nearest_poly(mesh, *point);
+
+  if (ref == physics::null_poly_reference) {
+    return -1;
+  }
+
+  return static_cast<std::int32_t>(physics::poly_of(mesh, ref).area());
+}
+
 auto interop::nav_agent_set_destination(std::uint64_t uuid, math::vector3* target) -> managed::bool32 {
   if (!target) {
     utility::logger<"scripting">::error("Attempting to call nav_agent_set_destination with a null target");
@@ -367,6 +390,25 @@ auto interop::nav_move_group(std::uint64_t* uuids, std::int32_t count, math::vec
   auto& physics_module = core::engine::get_module<physics::physics_module>();
 
   return static_cast<std::int32_t>(physics_module.request_group_move(members));
+}
+
+auto interop::bone_attachment_get_joint(std::uint64_t uuid, managed::utf8_buffer result) -> std::int32_t {
+  auto component = find_component<scenes::bone_attachment>(uuid, "Attempting to get bone_attachment joint");
+
+  if (!component) {
+    return result.write("");
+  }
+
+  return result.write(component->joint);
+}
+
+auto interop::bone_attachment_set_joint(std::uint64_t uuid, managed::utf8_view joint) -> void {
+  auto component = find_component<scenes::bone_attachment>(uuid, "Attempting to set bone_attachment joint");
+
+  if (component) {
+    component->joint = joint.str();
+    component->joint_index = -1;
+  }
 }
 
 auto interop::nav_agent_get_state(std::uint64_t uuid) -> std::uint8_t {
@@ -828,6 +870,22 @@ auto interop::nav_agent_set_max_turn_rate(std::uint64_t uuid, std::float_t value
 
   if (component) {
     component->max_turn_rate = value;
+  }
+}
+
+auto interop::nav_agent_get_min_turn_radius(std::uint64_t uuid, std::float_t* out_value) -> void {
+  auto component = find_component<physics::nav_agent>(uuid, "Attempting to get nav_agent min_turn_radius");
+
+  if (component && out_value) {
+    *out_value = component->min_turn_radius;
+  }
+}
+
+auto interop::nav_agent_set_min_turn_radius(std::uint64_t uuid, std::float_t value) -> void {
+  auto component = find_component<physics::nav_agent>(uuid, "Attempting to set nav_agent min_turn_radius");
+
+  if (component) {
+    component->min_turn_radius = value;
   }
 }
 

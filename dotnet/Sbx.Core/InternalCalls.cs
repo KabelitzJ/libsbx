@@ -55,6 +55,10 @@ namespace Sbx.Core
     internal static delegate* unmanaged<ulong, Vector3*, float, void> Animator_SetLookAt;
     internal static delegate* unmanaged<ulong, int> Animator_GetLayerCount;
     internal static delegate* unmanaged<ulong, Utf8View, int> Animator_GetLayerIndex;
+    internal static delegate* unmanaged<ulong, int, float> Animator_GetNormalizedTime;
+    internal static delegate* unmanaged<ulong, int, float, void> Animator_SetNormalizedTime;
+    internal static delegate* unmanaged<ulong, float> Animator_GetCycleOffset;
+    internal static delegate* unmanaged<ulong, float, void> Animator_SetCycleOffset;
     internal static delegate* unmanaged<ulong, int, float> Animator_GetLayerWeight;
     internal static delegate* unmanaged<ulong, int, float, void> Animator_SetLayerWeight;
     internal static delegate* unmanaged<ulong, Utf8View, float, void> Animator_SetFloat;
@@ -267,6 +271,7 @@ namespace Sbx.Core
     internal static delegate* unmanaged<float, float, float, float, float, float, float, float, float, float, int, bool> Nav_Bake;
     internal static delegate* unmanaged<bool> Nav_HasNavMesh;
     internal static delegate* unmanaged<Vector3*, int, Vector3*, bool> Nav_SamplePosition;
+    internal static delegate* unmanaged<Vector3*, int, int> Nav_GetAreaAt;
 
     internal static delegate* unmanaged<ulong, Vector3*, bool> NavAgent_SetDestination;
     internal static delegate* unmanaged<ulong, byte> NavAgent_GetState;
@@ -309,12 +314,16 @@ namespace Sbx.Core
     internal static delegate* unmanaged<ulong, int> NavAgent_GetFilterIndex;
     internal static delegate* unmanaged<ulong, int, void> NavAgent_SetFilterIndex;
     internal static delegate* unmanaged<ulong*, int, Vector3*, int, int> Nav_MoveGroup;
+    internal static delegate* unmanaged<ulong, Utf8Buffer, int> BoneAttachment_GetJoint;
+    internal static delegate* unmanaged<ulong, Utf8View, void> BoneAttachment_SetJoint;
     internal static delegate* unmanaged<ulong, float*, void> NavAgent_GetSpeedCap;
     internal static delegate* unmanaged<ulong, float, void> NavAgent_SetSpeedCap;
     internal static delegate* unmanaged<ulong, float*, void> NavAgent_GetCohesion;
     internal static delegate* unmanaged<ulong, float, void> NavAgent_SetCohesion;
     internal static delegate* unmanaged<ulong, float*, void> NavAgent_GetCohesionRadius;
     internal static delegate* unmanaged<ulong, float, void> NavAgent_SetCohesionRadius;
+    internal static delegate* unmanaged<ulong, float*, void> NavAgent_GetMinTurnRadius;
+    internal static delegate* unmanaged<ulong, float, void> NavAgent_SetMinTurnRadius;
     internal static delegate* unmanaged<ulong, float*, void> NavAgent_GetMaxTurnRate;
     internal static delegate* unmanaged<ulong, float, void> NavAgent_SetMaxTurnRate;
     internal static delegate* unmanaged<ulong, float*, void> NavAgent_GetCornerSmoothing;
@@ -415,6 +424,15 @@ namespace Sbx.Core
     internal static delegate* unmanaged<ulong, Color*, void> UIImage_GetTint;
     internal static delegate* unmanaged<ulong, Color*, void> UIImage_SetTint;
     internal static delegate* unmanaged<ulong, Utf8View, void> UIImage_LoadSprite;
+    internal static delegate* unmanaged<ulong, ulong, void> UIImage_SetSprite;
+    internal static delegate* unmanaged<ulong, Vector4*, void> UIImage_GetUvRect;
+    internal static delegate* unmanaged<ulong, Vector4*, void> UIImage_SetUvRect;
+    internal static delegate* unmanaged<ulong, uint> UIImage_GetType;
+    internal static delegate* unmanaged<ulong, uint, void> UIImage_SetType;
+    internal static delegate* unmanaged<ulong, float*, void> UIImage_GetFillAmount;
+    internal static delegate* unmanaged<ulong, float, void> UIImage_SetFillAmount;
+    internal static delegate* unmanaged<ulong, bool> UIImage_GetFillReverse;
+    internal static delegate* unmanaged<ulong, bool, void> UIImage_SetFillReverse;
 
     internal static delegate* unmanaged<ulong, Utf8Buffer, int> UIText_GetText;
     internal static delegate* unmanaged<ulong, Utf8View, void> UIText_SetText;

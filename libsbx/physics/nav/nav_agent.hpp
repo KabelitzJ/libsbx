@@ -40,6 +40,9 @@ struct nav_agent {
   /** @brief Largest heading change in degrees per second, 0 for no limit. Vehicles set this so they cannot turn on the spot at speed. */
   std::float_t max_turn_rate{0.0f};
 
+  /** @brief Tightest turn in meters the agent can drive at speed, 0 for no limit. The heading can change by at most speed divided by this per second, on top of max_turn_rate, so a wheeled vehicle swings wide when it is fast and tighter when it is slow. */
+  std::float_t min_turn_radius{0.0f};
+
   /** @brief Distance in meters before a path corner at which the agent starts rounding it, 0 to steer straight at corners. */
   std::float_t corner_smoothing{0.0f};
 

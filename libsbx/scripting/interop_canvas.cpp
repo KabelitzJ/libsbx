@@ -257,6 +257,82 @@ auto interop::ui_image_load_sprite(std::uint64_t uuid, managed::utf8_view path) 
   component->sprite = assets_module.load_texture(std::filesystem::path{path.view()});
 }
 
+auto interop::ui_image_set_sprite(std::uint64_t uuid, std::uint64_t texture_uuid) -> void {
+  auto component = component_of<canvas::ui_image>(uuid);
+
+  if (!component) {
+    return;
+  }
+
+  if (texture_uuid == 0u) {
+    component->sprite = assets::texture2d_handle{};
+
+    return;
+  }
+
+  component->sprite = core::engine::get_module<assets::assets_module>().find_texture(math::uuid::from_value(texture_uuid));
+}
+
+auto interop::ui_image_get_uv_rect(std::uint64_t uuid, math::vector4* out_value) -> void {
+  auto component = component_of<canvas::ui_image>(uuid);
+
+  if (out_value && component) {
+    *out_value = component->uv_rect;
+  }
+}
+
+auto interop::ui_image_set_uv_rect(std::uint64_t uuid, math::vector4* value) -> void {
+  auto component = component_of<canvas::ui_image>(uuid);
+
+  if (value && component) {
+    component->uv_rect = *value;
+  }
+}
+
+auto interop::ui_image_get_type(std::uint64_t uuid) -> std::uint32_t {
+  auto component = component_of<canvas::ui_image>(uuid);
+
+  return component ? static_cast<std::uint32_t>(component->type) : 0u;
+}
+
+auto interop::ui_image_set_type(std::uint64_t uuid, std::uint32_t value) -> void {
+  auto component = component_of<canvas::ui_image>(uuid);
+
+  if (component && value <= static_cast<std::uint32_t>(canvas::image_type::filled_radial)) {
+    component->type = static_cast<canvas::image_type>(value);
+  }
+}
+
+auto interop::ui_image_get_fill_amount(std::uint64_t uuid, std::float_t* out_value) -> void {
+  auto component = component_of<canvas::ui_image>(uuid);
+
+  if (out_value && component) {
+    *out_value = component->fill_amount;
+  }
+}
+
+auto interop::ui_image_set_fill_amount(std::uint64_t uuid, std::float_t value) -> void {
+  auto component = component_of<canvas::ui_image>(uuid);
+
+  if (component) {
+    component->fill_amount = std::clamp(value, 0.0f, 1.0f);
+  }
+}
+
+auto interop::ui_image_get_fill_reverse(std::uint64_t uuid) -> managed::bool32 {
+  auto component = component_of<canvas::ui_image>(uuid);
+
+  return component && component->fill_reverse;
+}
+
+auto interop::ui_image_set_fill_reverse(std::uint64_t uuid, managed::bool32 value) -> void {
+  auto component = component_of<canvas::ui_image>(uuid);
+
+  if (component) {
+    component->fill_reverse = value;
+  }
+}
+
 auto interop::ui_text_get_text(std::uint64_t uuid, managed::utf8_buffer result) -> std::int32_t {
   auto component = component_of<canvas::ui_text>(uuid);
 

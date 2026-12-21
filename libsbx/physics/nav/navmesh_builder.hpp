@@ -42,11 +42,12 @@ struct navmesh_build_set {
  * @param vertices World space positions.
  * @param indices Three vertex indices per triangle.
  * @param areas One area id per triangle, or no_area_override for a triangle that takes the default area. May be empty or shorter than the triangle count.
+ * @param regions The area regions, sorted by priority with the lowest first. They set the area of the walkable surface inside them after the triangle areas.
  * @param pool Where to run tile bakes in parallel, or null to bake on the calling thread.
  *
  * @return The navmesh, with success false if no tile produced a polygon or the tile layout is invalid.
  */
-[[nodiscard]] auto build_navmesh_from_triangles(const config& cfg, std::span<const math::vector3> vertices, std::span<const std::uint32_t> indices, std::span<const std::uint8_t> areas = {}, memory::observer_ptr<async::worker_pool> pool = nullptr) -> navmesh_build_result;
+[[nodiscard]] auto build_navmesh_from_triangles(const config& cfg, std::span<const math::vector3> vertices, std::span<const std::uint32_t> indices, std::span<const std::uint8_t> areas = {}, std::span<const nav_area_region> regions = {}, memory::observer_ptr<async::worker_pool> pool = nullptr) -> navmesh_build_result;
 
 [[nodiscard]] auto build_navmesh(const config& cfg, scenes::scene& scene) -> navmesh_build_result;
 

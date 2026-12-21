@@ -44,6 +44,7 @@ target_sources(
     "${PROJECT_SOURCE_DIR}/libsbx/canvas/canvas_module.cpp"
     "${PROJECT_SOURCE_DIR}/libsbx/canvas/component_registration.cpp"
     "${PROJECT_SOURCE_DIR}/libsbx/canvas/layout_resolve.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/canvas/radial_fill.cpp"
     "${PROJECT_SOURCE_DIR}/libsbx/canvas/text_layout.cpp"
     "${PROJECT_SOURCE_DIR}/libsbx/canvas/text_editing.cpp"
 
@@ -302,6 +303,7 @@ target_sources(
         "${PROJECT_SOURCE_DIR}/libsbx/canvas/components.hpp"
         "${PROJECT_SOURCE_DIR}/libsbx/canvas/layout_resolve.hpp"
         "${PROJECT_SOURCE_DIR}/libsbx/canvas/rect_resolve.hpp"
+        "${PROJECT_SOURCE_DIR}/libsbx/canvas/radial_fill.hpp"
         "${PROJECT_SOURCE_DIR}/libsbx/canvas/text_layout.hpp"
         "${PROJECT_SOURCE_DIR}/libsbx/canvas/text_editing.hpp"
 
@@ -482,6 +484,7 @@ target_sources(
         "${PROJECT_SOURCE_DIR}/libsbx/physics/nav/nav_agent.hpp"
         "${PROJECT_SOURCE_DIR}/libsbx/physics/nav/nav_settings.hpp"
         "${PROJECT_SOURCE_DIR}/libsbx/physics/nav/nav_area.hpp"
+        "${PROJECT_SOURCE_DIR}/libsbx/physics/nav/nav_area_volume.hpp"
         "${PROJECT_SOURCE_DIR}/libsbx/physics/nav/nav_filter.hpp"
         "${PROJECT_SOURCE_DIR}/libsbx/physics/nav/nav_geometry.hpp"
         "${PROJECT_SOURCE_DIR}/libsbx/physics/nav/nav_node_pool.hpp"

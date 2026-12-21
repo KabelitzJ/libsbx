@@ -20,3 +20,5 @@
       href: scripting/scenes-and-prefabs.md
     - name: Time
       href: scripting/time.md
+    - name: Data files
+      href: scripting/data-files.md

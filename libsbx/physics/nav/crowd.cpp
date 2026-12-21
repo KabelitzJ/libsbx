@@ -642,7 +642,9 @@ auto crowd::update(scenes::scene& scene, std::span<const navmesh> meshes, std::f
 
       constexpr auto degrees_to_radians = 0.01745329252f;
 
-      state.target_velocity = limit_turn_rate(agent.velocity, state.target_velocity, agent.max_turn_rate * degrees_to_radians, dt);
+      const auto turn_rate = effective_turn_rate(agent.max_turn_rate * degrees_to_radians, agent.min_turn_radius, agent.velocity.length());
+
+      state.target_velocity = limit_turn_rate(agent.velocity, state.target_velocity, turn_rate, dt);
 
       const auto velocity_delta = state.target_velocity - agent.velocity;
       const auto max_delta = agent.max_acceleration * dt;

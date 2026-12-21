@@ -2,6 +2,8 @@
 // Copyright (c) 2026 Jonas Kabelitz
 #include <libsbx/canvas/canvas_module.hpp>
 
+#include <libsbx/canvas/radial_fill.hpp>
+
 #include <algorithm>
 #include <limits>
 #include <optional>
@@ -985,6 +987,59 @@ auto canvas_module::_emit_quad(const math::vector2& position, const math::vector
   }
 }
 
+auto canvas_module::_emit_image(const resolved_rect& screen_rect, const ui_image& image, const math::vector4& uv_rect, std::uint32_t texture_index, const math::color& color, const math::vector2& screen_size, const math::vector4& clip_rect, const math::matrix4x4* to_world) -> void {
+  const auto amount = std::clamp(image.fill_amount, 0.0f, 1.0f);
+
+  auto position = screen_rect.position;
+  auto size = screen_rect.size;
+  auto uv = uv_rect;
+
+  switch (image.type) {
+    case image_type::simple: {
+      break;
+    }
+    case image_type::filled_horizontal: {
+      if (image.fill_reverse) {
+        position.x() += size.x() * (1.0f - amount);
+        uv.x() = uv_rect.z() - (uv_rect.z() - uv_rect.x()) * amount;
+      } else {
+        uv.z() = uv_rect.x() + (uv_rect.z() - uv_rect.x()) * amount;
+      }
+
+      size.x() *= amount;
+
+      break;
+    }
+    case image_type::filled_vertical: {
+      if (image.fill_reverse) {
+        uv.w() = uv_rect.y() + (uv_rect.w() - uv_rect.y()) * amount;
+      } else {
+        position.y() += size.y() * (1.0f - amount);
+        uv.y() = uv_rect.w() - (uv_rect.w() - uv_rect.y()) * amount;
+      }
+
+      size.y() *= amount;
+
+      break;
+    }
+    case image_type::filled_radial: {
+      radial_fill_points(amount, !image.fill_reverse, _fan_points);
+
+      if (to_world != nullptr) {
+        _draw_list.add_fan_world(position, size, uv, _fan_points, texture_index, color, *to_world, _world_filter, clip_rect);
+      } else {
+        _draw_list.add_fan(position, size, uv, _fan_points, texture_index, color, screen_size, clip_rect);
+      }
+
+      return;
+    }
+  }
+
+  if (amount > 0.0f || image.type == image_type::simple) {
+    _emit_quad(position, size, uv, texture_index, color, screen_size, clip_rect, to_world);
+  }
+}
+
 auto canvas_module::_emit_glyph_quad(const math::vector2& position, const math::vector2& size, const math::vector4& uv_rect, std::uint32_t texture_index, const math::color& color, const math::vector2& screen_size, const math::vector4& clip_rect, const math::matrix4x4* to_world, std::float_t slant) -> void {
   if (to_world != nullptr) {
     _draw_list.add_glyph_quad_world(position, size, uv_rect, texture_index, color, *to_world, _world_filter, clip_rect, slant);
@@ -1108,9 +1163,9 @@ auto canvas_module::_visit(scenes::scene& scene, scenes::node node, const resolv
       tint.a() *= state.alpha;
 
       if (image.sprite && image.sprite->is_valid()) {
-        _emit_quad(screen_rect.position, screen_rect.size, image.uv_rect, image.sprite->index(), tint, screen_size, state.clip_rect, to_world);
+        _emit_image(screen_rect, image, image.uv_rect, image.sprite->index(), tint, screen_size, state.clip_rect, to_world);
       } else {
-        _emit_quad(screen_rect.position, screen_rect.size, full_uv_rect, white_texture_index, tint, screen_size, state.clip_rect, to_world);
+        _emit_image(screen_rect, image, full_uv_rect, white_texture_index, tint, screen_size, state.clip_rect, to_world);
       }
     }
   } else if (auto dropdown_component = node.try_get_component<ui_dropdown>()) {

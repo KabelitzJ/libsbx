@@ -32,6 +32,7 @@
 #include <libsbx/physics/physics_module.hpp>
 #include <libsbx/physics/nav/bake_arena.hpp>
 #include <libsbx/physics/nav/nav_area.hpp>
+#include <libsbx/physics/nav/nav_area_volume.hpp>
 #include <libsbx/physics/nav/nav_tile_bake.hpp>
 #include <libsbx/physics/nav/compact_heightfield.hpp>
 #include <libsbx/physics/nav/contour.hpp>
@@ -286,6 +287,39 @@ auto triangulate_heightfield(const physics::heightmap& map, std::pmr::vector<mat
   return no_area_override;
 }
 
+auto gather_area_regions(scenes::scene& scene, pose_cache& cache, std::pmr::vector<nav_area_region>& regions) -> void {
+  for (auto&& [entity, volume] : scene.query<nav_area_volume>(ecs::exclude<scenes::inactive>).each()) {
+    const auto pose = compose_world_pose(scene, scene.node_of(entity), cache);
+    const auto axis = pose.rotation * math::vector3{1.0f, 0.0f, 0.0f};
+
+    auto region = nav_area_region{};
+    region.center_x = pose.position.x();
+    region.center_y = pose.position.y();
+    region.center_z = pose.position.z();
+
+    if (volume.shape == nav_volume_shape::cylinder) {
+      region.shape = 1u;
+      region.half_x = std::abs(volume.size.x() * pose.scale.x()) * 0.5f;
+      region.half_y = std::abs(volume.size.y() * pose.scale.y()) * 0.5f;
+      region.half_z = region.half_x;
+    } else {
+      region.half_x = std::abs(volume.size.x() * pose.scale.x()) * 0.5f;
+      region.half_y = std::abs(volume.size.y() * pose.scale.y()) * 0.5f;
+      region.half_z = std::abs(volume.size.z() * pose.scale.z()) * 0.5f;
+    }
+
+    region.yaw = std::atan2(-axis.z(), axis.x());
+    region.area = static_cast<std::uint32_t>(std::clamp(volume.area, std::int32_t{0}, std::int32_t{nav_areas::walkable}));
+    region.priority = volume.priority;
+
+    regions.push_back(region);
+  }
+
+  std::stable_sort(regions.begin(), regions.end(), [](const nav_area_region& lhs, const nav_area_region& rhs) {
+    return lhs.priority < rhs.priority;
+  });
+}
+
 auto gather_walkable_triangles(scenes::scene& scene, mesh_collision_cache& mesh_cache, convex_hull_cache& hull_cache, pose_cache& cache, std::pmr::vector<math::vector3>& vertices, std::pmr::vector<std::uint32_t>& indices, std::pmr::vector<std::uint8_t>& areas) -> void {
   for (auto&& [entity, collider] : scene.query<heightfield_collider>(ecs::exclude<scenes::inactive>).each()) {
     if (collider.data) {
@@ -351,7 +385,7 @@ auto gather_walkable_triangles(scenes::scene& scene, mesh_collision_cache& mesh_
   }
 }
 
-[[nodiscard]] auto run_tile_pipeline(const config& cfg, const tile_layout& layout, std::span<const math::vector3> vertices, std::span<const std::uint32_t> triangle_indices, std::span<const std::uint8_t> triangle_areas, std::span<const std::uint32_t> triangles, std::span<const nav_obstacle> obstacles, std::int32_t tile_x, std::int32_t tile_z, tile_scratch& scratch) -> tile_bake_result {
+[[nodiscard]] auto run_tile_pipeline(const config& cfg, const tile_layout& layout, std::span<const math::vector3> vertices, std::span<const std::uint32_t> triangle_indices, std::span<const std::uint8_t> triangle_areas, std::span<const std::uint32_t> triangles, std::span<const nav_obstacle> obstacles, std::span<const nav_area_region> regions, std::int32_t tile_x, std::int32_t tile_z, tile_scratch& scratch) -> tile_bake_result {
   auto result = tile_bake_result{};
   auto& arena = scratch.arena;
 
@@ -383,6 +417,16 @@ auto gather_walkable_triangles(scenes::scene& scene, mesh_collision_cache& mesh_
   arena.reset_temp();
 
   auto chf = build_compact_heightfield(cfg.walkable_height, cfg.walkable_climb, hf, arena);
+
+  for (const auto& region : regions) {
+    auto shape = nav_obstacle{};
+    shape.shape = region.shape == 1u ? nav_obstacle_shape::cylinder : nav_obstacle_shape::box;
+    shape.center = math::vector3{region.center_x, region.center_y, region.center_z};
+    shape.half_extents = math::vector3{region.half_x, region.half_y, region.half_z};
+    shape.yaw = region.yaw;
+
+    mark_obstacle_area(chf, shape, static_cast<std::uint8_t>(region.area));
+  }
 
   for (const auto& obstacle : obstacles) {
     mark_obstacle_area(chf, obstacle, null_area);
@@ -425,8 +469,8 @@ auto gather_walkable_triangles(scenes::scene& scene, mesh_collision_cache& mesh_
 }
 
 // The pipeline's heightfields and meshes live in the arena, so they must be gone before the arena is reset.
-[[nodiscard]] auto bake_tile(const config& cfg, const tile_layout& layout, std::span<const math::vector3> vertices, std::span<const std::uint32_t> triangle_indices, std::span<const std::uint8_t> triangle_areas, std::span<const std::uint32_t> triangles, std::span<const nav_obstacle> obstacles, std::int32_t tile_x, std::int32_t tile_z, tile_scratch& scratch) -> tile_bake_result {
-  auto result = run_tile_pipeline(cfg, layout, vertices, triangle_indices, triangle_areas, triangles, obstacles, tile_x, tile_z, scratch);
+[[nodiscard]] auto bake_tile(const config& cfg, const tile_layout& layout, std::span<const math::vector3> vertices, std::span<const std::uint32_t> triangle_indices, std::span<const std::uint8_t> triangle_areas, std::span<const std::uint32_t> triangles, std::span<const nav_obstacle> obstacles, std::span<const nav_area_region> regions, std::int32_t tile_x, std::int32_t tile_z, tile_scratch& scratch) -> tile_bake_result {
+  auto result = run_tile_pipeline(cfg, layout, vertices, triangle_indices, triangle_areas, triangles, obstacles, regions, tile_x, tile_z, scratch);
 
   scratch.arena.reset_all();
 
@@ -513,7 +557,7 @@ auto collect_tile_triangles(const tile_layout& layout, std::float_t cell_size, s
   }
 }
 
-[[nodiscard]] auto build_navmesh_from_triangles(const config& cfg, std::span<const math::vector3> vertices, std::span<const std::uint32_t> indices, std::span<const std::uint8_t> areas, memory::observer_ptr<async::worker_pool> pool) -> navmesh_build_result {
+[[nodiscard]] auto build_navmesh_from_triangles(const config& cfg, std::span<const math::vector3> vertices, std::span<const std::uint32_t> indices, std::span<const std::uint8_t> areas, std::span<const nav_area_region> regions, memory::observer_ptr<async::worker_pool> pool) -> navmesh_build_result {
   if (vertices.empty() || indices.size() < 3u) {
     return navmesh_build_result{};
   }
@@ -589,7 +633,7 @@ auto collect_tile_triangles(const tile_layout& layout, std::float_t cell_size, s
       const auto tile_x = static_cast<std::int32_t>(i % static_cast<std::size_t>(layout.tiles_x));
       const auto tile_z = static_cast<std::int32_t>(i / static_cast<std::size_t>(layout.tiles_x));
 
-      slots[i] = bake_tile(cfg, layout, vertices, indices, areas, triangles, {}, tile_x, tile_z, scratch);
+      slots[i] = bake_tile(cfg, layout, vertices, indices, areas, triangles, {}, regions, tile_x, tile_z, scratch);
     }
   };
 
@@ -657,9 +701,12 @@ auto collect_tile_triangles(const tile_layout& layout, std::float_t cell_size, s
   auto indices = std::pmr::vector<std::uint32_t>{};
   auto areas = std::pmr::vector<std::uint8_t>{};
 
-  gather_walkable_triangles(scene, physics.mesh_cache(), physics.hull_cache(), cache, vertices, indices, areas);
+  auto regions = std::pmr::vector<nav_area_region>{};
 
-  return build_navmesh_from_triangles(cfg, vertices, indices, areas, memory::make_observer(pool));
+  gather_walkable_triangles(scene, physics.mesh_cache(), physics.hull_cache(), cache, vertices, indices, areas);
+  gather_area_regions(scene, cache, regions);
+
+  return build_navmesh_from_triangles(cfg, vertices, indices, areas, regions, memory::make_observer(pool));
 }
 
 [[nodiscard]] auto build_navmesh(const nav_settings& settings, scenes::scene& scene) -> navmesh_build_result {
@@ -676,7 +723,10 @@ auto collect_tile_triangles(const tile_layout& layout, std::float_t cell_size, s
   auto indices = std::pmr::vector<std::uint32_t>{};
   auto areas = std::pmr::vector<std::uint8_t>{};
 
+  auto regions = std::pmr::vector<nav_area_region>{};
+
   gather_walkable_triangles(scene, physics.mesh_cache(), physics.hull_cache(), cache, vertices, indices, areas);
+  gather_area_regions(scene, cache, regions);
 
   auto set = navmesh_build_set{};
   set.results.reserve(profiles.size());
@@ -684,7 +734,7 @@ auto collect_tile_triangles(const tile_layout& layout, std::float_t cell_size, s
   auto keep = false;
 
   for (const auto& settings : profiles) {
-    set.results.push_back(build_navmesh_from_triangles(to_config(settings), vertices, indices, areas, memory::make_observer(pool)));
+    set.results.push_back(build_navmesh_from_triangles(to_config(settings), vertices, indices, areas, regions, memory::make_observer(pool)));
     keep = keep || settings.runtime_obstacles != 0;
   }
 
@@ -692,6 +742,7 @@ auto collect_tile_triangles(const tile_layout& layout, std::float_t cell_size, s
     set.geometry.vertices = std::move(vertices);
     set.geometry.indices = std::move(indices);
     set.geometry.areas = std::move(areas);
+    set.geometry.regions = std::move(regions);
   }
 
   return set;

@@ -175,6 +175,36 @@ namespace Sbx.Core.Components
     }
 
     /// <summary>
+    /// Where a layer is in the cycle of its current state, 0 to 1.
+    /// </summary>
+    /// <param name="layer">The layer.</param>
+    /// <returns>The fraction of the cycle, or 0 if there is no such layer.</returns>
+    public float GetNormalizedTime(int layer)
+    {
+      unsafe { return InternalCalls.Animator_GetNormalizedTime(UUID, layer); }
+    }
+
+    /// <summary>
+    /// Moves a layer to a point in the cycle of its current state, for example to sync it to another animator.
+    /// </summary>
+    /// <param name="layer">The layer.</param>
+    /// <param name="time">The fraction of the cycle, 0 to 1.</param>
+    public void SetNormalizedTime(int layer, float time)
+    {
+      unsafe { InternalCalls.Animator_SetNormalizedTime(UUID, layer, time); }
+    }
+
+    /// <summary>
+    /// The fraction of a cycle, 0 to 1, that every layer's first state starts in, so a squad of identical soldiers does not idle in step.
+    /// Setting it also moves every layer to that point now, so set it before the animator plays.
+    /// </summary>
+    public float CycleOffset
+    {
+      get { unsafe { return InternalCalls.Animator_GetCycleOffset(UUID); } }
+      set { unsafe { InternalCalls.Animator_SetCycleOffset(UUID, value); } }
+    }
+
+    /// <summary>
     /// Fades a layer in or out.
     /// The base layer always has full weight.
     /// </summary>

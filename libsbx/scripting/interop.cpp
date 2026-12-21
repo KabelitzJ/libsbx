@@ -3,6 +3,7 @@
 #include <libsbx/scripting/interop.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <cctype>
 #include <cstring>
 #include <filesystem>
@@ -735,6 +736,44 @@ auto interop::animator_get_layer_weight(std::uint64_t uuid, std::int32_t layer) 
   }
 
   return layer == 0 ? 1.0f : animator->layers[static_cast<std::size_t>(layer)].weight;
+}
+
+auto interop::animator_get_normalized_time(std::uint64_t uuid, std::int32_t layer) -> std::float_t {
+  const auto animator = layered_animator_of(uuid, "GetNormalizedTime");
+
+  if (animator == nullptr || layer < 0 || static_cast<std::size_t>(layer) >= animator->layers.size()) {
+    return 0.0f;
+  }
+
+  return animator->layers[static_cast<std::size_t>(layer)].current_time;
+}
+
+auto interop::animator_set_normalized_time(std::uint64_t uuid, std::int32_t layer, std::float_t time) -> void {
+  auto animator = layered_animator_of(uuid, "SetNormalizedTime");
+
+  if (animator != nullptr && layer >= 0 && static_cast<std::size_t>(layer) < animator->layers.size()) {
+    animator->layers[static_cast<std::size_t>(layer)].current_time = std::clamp(time, 0.0f, 1.0f);
+  }
+}
+
+auto interop::animator_get_cycle_offset(std::uint64_t uuid) -> std::float_t {
+  const auto animator = layered_animator_of(uuid, "CycleOffset");
+
+  return animator != nullptr ? animator->cycle_offset : 0.0f;
+}
+
+auto interop::animator_set_cycle_offset(std::uint64_t uuid, std::float_t offset) -> void {
+  auto animator = layered_animator_of(uuid, "CycleOffset");
+
+  if (animator == nullptr) {
+    return;
+  }
+
+  animator->cycle_offset = offset - std::floor(offset);
+
+  for (auto& layer : animator->layers) {
+    layer.current_time = animator->cycle_offset;
+  }
 }
 
 auto interop::animator_set_layer_weight(std::uint64_t uuid, std::int32_t layer, std::float_t weight) -> void {

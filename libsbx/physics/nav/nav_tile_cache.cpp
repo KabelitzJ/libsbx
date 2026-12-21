@@ -224,7 +224,7 @@ auto nav_tile_cache::_run(const rebuild_batch& batch, rebuild_job& job) const ->
   collect_tile_triangles(state.layout, state.cfg.cell_size, _geometry.vertices, _geometry.indices, tile_x, tile_z, triangles);
 
   if (!triangles.empty()) {
-    job.result = bake_tile(state.cfg, state.layout, _geometry.vertices, _geometry.indices, _geometry.areas, triangles, relevant, tile_x, tile_z, scratch);
+    job.result = bake_tile(state.cfg, state.layout, _geometry.vertices, _geometry.indices, _geometry.areas, triangles, relevant, _geometry.regions, tile_x, tile_z, scratch);
   }
 
   job.result.tile.tile_x = tile_x;

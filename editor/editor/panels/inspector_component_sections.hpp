@@ -36,6 +36,9 @@ auto draw_rigidbody_section(editor_state& state, sbx::scenes::scene& target, sbx
 auto draw_nav_agent_section(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node) -> void;
 
 auto draw_nav_area_section(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node) -> void;
+
+auto draw_nav_area_volume_section(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node) -> void;
+
 auto draw_shape_collider_section(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node) -> void;
 auto draw_mesh_collider_section(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node) -> void;
 auto draw_canvas_section(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node) -> void;

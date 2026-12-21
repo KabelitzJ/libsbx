@@ -41,6 +41,16 @@ NavMesh.SetAreaCost(1, Mud, NavMesh.Forbidden);
 There are 8 filter slots and an agent picks one with `NavAgent.FilterIndex`.
 Costs apply at the next path search.
 
+### Area volumes
+
+A **Nav Area Volume** sets the area of the walkable surface inside a box or cylinder, whatever collider it is made of.
+Use it for a patch of mud or a no-go zone that has no collider of its own.
+The node's position, yaw and scale place the volume, and a bigger priority wins where volumes overlap.
+A volume never makes an unwalkable place walkable, so area 0 cuts a hole and every other id repaints the ground.
+Volumes take effect at the next bake.
+
+`NavMesh.GetAreaAt(point, profile)` tells which area is under a point, or -1 if there is no navmesh there.
+
 ## Queries
 
 `FindPath` writes the corners into an array you keep, so it allocates nothing.

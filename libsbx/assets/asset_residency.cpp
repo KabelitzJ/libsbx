@@ -53,6 +53,7 @@ inline constexpr auto material_flag_normal_uv1 = std::uint32_t{1u << 4u};
 inline constexpr auto material_flag_metallic_roughness_uv1 = std::uint32_t{1u << 5u};
 inline constexpr auto material_flag_occlusion_uv1 = std::uint32_t{1u << 6u};
 inline constexpr auto material_flag_emissive_uv1 = std::uint32_t{1u << 7u};
+inline constexpr auto material_flag_keep_back_face_normals = std::uint32_t{1u << 8u};
 
 static auto sanitize_file_name(std::string name) -> std::string {
   for (auto& character : name) {
@@ -1117,6 +1118,7 @@ auto asset_residency::update_material(material_handle& material, const material:
   material->_casts_shadow = create_info.casts_shadow;
   material->_receives_shadow = create_info.receives_shadow;
   material->_use_vertex_color = create_info.use_vertex_color;
+  material->_flip_back_face_normals = create_info.flip_back_face_normals;
   material->_uv1_slots = create_info.uv1_slots;
   material->_normal_scale = create_info.normal_scale;
   material->_occlusion_strength = create_info.occlusion_strength;
@@ -1209,6 +1211,7 @@ auto asset_residency::save_material(material_handle& material, const std::filesy
   node["casts_shadow"] = material->casts_shadow();
   node["receives_shadow"] = material->receives_shadow();
   node["use_vertex_color"] = material->use_vertex_color();
+  node["flip_back_face_normals"] = material->flip_back_face_normals();
   node["uv1_slots"]["albedo"] = material->uv1_slots().albedo;
   node["uv1_slots"]["normal"] = material->uv1_slots().normal;
   node["uv1_slots"]["metallic_roughness"] = material->uv1_slots().metallic_roughness;
@@ -2596,6 +2599,7 @@ auto asset_residency::_finalize_material(asset_loader::material_result& result) 
   info.casts_shadow = description.casts_shadow;
   info.receives_shadow = description.receives_shadow;
   info.use_vertex_color = description.use_vertex_color;
+  info.flip_back_face_normals = description.flip_back_face_normals;
   info.uv1_slots = description.uv1_slots;
   info.normal_scale = description.normal_scale;
   info.occlusion_strength = description.occlusion_strength;
@@ -3355,7 +3359,7 @@ auto asset_residency::_material_data_of(const material& material) const -> mater
   data.metallic_factor = material.metallic_factor();
   data.roughness_factor = material.roughness_factor();
   data.alpha_cutoff = material.alpha_cutoff();
-  data.flags = ((material.alpha() == alpha_mode::mask) ? material_flag_masked : 0u) | (material.receives_shadow() ? material_flag_receives_shadow : 0u) | (material.use_vertex_color() ? material_flag_use_vertex_color : 0u) | (material.uv1_slots().albedo ? material_flag_albedo_uv1 : 0u) | (material.uv1_slots().normal ? material_flag_normal_uv1 : 0u) | (material.uv1_slots().metallic_roughness ? material_flag_metallic_roughness_uv1 : 0u) | (material.uv1_slots().occlusion ? material_flag_occlusion_uv1 : 0u) | (material.uv1_slots().emissive ? material_flag_emissive_uv1 : 0u);
+  data.flags = ((material.alpha() == alpha_mode::mask) ? material_flag_masked : 0u) | (material.receives_shadow() ? material_flag_receives_shadow : 0u) | (material.use_vertex_color() ? material_flag_use_vertex_color : 0u) | (material.flip_back_face_normals() ? 0u : material_flag_keep_back_face_normals) | (material.uv1_slots().albedo ? material_flag_albedo_uv1 : 0u) | (material.uv1_slots().normal ? material_flag_normal_uv1 : 0u) | (material.uv1_slots().metallic_roughness ? material_flag_metallic_roughness_uv1 : 0u) | (material.uv1_slots().occlusion ? material_flag_occlusion_uv1 : 0u) | (material.uv1_slots().emissive ? material_flag_emissive_uv1 : 0u);
   data.normal_scale = material.normal_scale();
   data.occlusion_strength = material.occlusion_strength();
   data.emissive_strength = material.emissive_strength();
@@ -3457,6 +3461,7 @@ auto asset_residency::_extract_gltf_material(const math::uuid& cooked_material_i
   info.casts_shadow = description->casts_shadow;
   info.receives_shadow = description->receives_shadow;
   info.use_vertex_color = description->use_vertex_color;
+  info.flip_back_face_normals = description->flip_back_face_normals;
   info.uv1_slots = description->uv1_slots;
 
   const auto load_slot = [this](const std::string& path, graphics::format format) -> texture2d_handle {

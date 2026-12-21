@@ -204,6 +204,7 @@ struct material_description {
   bool casts_shadow{true};
   bool receives_shadow{true};
   bool use_vertex_color{false};
+  bool flip_back_face_normals{true};
   material_uv1_slots uv1_slots{};
   std::float_t normal_scale{1.0f};
   std::float_t occlusion_strength{1.0f};

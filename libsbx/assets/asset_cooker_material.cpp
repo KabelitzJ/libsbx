@@ -158,6 +158,7 @@ auto asset_cooker::parse_material_file(const std::filesystem::path& source) -> s
   if (root["casts_shadow"]) description.casts_shadow = root["casts_shadow"].as<bool>();
   if (root["receives_shadow"]) description.receives_shadow = root["receives_shadow"].as<bool>();
   if (root["use_vertex_color"]) description.use_vertex_color = root["use_vertex_color"].as<bool>();
+  if (root["flip_back_face_normals"]) description.flip_back_face_normals = root["flip_back_face_normals"].as<bool>();
   if (const auto slots = root["uv1_slots"]) {
     const auto read_slot = [&slots](const char* key, bool& value) { if (slots[key]) value = slots[key].as<bool>(); };
     read_slot("albedo", description.uv1_slots.albedo);

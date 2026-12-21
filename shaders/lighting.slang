@@ -259,7 +259,7 @@ probe_lighting sample_reflection_probes(lighting_input input, cluster_range clus
 lighting_output evaluate_lit_surface<let ReceivesShadows : bool>(lighting_input input, lit_surface s) {
   float3 n = normalize(input.normal);
 
-  if (!input.is_front_face) {
+  if (!input.is_front_face && (input.frame_data.materials[input.material_index].flags & material_flags::keep_back_face_normals) == 0u) {
     n = -n;
   }
 

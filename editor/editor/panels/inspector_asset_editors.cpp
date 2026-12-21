@@ -97,6 +97,12 @@ auto inspector_panel::_draw_material_properties(editor_state& state, const asset
   }
 
   changed |= ImGui::Checkbox("Double Sided", &_material_edit.is_double_sided);
+  changed |= ImGui::Checkbox("Flip Back Face Normals", &_material_edit.flip_back_face_normals);
+
+  if (ImGui::IsItemHovered()) {
+    ImGui::SetTooltip("Negate the normal when the back of a double sided surface is seen. Turn off for foliage whose normals point out of the crown on purpose.");
+  }
+
   changed |= ImGui::Checkbox("Casts Shadow", &_material_edit.casts_shadow);
   changed |= ImGui::Checkbox("Receives Shadow", &_material_edit.receives_shadow);
   changed |= ImGui::Checkbox("Use Vertex Color", &_material_edit.use_vertex_color);

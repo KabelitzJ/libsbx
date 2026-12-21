@@ -67,7 +67,9 @@ enum class material_flags : uint {
   normal_uv1 = 1 << 4,
   metallic_roughness_uv1 = 1 << 5,
   occlusion_uv1 = 1 << 6,
-  emissive_uv1 = 1 << 7
+  emissive_uv1 = 1 << 7,
+  // A double sided surface keeps its interpolated normal on the back face.
+  keep_back_face_normals = 1 << 8
 }; // enum material_flags
 
 struct material_data {

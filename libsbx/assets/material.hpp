@@ -77,6 +77,7 @@ public:
     bool receives_shadow{true};
     /** @brief Multiplies the mesh's vertex colour (glTF COLOR_0) into the albedo. Off by default, since such colours are often baked data such as occlusion. */
     bool use_vertex_color{false};
+    bool flip_back_face_normals{true};
     material_uv1_slots uv1_slots{};
     std::float_t normal_scale{1.0f};
     std::float_t occlusion_strength{1.0f};
@@ -115,6 +116,7 @@ public:
     _casts_shadow{create_info.casts_shadow},
     _receives_shadow{create_info.receives_shadow},
     _use_vertex_color{create_info.use_vertex_color},
+    _flip_back_face_normals{create_info.flip_back_face_normals},
     _uv1_slots{create_info.uv1_slots},
     _normal_scale{create_info.normal_scale},
     _occlusion_strength{create_info.occlusion_strength},
@@ -185,6 +187,15 @@ public:
 
   [[nodiscard]] auto use_vertex_color() const noexcept -> bool {
     return _use_vertex_color;
+  }
+
+  /**
+   * @brief Whether the shading normal is negated on the back face of a double sided surface.
+   *
+   * Turn it off for foliage whose normals point out of the crown on purpose.
+   */
+  [[nodiscard]] auto flip_back_face_normals() const noexcept -> bool {
+    return _flip_back_face_normals;
   }
 
   [[nodiscard]] auto uv1_slots() const noexcept -> const material_uv1_slots& {
@@ -284,6 +295,7 @@ public:
     result.casts_shadow = _casts_shadow;
     result.receives_shadow = _receives_shadow;
     result.use_vertex_color = _use_vertex_color;
+    result.flip_back_face_normals = _flip_back_face_normals;
     result.uv1_slots = _uv1_slots;
     result.normal_scale = _normal_scale;
     result.occlusion_strength = _occlusion_strength;
@@ -326,6 +338,7 @@ private:
   bool _casts_shadow{true};
   bool _receives_shadow{true};
   bool _use_vertex_color{false};
+  bool _flip_back_face_normals{true};
   material_uv1_slots _uv1_slots{};
   std::float_t _normal_scale{1.0f};
   std::float_t _occlusion_strength{1.0f};

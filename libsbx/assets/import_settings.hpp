@@ -144,6 +144,43 @@ struct mesh_import_options {
   /** @brief Scales when this mesh switches to coarser levels at runtime, on top of the project's LOD Bias: above 1 keeps detail longer, below 1 switches sooner. Applied to loaded meshes directly, so it's left out of import_settings_hash. */
   std::float_t lod_bias{1.0f};
 
+  /**
+   * @brief The baked views the mesh is drawn from as a camera-facing impostor beyond its last mesh level, or nil for no impostor.
+   *
+   * An 8 x 8 grid of views over the upper hemisphere in a hemi-octahedral layout, with the albedo in rgb and the coverage in alpha.
+   * Needs impostor_normal_atlas too.
+   * Applied to loaded meshes directly, so none of the impostor settings are part of import_settings_hash.
+   * Only a mesh of a single submesh gets an impostor.
+   */
+  math::uuid impostor_color_atlas{math::uuid::nil()};
+
+  /**
+   * @brief The same views as impostor_color_atlas with the object space normal, octahedral in rg, and a leaf mask in b.
+   *
+   * It holds data, not a normal map: a texture import type that renormalizes mips or drops the blue channel corrupts it.
+   */
+  math::uuid impostor_normal_atlas{math::uuid::nil()};
+
+  /** @brief The height in metres, at scale 1, of the centre of the ball the views were baked around, above the mesh origin. */
+  std::float_t impostor_centre_height{0.0f};
+
+  /** @brief The radius in metres, at scale 1, of that ball. */
+  std::float_t impostor_radius{1.0f};
+
+  /** @brief The roughness the impostor is lit with, in [0, 1]. Specular and metallic are always 0. */
+  std::float_t impostor_roughness{0.8f};
+
+  /** @brief A factor on the atlas colour, for atlases that bake in occlusion the mesh material does not apply. */
+  std::float_t impostor_albedo_scale{1.0f};
+
+  /**
+   * @brief The distance in metres at which the impostor replaces the mesh, for a 60 degree vertical field of view on a 1080 pixel tall view.
+   *
+   * It scales with the real field of view, viewport height and the LOD bias like the mesh levels do.
+   * Mesh levels that would switch farther than this are dropped.
+   */
+  std::float_t impostor_distance{135.0f};
+
   /** @brief Animation events per clip; applied to the loaded clips directly, so they're left out of import_settings_hash and never force a recook. Only assets_module::set_clip_events changes them. */
   std::vector<animation_clip_events> clip_events{};
 

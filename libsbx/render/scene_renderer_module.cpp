@@ -50,6 +50,7 @@
 #include <libsbx/utility/stats_registry.hpp>
 
 #include <libsbx/assets/particle_effect.hpp>
+#include <libsbx/assets/primitive_meshes.hpp>
 #include <libsbx/assets/shader.hpp>
 #include <libsbx/assets/shader_graph.hpp>
 #include <libsbx/assets/animation_graph.hpp>
@@ -142,20 +143,60 @@ auto compute_pipeline_id(const assets::material& material) -> std::uint32_t {
   return (material.is_double_sided() ? 1u : 0u) | (material.shading() == assets::shading_model::unlit ? 2u : 0u);
 }
 
+// The tangent of half the vertical field of view (60 degrees), and the view height in pixels, that mesh_import_options::impostor_distance is stated for.
+inline constexpr auto impostor_reference_half_tangent = 0.57735027f;
+inline constexpr auto impostor_reference_height = 1080.0f;
+
+// Whether the command's mesh is drawn as an impostor past its last level: a camera-facing billboard stands for one submesh with static vertices.
+// The mesh levels stay in charge until the impostor's material is resident, so a loading material never leaves a tree missing.
+auto has_impostor(const draw_command& command) -> bool {
+  return command.impostor != impostor_role::billboard && command.mesh.is_valid() && command.mesh->impostor_material().is_valid() && core::engine::get_module<assets::assets_module>().is_resident(command.mesh->impostor_material()) && command.mesh->submeshes().size() == 1u && command.submesh_index == 0u && command.vertex_address_override == 0u;
+}
+
 // The command's detail levels: its submesh, then up to max_lod_levels - 1 of the cooked simplifications, coarsest last.
-auto set_lod_levels(draw_command& command) -> void {
+// With an impostor, the levels that would switch at or beyond it drop out and the impostor becomes the cull's last level (see draw_command::cull_lod_count).
+auto set_lod_levels(draw_command& command, std::float_t impostor_error_scale = 1.0f) -> void {
+  // A billboard command is made from its mesh's command and keeps the levels it was given.
+  if (command.impostor == impostor_role::billboard) {
+    command.lod_count = 1u;
+    return;
+  }
+
   command.lod_count = 1u;
   command.lod_errors = {};
+  command.cull_lod_count = 0u;
+  command.impostor = impostor_role::none;
+  command.impostor_level = 0u;
 
   if (!command.mesh.is_valid() || command.submesh_index >= command.mesh->submeshes().size()) {
     return;
   }
 
   const auto& lods = command.mesh->submeshes()[command.submesh_index].lods;
-  const auto count = std::min(lods.size(), static_cast<std::size_t>(max_lod_levels - 1u));
+  auto count = std::min(lods.size(), static_cast<std::size_t>(max_lod_levels - 1u));
 
   // A bias above 1 makes every level look less accurate than it is, so detail is kept longer.
   const auto bias = std::max(command.lod_bias * command.mesh->lod_bias(), 0.01f);
+
+  if (has_impostor(command)) {
+    // The error at which this mesh, at one pixel of error, is as far away as the import setting says.
+    const auto radius = std::max(command.local_bounds.diagonal_length() * 0.5f, 0.001f);
+    const auto error = command.mesh->impostor_distance() * impostor_reference_half_tangent / (radius * impostor_reference_height);
+
+    // The cull's error array holds four levels and the impostor needs one of them; a level within a hair of the impostor's switch would only be a sliver of distance.
+    auto kept = std::size_t{0u};
+
+    while (kept < std::min(lods.size(), std::size_t{3u}) && lods[kept].error < error * 0.98f) {
+      ++kept;
+    }
+
+    count = kept;
+
+    command.lod_errors[kept] = error * bias * impostor_error_scale;
+    command.cull_lod_count = static_cast<std::uint32_t>(kept) + 2u;
+    command.impostor = impostor_role::mesh;
+    command.impostor_level = static_cast<std::uint32_t>(kept) + 1u;
+  }
 
   for (auto level = std::size_t{0u}; level < count; ++level) {
     command.lod_errors[level] = lods[level].error * bias;
@@ -164,14 +205,48 @@ auto set_lod_levels(draw_command& command) -> void {
   command.lod_count = 1u + static_cast<std::uint32_t>(count);
 }
 
+// The billboard command of a mesh command with an impostor: a quad drawn with the impostor material in the instances the mesh's last level hands over.
+// It shares the mesh command's instances, bounds, levels and layer, so both cull the same way.
+auto make_billboard(const draw_command& mesh_command, const assets::mesh_handle& quad) -> draw_command {
+  auto& assets_module = core::engine::get_module<assets::assets_module>();
+
+  const auto& material = mesh_command.mesh->impostor_material();
+
+  auto billboard = mesh_command;
+  billboard.mesh = quad;
+  billboard.submesh_index = 0u;
+  billboard.material = material;
+  billboard.pipeline_id = compute_pipeline_id(*material);
+  billboard.resident = assets_module.is_resident(quad) && assets_module.is_resident(material);
+  billboard.impostor = impostor_role::billboard;
+  billboard.lod_count = 1u;
+
+  return billboard;
+}
+
+// Appends the billboard command of every non-instanced command that has an impostor; instanced ones get theirs at extraction, where their culled pool is laid out.
+auto append_billboards(std::vector<draw_command>& commands, const assets::mesh_handle& quad, std::float_t impostor_error_scale) -> void {
+  const auto count = commands.size();
+
+  for (auto index = std::size_t{0u}; index < count; ++index) {
+    set_lod_levels(commands[index], impostor_error_scale);
+
+    if (commands[index].impostor == impostor_role::mesh && !commands[index].instances) {
+      auto billboard = make_billboard(commands[index], quad);
+
+      commands.push_back(std::move(billboard));
+    }
+  }
+}
+
 // Lays out one command list's culled output within a cull view: each command's indirect args (one per level), and for non-instanced commands its visible transforms (instance_count per level).
 // Returns how many args and transforms the list needs per view.
-auto assign_lod_layout(std::vector<draw_command>& commands) -> std::pair<std::uint32_t, std::uint32_t> {
+auto assign_lod_layout(std::vector<draw_command>& commands, std::float_t impostor_error_scale) -> std::pair<std::uint32_t, std::uint32_t> {
   auto args = std::uint32_t{0u};
   auto transforms = std::uint32_t{0u};
 
   for (auto& command : commands) {
-    set_lod_levels(command);
+    set_lod_levels(command, impostor_error_scale);
 
     command.lod_args_offset = args;
     args += command.lod_count;
@@ -974,11 +1049,30 @@ auto scene_renderer_module::_extract_instanced(scenes::scene& scene, render_pack
       command.instanced_view_blocks = views + 1u;
       instanced_culled += count * command.instanced_view_blocks * command.lod_count;
 
+      // The billboard draws the instances the mesh's last level hands over, from a pool block of its own.
+      auto billboard = std::optional<draw_command>{};
+
+      if (command.impostor == impostor_role::mesh) {
+        _ensure_impostor_quad();
+
+        billboard = make_billboard(command, _impostor_quad);
+        billboard->culled_offset = instanced_culled;
+        instanced_culled += count * billboard->instanced_view_blocks * billboard->lod_count;
+      }
+
       if (casts_shadow) {
         packet.shadow_caster_commands.push_back(command);
+
+        if (billboard) {
+          packet.shadow_caster_commands.push_back(*billboard);
+        }
       }
 
       packet.opaque_commands.push_back(std::move(command));
+
+      if (billboard) {
+        packet.opaque_commands.push_back(std::move(*billboard));
+      }
     }
   }
 
@@ -1373,12 +1467,25 @@ auto scene_renderer_module::_extract_particles(scenes::scene& scene, render_pack
   _particle_pool_alpha_blend->tick(packet.delta_time);
 }
 
+auto scene_renderer_module::_ensure_impostor_quad() -> void {
+  if (!_impostor_quad.is_valid()) {
+    _impostor_quad = core::engine::get_module<assets::assets_module>().load_mesh(assets::primitive_mesh_uuid(assets::primitive_mesh_kind::plane));
+  }
+}
+
 auto scene_renderer_module::_layout_cull_views(render_packet& packet) -> void {
   SBX_PROFILE_SCOPE("scene_renderer_module::layout_cull_views");
 
-  // Every list is complete: lay out each one's culled output per view.
-  const auto [opaque_args, opaque_transforms] = assign_lod_layout(packet.opaque_commands);
-  const auto [shadow_args, shadow_transforms] = assign_lod_layout(packet.shadow_caster_commands);
+  // Every list is complete: meshes with an impostor get their billboard commands, then each list's culled output is laid out per view.
+  _ensure_impostor_quad();
+
+  // Shadow views accept shadow_lod_error_scale times the error, so their impostor error is scaled up to switch where the camera's does.
+  // Otherwise the impostor's sun-facing card would cast its flat shadow across meshes the camera still draws.
+  append_billboards(packet.opaque_commands, _impostor_quad, 1.0f);
+  append_billboards(packet.shadow_caster_commands, _impostor_quad, shadow_lod_error_scale);
+
+  const auto [opaque_args, opaque_transforms] = assign_lod_layout(packet.opaque_commands, 1.0f);
+  const auto [shadow_args, shadow_transforms] = assign_lod_layout(packet.shadow_caster_commands, shadow_lod_error_scale);
 
   packet.cull_args_stride = std::max(opaque_args, shadow_args);
   packet.cull_transform_stride = std::max(opaque_transforms, shadow_transforms);

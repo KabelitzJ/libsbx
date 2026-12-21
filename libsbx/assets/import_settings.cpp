@@ -95,6 +95,13 @@ auto decode_import_settings(asset_type type, const YAML::Node& node, const std::
     mesh->lod_reduction = node["lod_reduction"].as<std::float_t>(mesh->lod_reduction);
     mesh->lod_max_error = node["lod_max_error"].as<std::float_t>(mesh->lod_max_error);
     mesh->lod_bias = node["lod_bias"].as<std::float_t>(mesh->lod_bias);
+    mesh->impostor_color_atlas = node["impostor_color_atlas"].as<math::uuid>(mesh->impostor_color_atlas);
+    mesh->impostor_normal_atlas = node["impostor_normal_atlas"].as<math::uuid>(mesh->impostor_normal_atlas);
+    mesh->impostor_centre_height = node["impostor_centre_height"].as<std::float_t>(mesh->impostor_centre_height);
+    mesh->impostor_radius = node["impostor_radius"].as<std::float_t>(mesh->impostor_radius);
+    mesh->impostor_roughness = node["impostor_roughness"].as<std::float_t>(mesh->impostor_roughness);
+    mesh->impostor_albedo_scale = node["impostor_albedo_scale"].as<std::float_t>(mesh->impostor_albedo_scale);
+    mesh->impostor_distance = node["impostor_distance"].as<std::float_t>(mesh->impostor_distance);
 
     if (const auto clips = node["clip_events"]) {
       for (const auto clip_node : clips) {
@@ -175,6 +182,13 @@ auto encode_import_settings(const import_settings& settings) -> YAML::Node {
     if (mesh->lod_reduction != defaults.lod_reduction) node["lod_reduction"] = mesh->lod_reduction;
     if (mesh->lod_max_error != defaults.lod_max_error) node["lod_max_error"] = mesh->lod_max_error;
     if (mesh->lod_bias != defaults.lod_bias) node["lod_bias"] = mesh->lod_bias;
+    if (mesh->impostor_color_atlas != defaults.impostor_color_atlas) node["impostor_color_atlas"] = mesh->impostor_color_atlas;
+    if (mesh->impostor_normal_atlas != defaults.impostor_normal_atlas) node["impostor_normal_atlas"] = mesh->impostor_normal_atlas;
+    if (mesh->impostor_centre_height != defaults.impostor_centre_height) node["impostor_centre_height"] = mesh->impostor_centre_height;
+    if (mesh->impostor_radius != defaults.impostor_radius) node["impostor_radius"] = mesh->impostor_radius;
+    if (mesh->impostor_roughness != defaults.impostor_roughness) node["impostor_roughness"] = mesh->impostor_roughness;
+    if (mesh->impostor_albedo_scale != defaults.impostor_albedo_scale) node["impostor_albedo_scale"] = mesh->impostor_albedo_scale;
+    if (mesh->impostor_distance != defaults.impostor_distance) node["impostor_distance"] = mesh->impostor_distance;
 
     // Written only when there are any, so .meta files and hashes from before events stay as they were.
     if (!mesh->clip_events.empty()) {
@@ -227,6 +241,13 @@ auto import_settings_hash(const import_settings& settings) -> std::uint64_t {
   if (auto* mesh = std::get_if<mesh_import_options>(&hashed)) {
     mesh->clip_events.clear();
     mesh->lod_bias = mesh_import_options{}.lod_bias;
+    mesh->impostor_color_atlas = mesh_import_options{}.impostor_color_atlas;
+    mesh->impostor_normal_atlas = mesh_import_options{}.impostor_normal_atlas;
+    mesh->impostor_centre_height = mesh_import_options{}.impostor_centre_height;
+    mesh->impostor_radius = mesh_import_options{}.impostor_radius;
+    mesh->impostor_roughness = mesh_import_options{}.impostor_roughness;
+    mesh->impostor_albedo_scale = mesh_import_options{}.impostor_albedo_scale;
+    mesh->impostor_distance = mesh_import_options{}.impostor_distance;
     mesh->animation_graph = mesh_import_options{}.animation_graph;
   }
 

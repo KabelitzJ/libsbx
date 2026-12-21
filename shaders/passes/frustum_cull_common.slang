@@ -106,6 +106,48 @@ lod_choice choose_lod(frame_data frame, uint cascade_index, float4x4 model, floa
   return result;
 }
 
+// The part an impostor plays for the command being culled (render_packet.hpp's impostor_role).
+// A mesh with an impostor gets two commands over the same instances: the mesh levels, and a billboard for the impostor, which the cull treats as one more level after the last mesh level.
+static const uint impostor_mode_none = 0u;
+static const uint impostor_mode_mesh = 1u;
+static const uint impostor_mode_billboard = 2u;
+
+// Where an instance's levels are written and how strongly each draws.
+struct lod_writes {
+  bool write_current;
+  uint current_slot;    // the indirect args slot and transform block
+  float current_fade;   // transform normal[3][3]: 1 solid, above 1 fading out
+  bool write_next;
+  uint next_slot;
+  float next_fade;      // fading in
+}; // struct lod_writes
+
+// Turns choose_lod's choice into writes for this command.
+// A plain command writes the chosen level and, while crossfading, the next. With an impostor, the mesh command stops short of the impostor level and the billboard command writes only it, in its single slot.
+lod_writes route_lod(lod_choice lod, uint impostor_mode, uint impostor_level) {
+  lod_writes writes;
+  writes.write_current = true;
+  writes.current_slot = lod.level;
+  writes.current_fade = lod.next_fade > 0.0 ? 1.0 + lod.next_fade : 1.0;
+  writes.write_next = lod.next_fade > 0.0;
+  writes.next_slot = lod.level + 1u;
+  writes.next_fade = lod.next_fade;
+
+  if (impostor_mode == impostor_mode_mesh) {
+    writes.write_current = lod.level < impostor_level;
+    writes.write_next = writes.write_next && writes.next_slot < impostor_level;
+  } else if (impostor_mode == impostor_mode_billboard) {
+    // Fading from the last mesh level into the impostor, the impostor fades in; once past it, it is solid.
+    writes.write_current = lod.level == impostor_level;
+    writes.current_slot = 0u;
+    writes.current_fade = 1.0;
+    writes.write_next = lod.next_fade > 0.0 && lod.level + 1u == impostor_level;
+    writes.next_slot = 0u;
+  }
+
+  return writes;
+}
+
 // Camera-view occlusion modes (the push constant's occlusion_mode):
 // none: shadow views, or occlusion culling off: frustum test only.
 // early: draws what was visible last frame, so the depth pyramid can be built from it.

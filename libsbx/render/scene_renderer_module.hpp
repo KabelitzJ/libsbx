@@ -471,6 +471,9 @@ private:
    */
   auto _layout_cull_views(render_packet& packet) -> void;
 
+  /** @brief Loads the unit quad every impostor billboard draws, once. */
+  auto _ensure_impostor_quad() -> void;
+
   // GPU-path emitters: claims or keeps alive the emitter's pool slot and appends a snapshot if it is playing. Runs at render cadence.
   auto _extract_gpu_particle_emitter(render_packet& packet, const assets::particle_emitter& config, particles::particle_emitter& runtime, const particles::particle_effect& instance, const math::matrix4x4& world, std::uint8_t layer, std::float_t delta_time) -> void;
 
@@ -590,6 +593,9 @@ private:
   std::vector<std::pair<mesh_key, const draw_bucket*>> _ordered_opaque_buckets{};
   std::vector<transparent_entry> _transparent_entries{};
   std::vector<transparent_entry> _selected_entries{};
+
+  // The built-in plane, drawn by the billboard commands of meshes that have an impostor.
+  assets::mesh_handle _impostor_quad{};
 
   // GPU instance buffers by the instanced_mesh_renderer::data they were built from, so copies sharing that data share one buffer.
   std::unordered_map<const void*, std::weak_ptr<const scenes::instance_buffer>> _instance_buffers_by_data{};

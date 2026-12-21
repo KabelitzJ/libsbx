@@ -33,6 +33,7 @@
 
 #include <libsbx/assets/primitive_meshes.hpp>
 #include <libsbx/assets/shader_reflection.hpp>
+#include <libsbx/filesystem/filesystem_module.hpp>
 #include <libsbx/filesystem/packed_files.hpp>
 
 namespace sbx::assets {
@@ -1859,6 +1860,48 @@ auto asset_residency::load_shader(const std::filesystem::path& path, bool wait) 
   return load_shader(_manifest.import(assets_directory / path), wait);
 }
 
+auto asset_residency::_impostor_shader() -> shader_handle {
+  if (!_impostor_shader_record) {
+    auto record = std::make_shared<shader>();
+
+    // The native path, not the engine:// one: a std::filesystem::path collapses the double slash, and the shader cache takes native paths as they are.
+    record->_path = core::engine::get_module<filesystem::filesystem_module>().native_path_of(std::string{"engine://shaders/material/impostor.slang"});
+
+    _apply_shader_reflection(*record, reflect_shader(record->_path));
+
+    _impostor_shader_record = std::move(record);
+  }
+
+  return shader_handle{_impostor_shader_record};
+}
+
+auto asset_residency::_apply_impostor(mesh& record, const mesh_import_options* options) -> void {
+  const auto has_impostor = options != nullptr && options->impostor_color_atlas != math::uuid::nil() && options->impostor_normal_atlas != math::uuid::nil();
+
+  if (!has_impostor) {
+    record._impostor_material = material_handle{};
+    return;
+  }
+
+  auto info = material::create_info{};
+  info.shading = shading_model::custom;
+  info.is_double_sided = true;
+  info.flip_back_face_normals = false;
+  info.specular_strength = 0.0f;
+  info.shader = _impostor_shader();
+  info.generic_textures[0] = load_texture(options->impostor_color_atlas, graphics::format::r8g8b8a8_srgb);
+  info.generic_textures[1] = load_texture(options->impostor_normal_atlas, graphics::format::r8g8b8a8_unorm);
+
+  // The shader's properties: centre height, radius, roughness, albedo scale.
+  info.generic_params[0] = math::vector4{options->impostor_centre_height, std::max(options->impostor_radius, 0.001f), std::clamp(options->impostor_roughness, 0.0f, 1.0f), options->impostor_albedo_scale};
+
+  if (record._impostor_material.is_valid()) {
+    update_material(record._impostor_material, info);
+  } else {
+    record._impostor_material = create_material(info);
+  }
+}
+
 auto asset_residency::_finalize_shader(asset_loader::shader_result& result) -> void {
   auto record = std::shared_ptr<shader>{};
 
@@ -2440,6 +2483,9 @@ auto asset_residency::_finalize_mesh(asset_loader::mesh_result& result) -> void 
     const auto* options = std::get_if<mesh_import_options>(&settings);
 
     record->_lod_bias = options != nullptr ? std::max(options->lod_bias, 0.01f) : 1.0f;
+    record->_impostor_distance = options != nullptr ? std::max(options->impostor_distance, 1.0f) : 135.0f;
+
+    _apply_impostor(*record, options);
   }
 
   if (has_skin_data) {

@@ -10,6 +10,7 @@
 #include <string>
 #include <type_traits>
 #include <utility>
+#include <variant>
 
 #include <imgui.h>
 
@@ -456,6 +457,84 @@ auto import_settings_editor::_draw_mesh(sbx::assets::mesh_import_options& settin
 
   if (ImGui::IsItemHovered()) {
     ImGui::SetTooltip("When this mesh switches to coarser levels at runtime: above 1 keeps detail longer, below 1 switches sooner. Multiplies the project's LOD Bias and each Mesh Renderer's. Applies without a recook.");
+  }
+
+  if (ImGui::TreeNodeEx("Impostor", ImGuiTreeNodeFlags_DefaultOpen)) {
+    auto& assets_module = sbx::core::engine::get_module<sbx::assets::assets_module>();
+
+    const auto atlas_picker = [&](const char* label, const char* popup_id, sbx::math::uuid& slot, const char* tooltip) {
+      const auto options = sbx::render::asset_picker_options{
+        .kind = sbx::assets::asset_type::texture,
+        .allow_none = true,
+        .width = ImGui::CalcItemWidth(),
+      };
+
+      ImGui::TextUnformatted(label);
+      ImGui::SameLine();
+
+      const auto result = sbx::render::draw_asset_picker(popup_id, slot != sbx::math::uuid::nil() ? to_picker_item(slot) : sbx::render::asset_picker_item{}, {}, options);
+
+      if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("%s", tooltip);
+      }
+
+      if (result.cleared) {
+        slot = sbx::math::uuid::nil();
+        return true;
+      }
+
+      if (result.changed) {
+        slot = result.picked.id;
+        return true;
+      }
+
+      return false;
+    };
+
+    changed |= atlas_picker("Color Atlas", "##impostor_color", settings.impostor_color_atlas, "8 x 8 views of the mesh over its upper hemisphere in a hemi-octahedral layout, albedo in rgb and coverage in alpha. Empty means no impostor.");
+
+    if (atlas_picker("Normal Atlas", "##impostor_normal", settings.impostor_normal_atlas, "The same views with the object space normal, octahedral in rg, and a leaf mask in b.")) {
+      changed = true;
+
+      // The atlas holds data: as a normal map its mips would be renormalized, and its blue channel dropped by the two channel compression.
+      if (settings.impostor_normal_atlas != sbx::math::uuid::nil()) {
+        auto texture_settings = assets_module.import_settings_of(settings.impostor_normal_atlas);
+
+        if (auto* texture = std::get_if<sbx::assets::texture_import_settings>(&texture_settings); texture != nullptr && texture->type != sbx::assets::texture_type::data) {
+          texture->type = sbx::assets::texture_type::data;
+          assets_module.set_import_settings(settings.impostor_normal_atlas, texture_settings);
+          assets_module.reimport(settings.impostor_normal_atlas);
+        }
+      }
+    }
+
+    changed |= ImGui::DragFloat("Centre Height", &settings.impostor_centre_height, 0.01f, 0.0f, 1000.0f, "%.3f m");
+
+    if (ImGui::IsItemHovered()) {
+      ImGui::SetTooltip("Height above the mesh origin, at scale 1, of the centre of the ball the views were baked around.");
+    }
+
+    changed |= ImGui::DragFloat("Radius", &settings.impostor_radius, 0.01f, 0.001f, 1000.0f, "%.3f m");
+
+    if (ImGui::IsItemHovered()) {
+      ImGui::SetTooltip("Radius, at scale 1, of that ball.");
+    }
+
+    changed |= ImGui::DragFloat("Switch Distance", &settings.impostor_distance, 0.5f, 1.0f, 10000.0f, "%.1f m");
+
+    if (ImGui::IsItemHovered()) {
+      ImGui::SetTooltip("Where the impostor replaces the mesh, for a 60 degree vertical field of view on a 1080 pixel tall view. Scales with the real field of view, the resolution and the LOD Bias. Mesh levels that would switch farther are dropped. Applies without a recook.");
+    }
+
+    changed |= ImGui::SliderFloat("Roughness", &settings.impostor_roughness, 0.0f, 1.0f, "%.2f");
+
+    changed |= ImGui::DragFloat("Albedo Scale", &settings.impostor_albedo_scale, 0.01f, 0.0f, 4.0f, "%.2f");
+
+    if (ImGui::IsItemHovered()) {
+      ImGui::SetTooltip("A factor on the atlas colour, for atlases that bake in occlusion the mesh's material does not apply.");
+    }
+
+    ImGui::TreePop();
   }
 
   changed |= ImGui::Checkbox("Extract Materials", &settings.extract_materials);

@@ -175,9 +175,6 @@ struct frame_data {
 // A detail level is used while its simplification error stays under this many pixels on screen, times the project's LOD bias.
 inline constexpr auto lod_error_pixels = 1.0f;
 
-// Shadow views accept this much more error: shadows are blurred and seen at an angle, so coarser casters rarely show.
-inline constexpr auto shadow_lod_error_scale = 2.0f;
-
 auto create_slotted_buffer(graphics::buffer_handle& buffer, std::array<graphics::buffer::address_type, graphics::swapchain::max_frames_in_flight>& addresses, std::size_t element_size, std::size_t slot_capacity, graphics::buffer_usage usage, graphics::memory_usage memory, std::string_view name) -> void {
   auto& graphics_module = core::engine::get_module<graphics::graphics_module>();
   auto& registry = graphics_module.resource_registry();
@@ -1338,7 +1335,8 @@ auto render_view::_prepare_frame(render_context& context, const scene_frame& sce
         for (auto level = std::uint32_t{0u}; level < command.lod_count; ++level) {
           layout.push_back(lod_stat_entry{
             .args_index = context.slot * _culled_indirect_args_slot_capacity + static_cast<std::size_t>(view) * command_stride + command.lod_args_offset + level,
-            .level = level,
+            // An impostor counts as the level it stands for, not as the first level of its own quad.
+            .level = command.impostor == impostor_role::billboard ? command.impostor_level : level,
             .triangles_per_instance = lod_index_range(command, level).first / 3u
           });
         }

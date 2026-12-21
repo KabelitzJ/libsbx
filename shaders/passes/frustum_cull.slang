@@ -19,6 +19,8 @@ struct push_data {
   uint lod_count;
   uint occlusion_offset; // first index of this command's instances in frame.occlusion_visibility
   uint occlusion_mode;   // occlusion_mode_* (frustum_cull_common.slang)
+  uint impostor_mode;    // impostor_mode_* (frustum_cull_common.slang)
+  uint impostor_level;   // which of the lod_count levels is the impostor
 }; // struct push_data
 
 [[vk::push_constant]]
@@ -56,7 +58,8 @@ void compute_main(compute_input input) {
 
     frame.occlusion_visibility[index] = is_visible ? 1u : 0u;
 
-    if (!is_visible) {
+    // The billboard command tests the same instances as its mesh command, which already counts them.
+    if (!is_visible && push.impostor_mode != impostor_mode_billboard) {
       InterlockedAdd(frame.occlusion_culled_counter[0], 1u);
     }
 
@@ -68,17 +71,22 @@ void compute_main(compute_input input) {
 
   lod_choice lod = choose_lod(frame, push.cascade_index, transform_data.model, push.local_bounds_min.xyz, push.local_bounds_max.xyz, push.lod_count, push.lod_errors);
 
+  lod_writes writes = route_lod(lod, push.impostor_mode, push.impostor_level);
+
   // While crossfading, the instance goes to both levels: the current one fading out (fade > 1), the next fading in.
-  transform_data.normal[3][3] = lod.next_fade > 0.0 ? 1.0 + lod.next_fade : 1.0;
-
   uint slot;
-  InterlockedAdd(push.indirect_args[lod.level].instance_count, 1u, slot);
-  store_transform(push.destination_transforms + lod.level * push.instance_count + slot, transform_data);
 
-  if (lod.next_fade > 0.0) {
-    transform_data.normal[3][3] = lod.next_fade;
+  if (writes.write_current) {
+    transform_data.normal[3][3] = writes.current_fade;
 
-    InterlockedAdd(push.indirect_args[lod.level + 1u].instance_count, 1u, slot);
-    store_transform(push.destination_transforms + (lod.level + 1u) * push.instance_count + slot, transform_data);
+    InterlockedAdd(push.indirect_args[writes.current_slot].instance_count, 1u, slot);
+    store_transform(push.destination_transforms + writes.current_slot * push.instance_count + slot, transform_data);
+  }
+
+  if (writes.write_next) {
+    transform_data.normal[3][3] = writes.next_fade;
+
+    InterlockedAdd(push.indirect_args[writes.next_slot].instance_count, 1u, slot);
+    store_transform(push.destination_transforms + writes.next_slot * push.instance_count + slot, transform_data);
   }
 }

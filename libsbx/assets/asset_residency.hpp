@@ -663,6 +663,23 @@ private:
   auto _discard_texture_index(const lock_type& lock, std::uint32_t index, std::uint64_t frame_index) -> void;
 
   auto _apply_shader_reflection(shader& record, shader_reflection_result data) -> void;
+
+  /**
+   * @brief The engine's own impostor surface shader, reflected on first use.
+   *
+   * It lives in the engine's shader tree, not the project's assets, so it has no uuid, no `.meta` and no manifest entry.
+   *
+   * @return The shader, whose path is the native path of the engine's shader file.
+   */
+  auto _impostor_shader() -> shader_handle;
+
+  /**
+   * @brief Builds or updates the impostor material of a mesh from its import settings.
+   *
+   * @param record The mesh being finalized; its previous impostor material, if any, is updated in place.
+   * @param options The mesh's import settings, or null for none.
+   */
+  auto _apply_impostor(mesh& record, const mesh_import_options* options) -> void;
   auto _submit_mesh(const math::uuid& id, bool force_recook) -> mesh_handle;
 
   auto _retire_mesh_buffers(const mesh& record, std::uint64_t frame_index) -> void;
@@ -733,6 +750,9 @@ private:
   std::unordered_map<math::uuid, std::shared_ptr<animation_graph>> _animation_graph_files{};
   std::unordered_map<math::uuid, std::shared_ptr<shader_graph>> _shader_graph_files{};
   std::unordered_map<math::uuid, std::shared_ptr<shader>> _shaders{};
+
+  // The engine's impostor shader, created by _impostor_shader.
+  std::shared_ptr<shader> _impostor_shader_record{};
 
   texture2d_handle _white{};
   texture2d_handle _normal{};

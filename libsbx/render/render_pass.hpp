@@ -51,6 +51,10 @@ inline constexpr auto hiz_mip_count = std::uint32_t{11u}; // down to 1x1
 // Detail levels a draw command can pick from: the submesh and up to 4 cooked simplifications. Mirrored by frustum_cull_common.slang.
 inline constexpr auto max_lod_levels = std::uint32_t{5u};
 
+// Shadow views accept this much more error: shadows are blurred and seen at an angle, so coarser casters rarely show.
+// An impostor's error is multiplied by it in the shadow list, so the impostor casts shadows no sooner than it is seen.
+inline constexpr auto shadow_lod_error_scale = 2.0f;
+
 // The local light shadow atlas (spot and point lights): one square depth image their tiles are packed into.
 inline constexpr auto local_shadow_atlas_resolution = std::uint32_t{4096u};
 

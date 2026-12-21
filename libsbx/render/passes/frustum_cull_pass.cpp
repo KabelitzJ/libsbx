@@ -70,6 +70,8 @@ struct frustum_cull_push_data {
   std::uint32_t lod_count;
   std::uint32_t occlusion_offset;
   std::uint32_t occlusion_mode;
+  std::uint32_t impostor_mode;  // an impostor_role
+  std::uint32_t impostor_level; // which of the levels lod_count counts is the impostor
 }; // struct frustum_cull_push_data
 
 // Mirrors frustum_cull_instanced.slang's push_data; the padding puts the float4s at offset 48, since math::vector4 is only 4-byte aligned.
@@ -89,6 +91,8 @@ struct frustum_cull_instanced_push_data {
   std::uint32_t lod_count;
   std::uint32_t occlusion_offset;
   std::uint32_t occlusion_mode;
+  std::uint32_t impostor_mode;  // an impostor_role
+  std::uint32_t impostor_level; // which of the levels lod_count counts is the impostor
 }; // struct frustum_cull_instanced_push_data
 
 static_assert(sizeof(frustum_cull_push_data) <= 128u && sizeof(frustum_cull_instanced_push_data) <= 128u, "Cull push constants must fit the shared 128-byte push-constant range.");
@@ -210,6 +214,9 @@ auto frustum_cull_pass::_cull_view(render_context& context, const std::vector<dr
     }
 
     const auto& bounds = command.local_bounds;
+
+    // With an impostor the cull chooses among the drawn levels and the impostor; its billboard command draws that last one.
+    const auto cull_lod_count = command.cull_lod_count != 0u ? command.cull_lod_count : command.lod_count;
     const auto groups = (command.instance_count + threads_per_group - 1u) / threads_per_group;
     const auto command_args = indirect_args + command.lod_args_offset * sizeof(VkDrawIndexedIndirectCommand);
 
@@ -234,9 +241,11 @@ auto frustum_cull_pass::_cull_view(render_context& context, const std::vector<dr
         command.transform_offset,
         command.instance_count,
         frustum,
-        command.lod_count,
+        cull_lod_count,
         command.occlusion_offset,
-        occlusion_mode
+        occlusion_mode,
+        static_cast<std::uint32_t>(command.impostor),
+        command.impostor_level
       };
 
       write_push_constants(context, push);
@@ -264,9 +273,11 @@ auto frustum_cull_pass::_cull_view(render_context& context, const std::vector<dr
       command.transform_offset,
       command.instance_count,
       frustum,
-      command.lod_count,
+      cull_lod_count,
       command.occlusion_offset,
-      occlusion_mode
+      occlusion_mode,
+      static_cast<std::uint32_t>(command.impostor),
+      command.impostor_level
     };
 
     write_push_constants(context, push);

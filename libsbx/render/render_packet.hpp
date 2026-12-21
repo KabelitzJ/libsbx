@@ -97,6 +97,13 @@ struct mesh_key_hash {
   }
 }; // struct mesh_key_hash
 
+/** @brief How a draw command takes part in an impostor: mirrored by frustum_cull_common.slang's impostor_mode_*. */
+enum class impostor_role : std::uint32_t {
+  none = 0u,
+  mesh = 1u,      // draws the mesh levels of a mesh that has an impostor, leaving the impostor level to its billboard command
+  billboard = 2u  // draws the impostor of the mesh it was made from, in the instances the mesh's last level hands over
+}; // enum class impostor_role
+
 struct draw_command {
   assets::mesh_handle mesh{};
   std::uint32_t submesh_index{0u};
@@ -118,6 +125,13 @@ struct draw_command {
   // Detail levels frustum_cull picks from per instance: level 0 is the submesh, level k its k-th cooked simplification, whose meshopt error is lod_errors[k - 1].
   std::uint32_t lod_count{1u};
   std::array<std::float_t, 4u> lod_errors{};
+
+  // With an impostor, the levels frustum_cull chooses among: the drawn mesh levels, then the impostor as the last one, whose error is the last of lod_errors. 0 means lod_count.
+  std::uint32_t cull_lod_count{0u};
+
+  // Which of the cull's levels is the impostor, for both commands of a mesh that has one; unused when impostor is none.
+  impostor_role impostor{impostor_role::none};
+  std::uint32_t impostor_level{0u};
 
   // The renderer's LOD bias; set_lod_levels scales the errors by it and the mesh's own, so the cull's threshold needs no per-command input.
   std::float_t lod_bias{1.0f};

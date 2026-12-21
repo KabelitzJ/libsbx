@@ -145,6 +145,24 @@ public:
     return _lod_bias;
   }
 
+  /**
+   * @brief The material that draws this mesh as an impostor beyond its last level (built from the mesh_import_options::impostor_* settings).
+   *
+   * @return The material, invalid for a mesh without one.
+   */
+  [[nodiscard]] auto impostor_material() const noexcept -> const material_handle& {
+    return _impostor_material;
+  }
+
+  /**
+   * @brief The distance at which the impostor takes over (mesh_import_options::impostor_distance).
+   *
+   * @return The distance in metres, for a 60 degree field of view and a 1080 pixel tall view.
+   */
+  [[nodiscard]] auto impostor_distance() const noexcept -> std::float_t {
+    return _impostor_distance;
+  }
+
   [[nodiscard]] auto resident_frame() const noexcept -> std::uint64_t {
     return _resident_frame;
   }
@@ -192,6 +210,8 @@ private:
   bool _uploaded{false};
   math::volume _bounds{};
   std::float_t _lod_bias{1.0f};
+  material_handle _impostor_material{};
+  std::float_t _impostor_distance{135.0f};
   math::uuid _id{math::uuid::nil()};
 
 }; // class mesh

@@ -597,7 +597,8 @@ auto reconcile_animator_layers(const assets::animation_graph& graph, scenes::ani
 }
 
 // One layer's state machine step: current state time, transition checks, and crossfade progress.
-auto advance_layer(const clip_sources& available, const assets::animation_layer& layer, scenes::animator_layer& runtime, std::uint32_t layer_index, const std::vector<std::pair<std::string, assets::animation_parameter_value>>& parameters, bool playing, std::float_t delta_time, pose_scratch& scratch) -> void {
+// Returns whether the layer looked for a transition this frame, which it does not while it is still crossfading into a state.
+auto advance_layer(const clip_sources& available, const assets::animation_layer& layer, scenes::animator_layer& runtime, std::uint32_t layer_index, const std::vector<std::pair<std::string, assets::animation_parameter_value>>& parameters, bool playing, std::float_t delta_time, pose_scratch& scratch) -> bool {
   // A state deleted from an edited graph restarts the layer at its entry state.
   if (find_animation_state(layer, runtime.current_state_id) == nullptr) {
     runtime.current_state_id = layer.entry_state_id;
@@ -658,7 +659,7 @@ auto advance_layer(const clip_sources& available, const assets::animation_layer&
       break;
     }
 
-    return;
+    return true;
   }
 
   const auto* target_state = find_animation_state(layer, *runtime.transition_target_state_id);
@@ -693,6 +694,8 @@ auto advance_layer(const clip_sources& available, const assets::animation_layer&
     runtime.transition_duration = 0.0f;
     runtime.transition_target_clips.clear();
   }
+
+  return false;
 }
 
 auto advance_animator_state(const clip_sources& available, const assets::animation_graph& graph, scenes::animator& animator, std::float_t delta_time, pose_scratch& scratch) -> void {
@@ -712,8 +715,17 @@ auto advance_animator_state(const clip_sources& available, const assets::animati
     animator.root_motion_joint_index = -1;
   }
 
+  auto all_looked = true;
+
   for (auto index = std::size_t{0u}; index < animator.layers.size(); ++index) {
-    advance_layer(available, graph.layers()[index], animator.layers[index], static_cast<std::uint32_t>(index), animator.parameters, animator.playing, delta_time, scratch);
+    const auto looked = advance_layer(available, graph.layers()[index], animator.layers[index], static_cast<std::uint32_t>(index), animator.parameters, animator.playing, delta_time, scratch);
+
+    all_looked = all_looked && looked;
+  }
+
+  // A layer that is still crossfading does not look for transitions, so a trigger that arrives meanwhile has to wait for the end of the fade or it would be lost.
+  if (!all_looked) {
+    return;
   }
 
   // Every layer saw this frame's triggers; now they're spent.

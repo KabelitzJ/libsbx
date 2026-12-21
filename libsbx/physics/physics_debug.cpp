@@ -120,7 +120,9 @@ auto draw_nav_path(scenes::debug_draw& debug_draw, std::span<const straight_path
 }
 
 auto draw_nav_agent(scenes::debug_draw& debug_draw, const nav_agent& agent, const math::vector3& position, const math::color& color) -> void {
-  const auto matrix = math::matrix4x4::translated(math::matrix4x4::identity, position);
+  // The position is at the agent's feet, and the cylinder is centred on its matrix, so it is lifted by half the height to stand on the ground.
+  const auto centre = position + math::vector3{0.0f, agent.height * 0.5f, 0.0f};
+  const auto matrix = math::matrix4x4::translated(math::matrix4x4::identity, centre);
 
   debug_draw.add_wire_cylinder(matrix, agent.radius, agent.height * 0.5f, color);
 

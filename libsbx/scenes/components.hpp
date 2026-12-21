@@ -534,7 +534,7 @@ struct animator {
     }
   }
 
-  /** @brief Fires a trigger parameter -- consumed (reset) by the evaluator at the end of the frame it's checked, whether or not it caused a transition. */
+  /** @brief Fires a trigger parameter. The evaluator resets it at the end of the first frame in which every layer looked for transitions, whether or not it caused one; while a layer is crossfading it does not look, so the trigger waits for the end of the fade. */
   auto set_trigger(std::string_view name) -> void {
     if (auto* found = find_parameter(name); found != nullptr && std::holds_alternative<assets::animation_trigger>(*found)) {
       std::get<assets::animation_trigger>(*found).set = true;

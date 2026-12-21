@@ -14,6 +14,8 @@
       href: scripting/input.md
     - name: Physics
       href: scripting/physics.md
+    - name: Navigation
+      href: scripting/navigation.md
     - name: Scenes and prefabs
       href: scripting/scenes-and-prefabs.md
     - name: Time

@@ -3,9 +3,9 @@
 #include <libsbx/physics/nav/local_boundary.hpp>
 
 #include <algorithm>
-#include <deque>
-#include <unordered_set>
 #include <vector>
+
+#include <libsbx/physics/nav/nav_node_pool.hpp>
 
 namespace sbx::physics {
 
@@ -53,47 +53,56 @@ auto local_boundary_update(local_boundary& boundary, const navmesh& mesh, poly_r
   boundary.center = center;
   boundary.segments.clear();
 
-  if (center_poly == null_poly_reference) {
+  if (!is_valid_reference(mesh, center_poly)) {
     return;
   }
 
   constexpr auto max_segments = std::size_t{8};
 
-  auto distances = std::vector<std::float_t>{};
-  distances.reserve(max_segments);
+  thread_local auto distances = std::vector<std::float_t>{};
+  thread_local auto queue = std::vector<poly_reference>{};
+  thread_local auto visited = nav_node_pool{};
 
-  auto visited = std::unordered_set<poly_reference>{};
-  auto queue = std::deque<poly_reference>{};
+  distances.clear();
+  queue.clear();
+  visited.clear();
 
-  visited.insert(center_poly);
+  auto created = false;
+
+  visited.acquire(center_poly, created);
   queue.push_back(center_poly);
 
-  while (!queue.empty()) {
-    const auto current = queue.front();
-    queue.pop_front();
-
-    const auto& poly = mesh.polys[poly_ref_to_index(current)];
-    const auto count = poly.verts.size();
+  for (auto head = std::size_t{0}; head < queue.size(); ++head) {
+    const auto poly = poly_of(mesh, queue[head]);
+    const auto count = poly.count();
 
     for (auto i = std::size_t{0}; i < count; ++i) {
-      const auto neighbor = poly.neighbors[i];
-
-      if (neighbor == null_poly_reference) {
-        const auto segment = boundary_segment{mesh.verts[poly.verts[i]], mesh.verts[poly.verts[(i + 1u) % count]]};
-        const auto distance_squared = distance_point_segment_sqr_xz(center, segment.start, segment.end);
-
-        insert_boundary_segment(boundary, distances, max_segments, distance_squared, segment);
-      } else if (!visited.contains(neighbor)) {
-        const auto neighbor_center = poly_center(mesh, neighbor);
-        const auto dx = neighbor_center.x() - center.x();
-        const auto dz = neighbor_center.z() - center.z();
-
-        if ((dx * dx + dz * dz) <= range * range) {
-          visited.insert(neighbor);
-          queue.push_back(neighbor);
-        }
+      if (edge_has_neighbor(mesh, poly, i)) {
+        continue;
       }
+
+      const auto segment = boundary_segment{poly.vertex(i), poly.vertex((i + 1u) % count)};
+      const auto distance_squared = distance_point_segment_sqr_xz(center, segment.start, segment.end);
+
+      insert_boundary_segment(boundary, distances, max_segments, distance_squared, segment);
     }
+
+    for_each_neighbor(mesh, poly, [&](std::size_t edge, poly_reference neighbor) {
+      static_cast<void>(edge);
+
+      if (visited.find(neighbor) != no_nav_node) {
+        return;
+      }
+
+      const auto neighbor_center = poly_center(mesh, neighbor);
+      const auto dx = neighbor_center.x() - center.x();
+      const auto dz = neighbor_center.z() - center.z();
+
+      if ((dx * dx + dz * dz) <= range * range) {
+        visited.acquire(neighbor, created);
+        queue.push_back(neighbor);
+      }
+    });
   }
 }
 

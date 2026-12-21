@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <optional>
 #include <ranges>
+#include <span>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -20,7 +21,10 @@
 #include <libsbx/physics/physics_module.hpp>
 #include <libsbx/physics/character_controller.hpp>
 #include <libsbx/physics/nav/nav_agent.hpp>
+#include <libsbx/physics/nav/nav_area.hpp>
+#include <libsbx/physics/nav/nav_obstacle.hpp>
 #include <libsbx/physics/nav/nav_settings.hpp>
+#include <libsbx/physics/nav/navmesh_query.hpp>
 #include <libsbx/physics/nav/navmesh.hpp>
 
 #include <libsbx/terrain/terrain_module.hpp>
@@ -282,7 +286,7 @@ auto interop::nav_has_navmesh() -> managed::bool32 {
   return physics_module.has_navmesh();
 }
 
-auto interop::nav_sample_position(math::vector3* point, math::vector3* out_result) -> managed::bool32 {
+auto interop::nav_sample_position(math::vector3* point, std::int32_t profile, math::vector3* out_result) -> managed::bool32 {
   if (!point) {
     utility::logger<"scripting">::error("Attempting to call nav_sample_position with a null point");
 
@@ -291,11 +295,11 @@ auto interop::nav_sample_position(math::vector3* point, math::vector3* out_resul
 
   auto& physics_module = core::engine::get_module<physics::physics_module>();
 
-  if (!physics_module.has_navmesh()) {
+  if (!physics_module.has_navmesh() || profile < 0 || static_cast<std::size_t>(profile) >= physics_module.nav_profiles().size()) {
     return false;
   }
 
-  const auto& mesh = physics_module.navmesh();
+  const auto& mesh = physics_module.navmesh(static_cast<std::size_t>(profile));
   const auto ref = physics::find_nearest_poly(mesh, *point);
 
   if (ref == physics::null_poly_reference) {
@@ -330,6 +334,39 @@ auto interop::nav_agent_set_destination(std::uint64_t uuid, math::vector3* targe
   auto& physics_module = core::engine::get_module<physics::physics_module>();
 
   return physics_module.request_agent_move(node, *target);
+}
+
+auto interop::nav_move_group(std::uint64_t* uuids, std::int32_t count, math::vector3* targets, std::int32_t target_count) -> std::int32_t {
+  if (!uuids || !targets || count <= 0 || target_count <= 0 || (target_count != 1 && target_count != count)) {
+    utility::logger<"scripting">::error("Attempting to call nav_move_group with {} agents and {} targets", count, target_count);
+
+    return 0;
+  }
+
+  auto& scene = core::engine::get_module<scenes::scenes_module>().active_scene();
+
+  thread_local auto members = std::vector<physics::crowd::group_member>{};
+
+  members.clear();
+
+  for (auto i = std::int32_t{0}; i < count; ++i) {
+    auto node = scene.find(math::uuid::from_value(uuids[i]));
+
+    if (!node.is_valid()) {
+      continue;
+    }
+
+    auto agent = node.try_get_component<physics::nav_agent>();
+    auto transform = node.try_get_component<scenes::local_transform>();
+
+    if (agent && transform) {
+      members.push_back({memory::make_observer(*agent), transform->position, targets[target_count == 1 ? 0 : i]});
+    }
+  }
+
+  auto& physics_module = core::engine::get_module<physics::physics_module>();
+
+  return static_cast<std::int32_t>(physics_module.request_group_move(members));
 }
 
 auto interop::nav_agent_get_state(std::uint64_t uuid) -> std::uint8_t {
@@ -462,6 +499,352 @@ auto interop::nav_agent_set_update_rotation(std::uint64_t uuid, managed::bool32 
   }
 
   component->update_rotation = value;
+}
+
+static_assert(sizeof(math::vector3) == 3u * sizeof(std::float_t), "Vector3 arrays from C# are read with a 12 byte stride");
+static_assert(sizeof(physics::nav_settings) == 13u * sizeof(std::int32_t), "Sbx.Core.Physics.NavProfile must mirror physics::nav_settings");
+
+auto interop::nav_bake_profiles(physics::nav_settings* profiles, std::int32_t count) -> managed::bool32 {
+  if (!profiles || count <= 0) {
+    utility::logger<"scripting">::error("Attempting to bake the navmesh without profiles");
+
+    return false;
+  }
+
+  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+  auto& physics_module = core::engine::get_module<physics::physics_module>();
+
+  return physics_module.bake_navmesh(scenes_module.active_scene(), std::span<const physics::nav_settings>{profiles, static_cast<std::size_t>(count)});
+}
+
+auto interop::nav_get_profile_count() -> std::int32_t {
+  auto& physics_module = core::engine::get_module<physics::physics_module>();
+
+  return physics_module.has_navmesh() ? static_cast<std::int32_t>(physics_module.nav_profiles().size()) : 0;
+}
+
+auto interop::nav_find_path(math::vector3* start, math::vector3* end, std::int32_t profile, std::int32_t filter, math::vector3* out_corners, std::int32_t capacity) -> std::int32_t {
+  if (!start || !end || !out_corners || capacity < 2) {
+    utility::logger<"scripting">::error("Attempting to call nav_find_path without points or room for two corners");
+
+    return -1;
+  }
+
+  auto& physics_module = core::engine::get_module<physics::physics_module>();
+
+  if (!physics_module.has_navmesh() || profile < 0 || static_cast<std::size_t>(profile) >= physics_module.nav_profiles().size()) {
+    return -1;
+  }
+
+  const auto& mesh = physics_module.navmesh(static_cast<std::size_t>(profile));
+  const auto start_ref = physics::find_nearest_poly(mesh, *start);
+  const auto end_ref = physics::find_nearest_poly(mesh, *end);
+
+  if (start_ref == physics::null_poly_reference || end_ref == physics::null_poly_reference) {
+    return -1;
+  }
+
+  const auto& area_filter = physics_module.nav_filter_slot(filter < 0 ? 0u : static_cast<std::size_t>(filter));
+
+  thread_local auto path = physics::path_result{};
+  thread_local auto corners = std::vector<physics::straight_path_point>{};
+
+  physics::find_path(mesh, start_ref, end_ref, *start, *end, path, area_filter);
+
+  if (!path.success) {
+    return -1;
+  }
+
+  physics::find_straight_path(mesh, *start, *end, path.polys, static_cast<std::size_t>(capacity), corners);
+
+  const auto count = std::min(corners.size(), static_cast<std::size_t>(capacity));
+
+  for (auto i = std::size_t{0}; i < count; ++i) {
+    out_corners[i] = corners[i].position;
+  }
+
+  return static_cast<std::int32_t>(count);
+}
+
+auto interop::nav_raycast(math::vector3* start, math::vector3* end, std::int32_t profile, std::int32_t filter, math::vector3* out_hit) -> managed::bool32 {
+  if (!start || !end) {
+    utility::logger<"scripting">::error("Attempting to call nav_raycast without points");
+
+    return false;
+  }
+
+  auto& physics_module = core::engine::get_module<physics::physics_module>();
+
+  if (!physics_module.has_navmesh() || profile < 0 || static_cast<std::size_t>(profile) >= physics_module.nav_profiles().size()) {
+    return false;
+  }
+
+  const auto& mesh = physics_module.navmesh(static_cast<std::size_t>(profile));
+  const auto start_ref = physics::find_nearest_poly(mesh, *start);
+
+  if (start_ref == physics::null_poly_reference) {
+    return false;
+  }
+
+  const auto& area_filter = physics_module.nav_filter_slot(filter < 0 ? 0u : static_cast<std::size_t>(filter));
+
+  thread_local auto result = physics::raycast_result{};
+
+  physics::raycast(mesh, start_ref, *start, *end, result, area_filter);
+
+  const auto blocked = result.t <= 1.0f;
+
+  if (out_hit) {
+    *out_hit = blocked ? *start + (*end - *start) * result.t : *end;
+  }
+
+  return blocked;
+}
+
+auto interop::nav_move_along_surface(math::vector3* start, math::vector3* end, std::int32_t profile, std::int32_t filter, math::vector3* out_result) -> managed::bool32 {
+  if (!start || !end || !out_result) {
+    utility::logger<"scripting">::error("Attempting to call nav_move_along_surface without points");
+
+    return false;
+  }
+
+  auto& physics_module = core::engine::get_module<physics::physics_module>();
+
+  if (!physics_module.has_navmesh() || profile < 0 || static_cast<std::size_t>(profile) >= physics_module.nav_profiles().size()) {
+    return false;
+  }
+
+  const auto& mesh = physics_module.navmesh(static_cast<std::size_t>(profile));
+  const auto start_ref = physics::find_nearest_poly(mesh, *start);
+
+  if (start_ref == physics::null_poly_reference) {
+    return false;
+  }
+
+  const auto& area_filter = physics_module.nav_filter_slot(filter < 0 ? 0u : static_cast<std::size_t>(filter));
+
+  thread_local auto result = physics::surface_move_result{};
+
+  physics::move_along_surface(mesh, start_ref, *start, *end, result, area_filter);
+
+  *out_result = result.position;
+
+  return true;
+}
+
+auto interop::nav_add_obstacle(std::uint8_t shape, math::vector3* center, math::vector3* half_extents, std::float_t yaw) -> std::uint32_t {
+  if (!center || !half_extents || shape > 1u) {
+    utility::logger<"scripting">::error("Attempting to add a navmesh obstacle without a center, extents or with an unknown shape");
+
+    return 0u;
+  }
+
+  auto obstacle = physics::nav_obstacle{};
+  obstacle.shape = shape == 0u ? physics::nav_obstacle_shape::cylinder : physics::nav_obstacle_shape::box;
+  obstacle.center = *center;
+  obstacle.half_extents = *half_extents;
+  obstacle.yaw = yaw;
+
+  auto& physics_module = core::engine::get_module<physics::physics_module>();
+
+  return physics_module.add_nav_obstacle(obstacle);
+}
+
+auto interop::nav_remove_obstacle(std::uint32_t id) -> managed::bool32 {
+  auto& physics_module = core::engine::get_module<physics::physics_module>();
+
+  return physics_module.remove_nav_obstacle(id);
+}
+
+auto interop::nav_get_pending_tiles() -> std::int32_t {
+  auto& physics_module = core::engine::get_module<physics::physics_module>();
+
+  return static_cast<std::int32_t>(physics_module.pending_nav_tiles());
+}
+
+auto interop::nav_set_area_cost(std::int32_t filter, std::int32_t area, std::float_t cost) -> managed::bool32 {
+  if (filter < 0 || area < 0 || area >= static_cast<std::int32_t>(physics::nav_areas::count) || !(cost > 0.0f)) {
+    return false;
+  }
+
+  auto& physics_module = core::engine::get_module<physics::physics_module>();
+
+  auto updated = physics_module.nav_filter_slot(static_cast<std::size_t>(filter));
+  updated.set_area_cost(static_cast<std::uint8_t>(area), cost);
+
+  return physics_module.set_nav_filter(static_cast<std::size_t>(filter), updated);
+}
+
+auto interop::nav_agent_get_following(std::uint64_t uuid) -> managed::bool32 {
+  auto component = find_component<physics::nav_agent>(uuid, "Attempting to get nav_agent following");
+
+  return component ? component->following : false;
+}
+
+auto interop::nav_agent_set_following(std::uint64_t uuid, managed::bool32 value) -> void {
+  auto component = find_component<physics::nav_agent>(uuid, "Attempting to set nav_agent following");
+
+  if (component) {
+    component->following = value;
+  }
+}
+
+auto interop::nav_agent_set_follow_goal(std::uint64_t uuid, math::vector3* goal) -> void {
+  auto component = find_component<physics::nav_agent>(uuid, "Attempting to set nav_agent follow goal");
+
+  if (component && goal) {
+    component->follow_goal = *goal;
+  }
+}
+
+auto interop::nav_area_get_area(std::uint64_t uuid) -> std::int32_t {
+  auto component = find_component<physics::nav_area>(uuid, "Attempting to get nav_area area");
+
+  return component ? component->area : 0;
+}
+
+auto interop::nav_area_set_area(std::uint64_t uuid, std::int32_t area) -> void {
+  auto component = find_component<physics::nav_area>(uuid, "Attempting to set nav_area area");
+
+  if (component) {
+    component->area = std::clamp(area, std::int32_t{0}, std::int32_t{physics::nav_areas::count} - 1);
+  }
+}
+
+auto interop::nav_agent_get_profile(std::uint64_t uuid) -> std::int32_t {
+  auto component = find_component<physics::nav_agent>(uuid, "Attempting to get nav_agent profile");
+
+  return component ? component->profile : 0;
+}
+
+auto interop::nav_agent_set_profile(std::uint64_t uuid, std::int32_t value) -> void {
+  auto component = find_component<physics::nav_agent>(uuid, "Attempting to set nav_agent profile");
+
+  if (component) {
+    component->profile = value;
+  }
+}
+
+auto interop::nav_agent_get_group(std::uint64_t uuid) -> std::int32_t {
+  auto component = find_component<physics::nav_agent>(uuid, "Attempting to get nav_agent group");
+
+  return component ? component->group : 0;
+}
+
+auto interop::nav_agent_set_group(std::uint64_t uuid, std::int32_t value) -> void {
+  auto component = find_component<physics::nav_agent>(uuid, "Attempting to set nav_agent group");
+
+  if (component) {
+    component->group = value;
+  }
+}
+
+auto interop::nav_agent_get_priority(std::uint64_t uuid) -> std::int32_t {
+  auto component = find_component<physics::nav_agent>(uuid, "Attempting to get nav_agent priority");
+
+  return component ? component->priority : 0;
+}
+
+auto interop::nav_agent_set_priority(std::uint64_t uuid, std::int32_t value) -> void {
+  auto component = find_component<physics::nav_agent>(uuid, "Attempting to set nav_agent priority");
+
+  if (component) {
+    component->priority = value;
+  }
+}
+
+auto interop::nav_agent_get_filter_index(std::uint64_t uuid) -> std::int32_t {
+  auto component = find_component<physics::nav_agent>(uuid, "Attempting to get nav_agent filter_index");
+
+  return component ? component->filter_index : 0;
+}
+
+auto interop::nav_agent_set_filter_index(std::uint64_t uuid, std::int32_t value) -> void {
+  auto component = find_component<physics::nav_agent>(uuid, "Attempting to set nav_agent filter_index");
+
+  if (component) {
+    component->filter_index = value;
+  }
+}
+
+auto interop::nav_agent_get_speed_cap(std::uint64_t uuid, std::float_t* out_value) -> void {
+  auto component = find_component<physics::nav_agent>(uuid, "Attempting to get nav_agent speed_cap");
+
+  if (component && out_value) {
+    *out_value = component->speed_cap;
+  }
+}
+
+auto interop::nav_agent_set_speed_cap(std::uint64_t uuid, std::float_t value) -> void {
+  auto component = find_component<physics::nav_agent>(uuid, "Attempting to set nav_agent speed_cap");
+
+  if (component) {
+    component->speed_cap = value;
+  }
+}
+
+auto interop::nav_agent_get_cohesion(std::uint64_t uuid, std::float_t* out_value) -> void {
+  auto component = find_component<physics::nav_agent>(uuid, "Attempting to get nav_agent cohesion");
+
+  if (component && out_value) {
+    *out_value = component->cohesion;
+  }
+}
+
+auto interop::nav_agent_set_cohesion(std::uint64_t uuid, std::float_t value) -> void {
+  auto component = find_component<physics::nav_agent>(uuid, "Attempting to set nav_agent cohesion");
+
+  if (component) {
+    component->cohesion = value;
+  }
+}
+
+auto interop::nav_agent_get_cohesion_radius(std::uint64_t uuid, std::float_t* out_value) -> void {
+  auto component = find_component<physics::nav_agent>(uuid, "Attempting to get nav_agent cohesion_radius");
+
+  if (component && out_value) {
+    *out_value = component->cohesion_radius;
+  }
+}
+
+auto interop::nav_agent_set_cohesion_radius(std::uint64_t uuid, std::float_t value) -> void {
+  auto component = find_component<physics::nav_agent>(uuid, "Attempting to set nav_agent cohesion_radius");
+
+  if (component) {
+    component->cohesion_radius = value;
+  }
+}
+
+auto interop::nav_agent_get_max_turn_rate(std::uint64_t uuid, std::float_t* out_value) -> void {
+  auto component = find_component<physics::nav_agent>(uuid, "Attempting to get nav_agent max_turn_rate");
+
+  if (component && out_value) {
+    *out_value = component->max_turn_rate;
+  }
+}
+
+auto interop::nav_agent_set_max_turn_rate(std::uint64_t uuid, std::float_t value) -> void {
+  auto component = find_component<physics::nav_agent>(uuid, "Attempting to set nav_agent max_turn_rate");
+
+  if (component) {
+    component->max_turn_rate = value;
+  }
+}
+
+auto interop::nav_agent_get_corner_smoothing(std::uint64_t uuid, std::float_t* out_value) -> void {
+  auto component = find_component<physics::nav_agent>(uuid, "Attempting to get nav_agent corner_smoothing");
+
+  if (component && out_value) {
+    *out_value = component->corner_smoothing;
+  }
+}
+
+auto interop::nav_agent_set_corner_smoothing(std::uint64_t uuid, std::float_t value) -> void {
+  auto component = find_component<physics::nav_agent>(uuid, "Attempting to set nav_agent corner_smoothing");
+
+  if (component) {
+    component->corner_smoothing = value;
+  }
 }
 
 auto interop::nav_agent_get_acceleration(std::uint64_t uuid, std::float_t* out_acceleration) -> void {

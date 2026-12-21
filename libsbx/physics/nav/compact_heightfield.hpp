@@ -11,6 +11,7 @@
 
 #include <libsbx/physics/nav/bake_arena.hpp>
 #include <libsbx/physics/nav/heightfield.hpp>
+#include <libsbx/physics/nav/nav_obstacle.hpp>
 
 namespace sbx::physics {
 
@@ -36,11 +37,23 @@ struct compact_heightfield {
 
 [[nodiscard]] auto build_compact_heightfield(std::int32_t walkable_height, std::int32_t walkable_climb, const heightfield& hf, bake_arena& arena) -> compact_heightfield;
 
+/**
+ * @brief Sets every walkable span under an obstacle to a new area.
+ *
+ * Cells are tested by their middle, widened by half a cell so that a thin obstacle does not slip between cells.
+ * A span is inside the obstacle when its floor is within the obstacle's height range, give or take one cell height.
+ *
+ * @param chf The compact heightfield. Spans with the null area are left alone.
+ * @param obstacle The obstacle in world space.
+ * @param area The area to set, null_area to block.
+ */
+auto mark_obstacle_area(compact_heightfield& chf, const nav_obstacle& obstacle, std::uint8_t area) -> void;
+
 auto erode_walkable_area(std::int32_t erosion_radius, compact_heightfield& chf, bake_arena& arena) -> void;
 
 [[nodiscard]] auto build_regions_monotone(compact_heightfield& chf, std::int32_t border_size, std::int32_t min_region_area, std::int32_t merge_region_area, bake_arena& arena) -> bool;
 
-[[nodiscard]] auto build_regions_watershed(compact_heightfield& chf, std::int32_t min_region_area, std::int32_t merge_region_area, bake_arena& arena) -> bool;
+[[nodiscard]] auto build_regions_watershed(compact_heightfield& chf, std::int32_t border_size, std::int32_t min_region_area, std::int32_t merge_region_area, bake_arena& arena) -> bool;
 
 } // namespace sbx::physics
 

@@ -60,7 +60,7 @@ auto corridor_set_corridor(path_corridor& corridor, const math::vector3& target,
   return true;
 }
 
-[[nodiscard]] auto corridor_move_position(path_corridor& corridor, const navmesh& mesh, const math::vector3& new_position) -> math::vector3 {
+[[nodiscard]] auto corridor_move_position(path_corridor& corridor, const navmesh& mesh, const math::vector3& new_position, const nav_filter& filter) -> math::vector3 {
   if (corridor.path.empty()) {
     corridor.position = new_position;
 
@@ -69,7 +69,7 @@ auto corridor_set_corridor(path_corridor& corridor, const math::vector3& target,
 
   thread_local auto walk = surface_move_result{};
 
-  move_along_surface(mesh, corridor.path.front(), corridor.position, new_position, walk);
+  move_along_surface(mesh, corridor.path.front(), corridor.position, new_position, walk, filter);
 
   if (merge_corridor_start_moved(corridor.path, walk.visited)) {
     const auto height = sample_height_on_poly(mesh, corridor.path.front(), walk.position);
@@ -87,9 +87,22 @@ auto corridor_set_corridor(path_corridor& corridor, const math::vector3& target,
   }
 
   const auto end_ref = find_nearest_poly(mesh, corridor.target);
-  const auto result = (end_ref != null_poly_reference) ? find_path(mesh, nearest, end_ref, new_position, corridor.target) : path_result{};
 
-  corridor.path = result.success ? result.polys : std::vector<poly_reference>{nearest};
+  thread_local auto result = path_result{};
+
+  if (end_ref != null_poly_reference) {
+    find_path(mesh, nearest, end_ref, new_position, corridor.target, result, filter);
+  } else {
+    result.polys.clear();
+    result.success = false;
+  }
+
+  if (result.success) {
+    corridor.path.assign(result.polys.begin(), result.polys.end());
+  } else {
+    corridor.path.assign(1u, nearest);
+  }
+
   corridor.position = closest_point_on_poly(mesh, corridor.path.front(), new_position);
 
   return corridor.position;
@@ -104,9 +117,13 @@ auto corridor_find_corners(const path_corridor& corridor, const navmesh& mesh, s
 
   find_straight_path(mesh, corridor.position, corridor.target, std::span<const poly_reference>{corridor.path}, max_corners, corners);
 
-  while (!corners.empty() && math::vector3::distance_squared(corners.front().position, corridor.position) < 0.0001f) {
-    corners.erase(corners.begin());
+  auto skipped = std::size_t{0};
+
+  while (skipped < corners.size() && math::vector3::distance_squared(corners[skipped].position, corridor.position) < 0.0001f) {
+    ++skipped;
   }
+
+  corners.erase(corners.begin(), corners.begin() + static_cast<std::ptrdiff_t>(skipped));
 }
 
 auto merge_corridor_start_shortcut(std::vector<poly_reference>& path, const std::vector<poly_reference>& visited) -> void {
@@ -132,8 +149,9 @@ auto merge_corridor_start_shortcut(std::vector<poly_reference>& path, const std:
     return;
   }
 
-  auto merged = std::vector<poly_reference>{};
-  merged.reserve(*furthest_visited + (path.size() - *furthest_path));
+  thread_local auto merged = std::vector<poly_reference>{};
+
+  merged.clear();
 
   for (auto i = std::size_t{0}; i < *furthest_visited; ++i) {
     merged.push_back(visited[i]);
@@ -143,10 +161,42 @@ auto merge_corridor_start_shortcut(std::vector<poly_reference>& path, const std:
     merged.push_back(path[i]);
   }
 
-  path = std::move(merged);
+  path.assign(merged.begin(), merged.end());
 }
 
-auto optimize_path_visibility(path_corridor& corridor, const navmesh& mesh, const math::vector3& next, std::float_t path_optimization_range) -> void {
+[[nodiscard]] auto corridor_move_target(path_corridor& corridor, const navmesh& mesh, const math::vector3& goal, const nav_filter& filter) -> bool {
+  if (corridor.path.empty() || !is_valid_reference(mesh, corridor.path.back())) {
+    return false;
+  }
+
+  thread_local auto walk = surface_move_result{};
+
+  move_along_surface(mesh, corridor.path.back(), corridor.target, goal, walk, filter);
+
+  const auto dx = walk.position.x() - goal.x();
+  const auto dz = walk.position.z() - goal.z();
+
+  if (dx * dx + dz * dz > 0.05f * 0.05f || walk.visited.empty()) {
+    return false;
+  }
+
+  for (auto i = std::size_t{1u}; i < walk.visited.size(); ++i) {
+    const auto reference = walk.visited[i];
+    const auto existing = std::find(corridor.path.begin(), corridor.path.end(), reference);
+
+    if (existing != corridor.path.end()) {
+      corridor.path.erase(existing + 1, corridor.path.end());
+    } else {
+      corridor.path.push_back(reference);
+    }
+  }
+
+  corridor.target = math::vector3{goal.x(), sample_height_on_poly(mesh, corridor.path.back(), goal), goal.z()};
+
+  return true;
+}
+
+auto optimize_path_visibility(path_corridor& corridor, const navmesh& mesh, const math::vector3& next, std::float_t path_optimization_range, const nav_filter& filter) -> void {
   if (corridor.path.empty()) {
     return;
   }
@@ -165,7 +215,9 @@ auto optimize_path_visibility(path_corridor& corridor, const navmesh& mesh, cons
   const auto scale = path_optimization_range / distance;
   const auto goal = math::vector3{corridor.position.x() + dx * scale, next.y(), corridor.position.z() + dz * scale};
 
-  const auto result = raycast(mesh, corridor.path.front(), corridor.position, goal);
+  thread_local auto result = raycast_result{};
+
+  raycast(mesh, corridor.path.front(), corridor.position, goal, result, filter);
 
   if (result.path.size() > 1 && result.t > 0.99f) {
     merge_corridor_start_shortcut(corridor.path, result.path);

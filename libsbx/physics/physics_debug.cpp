@@ -2,11 +2,15 @@
 // Copyright (c) 2026 Jonas Kabelitz
 #include <libsbx/physics/physics_debug.hpp>
 
+#include <array>
+
 #include <libsbx/math/vector4.hpp>
 
 #include <libsbx/utility/overload.hpp>
 
 #include <libsbx/scenes/debug_draw.hpp>
+
+#include <libsbx/physics/nav/nav_area.hpp>
 
 namespace sbx::physics {
 
@@ -67,17 +71,38 @@ auto draw_convex_shape(scenes::debug_draw& debug_draw, const convex_shape& shape
   ), shape);
 }
 
+// The color a polygon of an area is drawn in; the default area keeps the color the caller chose.
+[[nodiscard]] auto nav_area_color(std::uint8_t area, const math::color& default_color) -> math::color {
+  constexpr auto palette = std::array<std::array<std::float_t, 3u>, 8u>{{
+    {1.0f, 0.85f, 0.2f}, {0.1f, 0.6f, 0.2f}, {0.55f, 0.35f, 0.15f}, {0.2f, 0.5f, 1.0f},
+    {1.0f, 0.4f, 0.1f}, {0.7f, 0.2f, 0.9f}, {0.1f, 0.8f, 0.8f}, {0.9f, 0.9f, 0.9f}
+  }};
+
+  if (area == nav_areas::walkable) {
+    return default_color;
+  }
+
+  const auto& rgb = palette[area % palette.size()];
+
+  return math::color{rgb[0], rgb[1], rgb[2], 1.0f};
+}
+
 auto draw_navmesh(scenes::debug_draw& debug_draw, const navmesh& mesh, const math::color& color, const math::color& boundary_color) -> void {
-  for (const auto& poly : mesh.polys) {
-    const auto count = poly.verts.size();
+  for (auto tile_index = std::uint32_t{0}; tile_index < mesh.tiles.size(); ++tile_index) {
+    const auto& tile = mesh.tiles[tile_index];
 
-    for (auto i = std::size_t{0}; i < count; ++i) {
-      const auto& a = mesh.verts[poly.verts[i]];
-      const auto& b = mesh.verts[poly.verts[(i + 1u) % count]];
+    for (auto poly_index = std::uint32_t{0}; poly_index < tile.poly_count(); ++poly_index) {
+      const auto poly = poly_view{tile, tile_index, poly_index};
+      const auto count = poly.count();
 
-      const auto is_boundary = poly.neighbors[i] == null_poly_reference;
+      for (auto i = std::size_t{0}; i < count; ++i) {
+        const auto& a = poly.vertex(i);
+        const auto& b = poly.vertex((i + 1u) % count);
 
-      debug_draw.add_line(a, b, is_boundary ? boundary_color : color);
+        const auto is_boundary = !edge_has_neighbor(mesh, poly, i);
+
+        debug_draw.add_line(a, b, is_boundary ? boundary_color : nav_area_color(poly.area(), color));
+      }
     }
   }
 }

@@ -397,6 +397,18 @@ auto build_pipeline::_write() -> void {
       pack_content(source, relative);
     }
 
+    if (type == sbx::assets::asset_type::scene) {
+      auto navmesh_source = source;
+      navmesh_source.replace_extension(".sbxnav");
+
+      if (std::filesystem::exists(navmesh_source)) {
+        auto navmesh_relative = relative;
+        navmesh_relative.replace_extension(".sbxnav");
+
+        pack_content(navmesh_source, navmesh_relative);
+      }
+    }
+
     auto meta = source;
     meta += ".meta";
 

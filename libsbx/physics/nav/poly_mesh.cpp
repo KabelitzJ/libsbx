@@ -468,6 +468,38 @@ auto build_mesh_adjacency(std::pmr::vector<std::uint16_t>& polys, std::int32_t n
   }
 }
 
+auto mark_portal_edges(poly_mesh& mesh, std::int32_t width, std::int32_t height) -> void {
+  const auto nvp = static_cast<std::size_t>(mesh.max_verts_per_poly);
+
+  for (auto i = std::size_t{0}; i < static_cast<std::size_t>(mesh.num_polys); ++i) {
+    auto p = &mesh.polys[i * nvp * 2u];
+
+    for (auto j = std::size_t{0}; j < nvp; ++j) {
+      if (p[j] == mesh_null_index) {
+        break;
+      }
+
+      if (p[nvp + j] != mesh_null_index) {
+        continue;
+      }
+
+      const auto next = (j + 1u >= nvp || p[j + 1u] == mesh_null_index) ? std::size_t{0} : j + 1u;
+      const auto va = &mesh.verts[static_cast<std::size_t>(p[j]) * 3u];
+      const auto vb = &mesh.verts[static_cast<std::size_t>(p[next]) * 3u];
+
+      if (va[0] == 0 && vb[0] == 0) {
+        p[nvp + j] = std::uint16_t{0x8000u};
+      } else if (va[2] == height && vb[2] == height) {
+        p[nvp + j] = std::uint16_t{0x8001u};
+      } else if (va[0] == width && vb[0] == width) {
+        p[nvp + j] = std::uint16_t{0x8002u};
+      } else if (va[2] == 0 && vb[2] == 0) {
+        p[nvp + j] = std::uint16_t{0x8003u};
+      }
+    }
+  }
+}
+
 [[nodiscard]] auto build_poly_mesh(const contour_set& contours, std::int32_t max_verts_per_poly, bake_arena& arena) -> poly_mesh {
   auto mesh = poly_mesh{arena.permanent()};
 
@@ -617,6 +649,10 @@ auto build_mesh_adjacency(std::pmr::vector<std::uint16_t>& polys, std::int32_t n
   }
 
   build_mesh_adjacency(mesh.polys, mesh.num_polys, mesh.num_verts, nvp, arena.temp());
+
+  if (mesh.border_size > 0) {
+    mark_portal_edges(mesh, contours.width, contours.height);
+  }
 
   mesh.verts.resize(static_cast<std::size_t>(mesh.num_verts) * 3u);
   mesh.polys.resize(static_cast<std::size_t>(mesh.num_polys) * static_cast<std::size_t>(nvp) * 2u);

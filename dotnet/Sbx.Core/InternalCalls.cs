@@ -1,5 +1,6 @@
 using Sbx.Managed.Interop;
 using Sbx.Core.Math;
+using Sbx.Core.Physics;
 
 namespace Sbx.Core
 {
@@ -265,7 +266,7 @@ namespace Sbx.Core
 
     internal static delegate* unmanaged<float, float, float, float, float, float, float, float, float, float, int, bool> Nav_Bake;
     internal static delegate* unmanaged<bool> Nav_HasNavMesh;
-    internal static delegate* unmanaged<Vector3*, Vector3*, bool> Nav_SamplePosition;
+    internal static delegate* unmanaged<Vector3*, int, Vector3*, bool> Nav_SamplePosition;
 
     internal static delegate* unmanaged<ulong, Vector3*, bool> NavAgent_SetDestination;
     internal static delegate* unmanaged<ulong, byte> NavAgent_GetState;
@@ -285,6 +286,39 @@ namespace Sbx.Core
     internal static delegate* unmanaged<ulong, float, void> NavAgent_SetAcceleration;
     internal static delegate* unmanaged<ulong, bool> NavAgent_GetUpdateRotation;
     internal static delegate* unmanaged<ulong, bool, void> NavAgent_SetUpdateRotation;
+    internal static delegate* unmanaged<NavProfile*, int, bool> Nav_BakeProfiles;
+    internal static delegate* unmanaged<int> Nav_GetProfileCount;
+    internal static delegate* unmanaged<Vector3*, Vector3*, int, int, Vector3*, int, int> Nav_FindPath;
+    internal static delegate* unmanaged<Vector3*, Vector3*, int, int, Vector3*, bool> Nav_Raycast;
+    internal static delegate* unmanaged<Vector3*, Vector3*, int, int, Vector3*, bool> Nav_MoveAlongSurface;
+    internal static delegate* unmanaged<byte, Vector3*, Vector3*, float, uint> Nav_AddObstacle;
+    internal static delegate* unmanaged<uint, bool> Nav_RemoveObstacle;
+    internal static delegate* unmanaged<int> Nav_GetPendingTiles;
+    internal static delegate* unmanaged<int, int, float, bool> Nav_SetAreaCost;
+    internal static delegate* unmanaged<ulong, bool> NavAgent_GetFollowing;
+    internal static delegate* unmanaged<ulong, bool, void> NavAgent_SetFollowing;
+    internal static delegate* unmanaged<ulong, Vector3*, void> NavAgent_SetFollowGoal;
+    internal static delegate* unmanaged<ulong, int> NavArea_GetArea;
+    internal static delegate* unmanaged<ulong, int, void> NavArea_SetArea;
+    internal static delegate* unmanaged<ulong, int> NavAgent_GetProfile;
+    internal static delegate* unmanaged<ulong, int, void> NavAgent_SetProfile;
+    internal static delegate* unmanaged<ulong, int> NavAgent_GetGroup;
+    internal static delegate* unmanaged<ulong, int, void> NavAgent_SetGroup;
+    internal static delegate* unmanaged<ulong, int> NavAgent_GetPriority;
+    internal static delegate* unmanaged<ulong, int, void> NavAgent_SetPriority;
+    internal static delegate* unmanaged<ulong, int> NavAgent_GetFilterIndex;
+    internal static delegate* unmanaged<ulong, int, void> NavAgent_SetFilterIndex;
+    internal static delegate* unmanaged<ulong*, int, Vector3*, int, int> Nav_MoveGroup;
+    internal static delegate* unmanaged<ulong, float*, void> NavAgent_GetSpeedCap;
+    internal static delegate* unmanaged<ulong, float, void> NavAgent_SetSpeedCap;
+    internal static delegate* unmanaged<ulong, float*, void> NavAgent_GetCohesion;
+    internal static delegate* unmanaged<ulong, float, void> NavAgent_SetCohesion;
+    internal static delegate* unmanaged<ulong, float*, void> NavAgent_GetCohesionRadius;
+    internal static delegate* unmanaged<ulong, float, void> NavAgent_SetCohesionRadius;
+    internal static delegate* unmanaged<ulong, float*, void> NavAgent_GetMaxTurnRate;
+    internal static delegate* unmanaged<ulong, float, void> NavAgent_SetMaxTurnRate;
+    internal static delegate* unmanaged<ulong, float*, void> NavAgent_GetCornerSmoothing;
+    internal static delegate* unmanaged<ulong, float, void> NavAgent_SetCornerSmoothing;
 
     internal static delegate* unmanaged<uint, uint, float, float, float, uint, void> Terrain_Generate;
     internal static delegate* unmanaged<Utf8View, float, float, bool> Terrain_Load;

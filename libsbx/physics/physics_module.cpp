@@ -3,6 +3,7 @@
 #include <libsbx/physics/physics_module.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <limits>
 #include <span>
@@ -19,6 +20,7 @@
 
 #include <libsbx/scenes/node.hpp>
 
+#include <libsbx/utility/logger.hpp>
 #include <libsbx/utility/profiler.hpp>
 
 #include <libsbx/scenes/debug_draw.hpp>
@@ -28,6 +30,12 @@
 #include <libsbx/physics/epa.hpp>
 #include <libsbx/physics/solver.hpp>
 #include <libsbx/physics/physics_debug.hpp>
+#include <libsbx/physics/nav/navmesh_io.hpp>
+
+#include <libsbx/filesystem/packed_files.hpp>
+
+#include <libsbx/core/engine.hpp>
+#include <libsbx/async/async_module.hpp>
 #include <libsbx/physics/raycast.hpp>
 #include <libsbx/physics/shape_cast.hpp>
 
@@ -552,32 +560,152 @@ auto physics_module::_reset(scenes::scene& scene) -> void {
   _manifolds.clear();
   _manifold_cache.clear();
 
-  if (_pending_nav_settings) {
-    bake_navmesh(scene, *_pending_nav_settings);
-  } else {
-    _navmesh.reset();
+  if (!_nav_profiles.empty() && !_navmesh_is_from_file) {
+    const auto profiles = _nav_profiles;
+
+    bake_navmesh(scene, profiles);
+  } else if (!_load_scene_navmesh(scene)) {
+    _clear_navmeshes();
   }
 }
 
-auto physics_module::bake_navmesh(scenes::scene& scene, const physics::nav_settings& settings) -> bool {
-  SBX_PROFILE_SCOPE("physics_module::bake_navmesh");
+auto physics_module::_load_scene_navmesh(scenes::scene& scene) -> bool {
+  SBX_PROFILE_SCOPE("physics_module::load_navmesh");
 
-  _pending_nav_settings = settings;
+  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+  const auto loaded = scenes_module.find_loaded_scene(scenes_module.active_scene_handle());
 
-  auto result = build_navmesh(settings, scene);
-
-  if (result.success) {
-    _navmesh = std::move(result.mesh);
-    _crowd.revalidate(scene, *_navmesh);
-  } else {
-    _navmesh.reset();
+  if (!loaded || loaded->path.empty()) {
+    return false;
   }
 
-  return result.success;
+  const auto path = navmesh_path_for_scene(core::engine::project().assets_directory() / loaded->path);
+
+  if (!filesystem::file_exists(path)) {
+    return false;
+  }
+
+  const auto start = std::chrono::steady_clock::now();
+
+  auto file = load_navmesh(path);
+
+  if (!file) {
+    utility::logger<"physics">::warn("Ignoring navmesh file '{}': it is damaged or from another version, bake again to replace it", path.generic_string());
+
+    return false;
+  }
+
+  _navmeshes = std::move(file->meshes);
+  _nav_profiles = std::move(file->settings);
+  _navmesh_stats.clear();
+
+  for (const auto& mesh : _navmeshes) {
+    _navmesh_stats.push_back(measure_navmesh(mesh));
+  }
+
+  _navmesh_build_milliseconds = std::chrono::duration<double, std::milli>{std::chrono::steady_clock::now() - start}.count();
+  _navmesh_is_from_file = true;
+
+  _tile_cache.reset(std::move(file->geometry), _nav_profiles);
+  _crowd.revalidate(scene, _navmeshes);
+
+  return true;
+}
+
+auto physics_module::_refresh_edit_navmesh() -> void {
+  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+
+  if (scenes_module.is_simulating()) {
+    return;
+  }
+
+  const auto handle = scenes_module.active_scene_handle();
+  const auto loaded = scenes_module.find_loaded_scene(handle);
+  const auto path = loaded ? loaded->path : std::filesystem::path{};
+
+  if (handle == _navmesh_scene_handle && path == _navmesh_scene_path) {
+    return;
+  }
+
+  _navmesh_scene_handle = handle;
+  _navmesh_scene_path = path;
+
+  if (!_load_scene_navmesh(scenes_module.active_scene()) && (_nav_profiles.empty() || _navmesh_is_from_file)) {
+    _clear_navmeshes();
+  }
+}
+
+auto physics_module::_clear_navmeshes() -> void {
+  _tile_cache.clear();
+  _navmeshes.clear();
+  _navmesh_stats.clear();
+
+  if (_navmesh_is_from_file) {
+    _nav_profiles.clear();
+    _navmesh_is_from_file = false;
+  }
+}
+
+auto physics_module::save_navmesh_for_scene(const std::filesystem::path& scene_path) -> bool {
+  if (_navmeshes.empty() || _navmeshes.size() != _nav_profiles.size() || scene_path.empty()) {
+    return false;
+  }
+
+  const auto path = navmesh_path_for_scene(core::engine::project().assets_directory() / scene_path);
+
+  return physics::save_navmesh(path, _navmeshes, _nav_profiles, _tile_cache.geometry());
+}
+
+auto physics_module::bake_navmesh(scenes::scene& scene, std::span<const physics::nav_settings> profiles) -> bool {
+  SBX_PROFILE_SCOPE("physics_module::bake_navmesh");
+
+  if (profiles.empty()) {
+    utility::logger<"physics">::error("Navmesh bake needs at least one agent profile");
+
+    return false;
+  }
+
+  _nav_profiles.assign(profiles.begin(), profiles.end());
+
+  const auto start = std::chrono::steady_clock::now();
+
+  auto build = build_navmeshes(profiles, scene);
+
+  _navmesh_build_milliseconds = std::chrono::duration<double, std::milli>{std::chrono::steady_clock::now() - start}.count();
+  _navmesh_is_from_file = false;
+
+  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+  const auto loaded = scenes_module.find_loaded_scene(scenes_module.active_scene_handle());
+
+  _navmesh_scene_handle = scenes_module.active_scene_handle();
+  _navmesh_scene_path = loaded ? loaded->path : std::filesystem::path{};
+
+  _navmeshes.clear();
+  _navmesh_stats.clear();
+
+  auto all_succeeded = true;
+  auto any_succeeded = false;
+
+  for (auto& result : build.results) {
+    all_succeeded = all_succeeded && result.success;
+    any_succeeded = any_succeeded || result.success;
+
+    _navmeshes.push_back(result.success ? std::move(result.mesh) : physics::navmesh{});
+    _navmesh_stats.push_back(measure_navmesh(_navmeshes.back()));
+  }
+
+  if (any_succeeded) {
+    _tile_cache.reset(std::move(build.geometry), profiles);
+    _crowd.revalidate(scene, _navmeshes);
+  } else {
+    _clear_navmeshes();
+  }
+
+  return all_succeeded;
 }
 
 auto physics_module::request_agent_move(scenes::node agent_node, const math::vector3& target) -> bool {
-  if (!_navmesh) {
+  if (_navmeshes.empty()) {
     return false;
   }
 
@@ -588,7 +716,15 @@ auto physics_module::request_agent_move(scenes::node agent_node, const math::vec
     return false;
   }
 
-  return _crowd.request_move_target(*agent, transform->position, *_navmesh, target);
+  return _crowd.request_move_target(*agent, transform->position, _navmeshes, target);
+}
+
+auto physics_module::request_group_move(std::span<const crowd::group_member> members) -> std::size_t {
+  if (_navmeshes.empty()) {
+    return 0u;
+  }
+
+  return _crowd.request_group_move(members, _navmeshes);
 }
 
 auto physics_module::_narrowphase(scenes::scene& scene) -> void {
@@ -746,8 +882,14 @@ auto physics_module::fixed_update() -> void {
   _dispatch_contact_events();
   _update_manifold_cache();
 
-  if (_navmesh) {
-    _crowd.update(scene, *_navmesh, dt);
+  if (!_navmeshes.empty()) {
+    auto& pool = core::engine::get_module<async::async_module>().pool();
+
+    if (_tile_cache.update(_navmeshes, memory::make_observer(pool))) {
+      _crowd.revalidate_stale(scene, _navmeshes);
+    }
+
+    _crowd.update(scene, _navmeshes, dt);
   }
 }
 
@@ -1358,6 +1500,8 @@ auto physics_module::simple_move_character(scenes::scene& scene, scenes::node no
 auto physics_module::late_update() -> void {
   SBX_PROFILE_SCOPE("physics_module::late_update");
 
+  _refresh_edit_navmesh();
+
   if (!_debug_draw_flags.colliders && !_debug_draw_flags.broadphase && !_debug_draw_flags.contacts && !_debug_draw_flags.navmesh && !_debug_draw_flags.nav_agents) {
     return;
   }
@@ -1490,11 +1634,13 @@ auto physics_module::_submit_debug_draw(scenes::scene& scene) -> void {
     }
   }
 
-  if (_debug_draw_flags.navmesh && _navmesh) {
+  if (_debug_draw_flags.navmesh) {
     const auto navmesh_color = math::color{0.1f, 0.6f, 1.0f, 1.0f};
     const auto navmesh_boundary_color = math::color{1.0f, 0.15f, 0.1f, 1.0f};
 
-    draw_navmesh(debug_draw, *_navmesh, navmesh_color, navmesh_boundary_color);
+    if (_debug_navmesh_profile < _navmeshes.size()) {
+      draw_navmesh(debug_draw, _navmeshes[_debug_navmesh_profile], navmesh_color, navmesh_boundary_color);
+    }
   }
 
   if (_debug_draw_flags.nav_agents) {

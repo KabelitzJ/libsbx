@@ -42,7 +42,7 @@ auto free_span(heightfield& hf, memory::observer_ptr<span> value) -> void {
   hf.free_list = value;
 }
 
-auto add_span(heightfield& hf, std::int32_t x, std::int32_t z, std::uint32_t min, std::uint32_t max, std::uint8_t area, std::int32_t flag_merge_threshold) -> void {
+auto add_span(heightfield& hf, std::int32_t x, std::int32_t z, std::uint32_t min, std::uint32_t max, std::uint8_t area, std::int32_t flag_merge_threshold, bool replace_area) -> void {
   auto new_span = alloc_span(hf);
 
   new_span->min = min;
@@ -73,7 +73,7 @@ auto add_span(heightfield& hf, std::int32_t x, std::int32_t z, std::uint32_t min
       }
 
       if (std::abs(static_cast<std::int32_t>(new_span->max) - static_cast<std::int32_t>(current_span->max)) <= flag_merge_threshold) {
-        new_span->area = std::max(new_span->area, current_span->area);
+        new_span->area = replace_area ? area : std::max(new_span->area, current_span->area);
       }
 
       auto next = current_span->next;
@@ -181,7 +181,7 @@ auto divide_polygon(const std::array<math::vector3, 7>& in, std::int32_t in_coun
   return normal.y() > walkable_threshold;
 }
 
-auto rasterize_triangle(heightfield& hf, const math::vector3& v0, const math::vector3& v1, const math::vector3& v2, std::uint8_t area, std::int32_t flag_merge_threshold) -> void {
+auto rasterize_triangle(heightfield& hf, const math::vector3& v0, const math::vector3& v1, const math::vector3& v2, std::uint8_t area, std::int32_t flag_merge_threshold, bool replace_area) -> void {
   auto triangle_bounds = math::volume{};
   triangle_bounds.include(v0);
   triangle_bounds.include(v1);
@@ -285,7 +285,7 @@ auto rasterize_triangle(heightfield& hf, const math::vector3& v0, const math::ve
       const auto span_min_index = static_cast<std::uint32_t>(std::clamp(static_cast<std::int32_t>(std::floor(span_min * inverse_cell_height - cell_boundary_tolerance)), 0, static_cast<std::int32_t>(span_traits::max_height_value)));
       const auto span_max_index = static_cast<std::uint32_t>(std::clamp(static_cast<std::int32_t>(std::ceil(span_max * inverse_cell_height - cell_boundary_tolerance)), static_cast<std::int32_t>(span_min_index) + 1, static_cast<std::int32_t>(span_traits::max_height_value)));
 
-      add_span(hf, x, z, span_min_index, span_max_index, area, flag_merge_threshold);
+      add_span(hf, x, z, span_min_index, span_max_index, area, flag_merge_threshold, replace_area);
     }
   }
 }
@@ -301,6 +301,39 @@ auto rasterize_triangles(heightfield& hf, std::span<const math::vector3> vertice
     const auto area = is_walkable_triangle(v0, v1, v2, walkable_slope_angle) ? walkable_area : null_area;
 
     rasterize_triangle(hf, v0, v1, v2, area, flag_merge_threshold);
+  }
+}
+
+auto rasterize_triangles(heightfield& hf, std::span<const math::vector3> vertices, std::span<const std::uint32_t> indices, std::span<const std::uint8_t> areas, std::float_t walkable_slope_angle, std::int32_t flag_merge_threshold) -> void {
+  const auto triangle_count = indices.size() / 3u;
+
+  thread_local auto painted = std::vector<std::uint32_t>{};
+  painted.clear();
+
+  for (auto i = std::size_t{0}; i < triangle_count; ++i) {
+    const auto& v0 = vertices[indices[i * 3u + 0u]];
+    const auto& v1 = vertices[indices[i * 3u + 1u]];
+    const auto& v2 = vertices[indices[i * 3u + 2u]];
+
+    const auto walkable = is_walkable_triangle(v0, v1, v2, walkable_slope_angle);
+
+    if (walkable && i < areas.size() && areas[i] != no_area_override) {
+      painted.push_back(static_cast<std::uint32_t>(i));
+    } else {
+      rasterize_triangle(hf, v0, v1, v2, walkable ? walkable_area : null_area, flag_merge_threshold);
+    }
+  }
+
+  const auto priority = [&](std::uint32_t triangle) {
+    return areas[triangle] == null_area ? std::uint32_t{256u} : std::uint32_t{areas[triangle]};
+  };
+
+  std::stable_sort(painted.begin(), painted.end(), [&](std::uint32_t a, std::uint32_t b) {
+    return priority(a) < priority(b);
+  });
+
+  for (const auto i : painted) {
+    rasterize_triangle(hf, vertices[indices[i * 3u + 0u]], vertices[indices[i * 3u + 1u]], vertices[indices[i * 3u + 2u]], areas[i], flag_merge_threshold, true);
   }
 }
 

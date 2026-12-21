@@ -37,7 +37,9 @@
 
 #include <libsbx/physics/collider.hpp>
 #include <libsbx/physics/rigidbody.hpp>
+#include <libsbx/physics/nav/crowd.hpp>
 #include <libsbx/physics/nav/nav_agent.hpp>
+#include <libsbx/physics/nav/nav_area.hpp>
 #include <libsbx/physics/character_controller.hpp>
 
 #include <libsbx/canvas/components.hpp>
@@ -1749,6 +1751,56 @@ auto draw_nav_agent_section(editor_state& state, sbx::scenes::scene& target, sbx
   bracket_edit(state, target, node, agent, pending, "Edit Nav Agent");
   ImGui::DragFloat("Separation Weight", &agent.separation_weight, 0.05f, 0.0f, 20.0f);
   bracket_edit(state, target, node, agent, pending, "Edit Nav Agent");
+  ImGui::DragInt("Group", &agent.group, 0.1f, 0, 1000000);
+  if (ImGui::IsItemHovered()) {
+    ImGui::SetTooltip("Agents with the same nonzero group never push each other apart. 0 means no group.");
+  }
+  bracket_edit(state, target, node, agent, pending, "Edit Nav Agent");
+  ImGui::DragInt("Priority", &agent.priority, 0.1f, -1000, 1000);
+  if (ImGui::IsItemHovered()) {
+    ImGui::SetTooltip("An agent is only pushed aside by agents of equal or higher priority.");
+  }
+  bracket_edit(state, target, node, agent, pending, "Edit Nav Agent");
+  ImGui::DragFloat("Speed Cap", &agent.speed_cap, 0.05f, 0.0f, 100.0f, "%.2f m/s");
+  if (ImGui::IsItemHovered()) {
+    ImGui::SetTooltip("Upper bound on the speed, 0 for none. Scripts may change it every frame.");
+  }
+  bracket_edit(state, target, node, agent, pending, "Edit Nav Agent");
+  ImGui::SliderFloat("Cohesion", &agent.cohesion, 0.0f, 1.0f, "%.2f");
+  if (ImGui::IsItemHovered()) {
+    ImGui::SetTooltip("How strongly the agent stays with its group. Needs a nonzero Group. Members slow down when they get too far ahead of the center of the group.");
+  }
+  bracket_edit(state, target, node, agent, pending, "Edit Nav Agent");
+  ImGui::DragFloat("Cohesion Radius", &agent.cohesion_radius, 0.1f, 0.0f, 100.0f, "%.1f m");
+  if (ImGui::IsItemHovered()) {
+    ImGui::SetTooltip("Distance from the center of the group up to which cohesion has no effect.");
+  }
+  bracket_edit(state, target, node, agent, pending, "Edit Nav Agent");
+  ImGui::Checkbox("Following", &agent.following);
+  if (ImGui::IsItemHovered()) {
+    ImGui::SetTooltip("Follows the goal a script sets every frame instead of a one time target.");
+  }
+  bracket_edit(state, target, node, agent, pending, "Edit Nav Agent");
+  ImGui::DragInt("Profile", &agent.profile, 0.1f, 0, 15);
+  if (ImGui::IsItemHovered()) {
+    ImGui::SetTooltip("Which agent profile, and so which baked navmesh, the agent walks on. Profiles are set up in the Navigation panel.");
+  }
+  bracket_edit(state, target, node, agent, pending, "Edit Nav Agent");
+  ImGui::DragFloat("Max Turn Rate", &agent.max_turn_rate, 1.0f, 0.0f, 720.0f, "%.0f deg/s");
+  if (ImGui::IsItemHovered()) {
+    ImGui::SetTooltip("Largest heading change per second, 0 for no limit. Set it for vehicles.");
+  }
+  bracket_edit(state, target, node, agent, pending, "Edit Nav Agent");
+  ImGui::DragFloat("Corner Smoothing", &agent.corner_smoothing, 0.1f, 0.0f, 20.0f, "%.1f m");
+  if (ImGui::IsItemHovered()) {
+    ImGui::SetTooltip("Distance before a path corner at which the agent starts rounding it, 0 to steer straight at corners.");
+  }
+  bracket_edit(state, target, node, agent, pending, "Edit Nav Agent");
+  ImGui::DragInt("Filter", &agent.filter_index, 0.1f, 0, static_cast<int>(sbx::physics::crowd::filter_count) - 1);
+  if (ImGui::IsItemHovered()) {
+    ImGui::SetTooltip("Which path cost filter the agent plans with. Slot 0 allows every area at cost 1.");
+  }
+  bracket_edit(state, target, node, agent, pending, "Edit Nav Agent");
 
   {
     const auto before = agent;
@@ -1775,6 +1827,23 @@ auto draw_nav_agent_section(editor_state& state, sbx::scenes::scene& target, sbx
   ImGui::TextDisabled("State: %s", state_names[static_cast<std::size_t>(agent.state)]);
   ImGui::TextDisabled("Velocity: %.2f, %.2f, %.2f", agent.velocity.x(), agent.velocity.y(), agent.velocity.z());
   ImGui::TextDisabled("Target: %.2f, %.2f, %.2f", agent.target.x(), agent.target.y(), agent.target.z());
+}
+
+auto draw_nav_area_section(editor_state& state, sbx::scenes::scene& target, sbx::scenes::node& node) -> void {
+  if (!draw_component_header<sbx::physics::nav_area>(state, target, node, ICON_MDI_ROAD, "Nav Area")) {
+    return;
+  }
+
+  auto& area = node.get_component<sbx::physics::nav_area>();
+  static auto pending = std::optional<sbx::physics::nav_area>{};
+
+  ImGui::DragInt("Area", &area.area, 0.1f, 0, 63);
+  if (ImGui::IsItemHovered()) {
+    ImGui::SetTooltip("0 is blocked and 63 is the default. Every other id means what the game makes it mean through a path cost filter. Colliders on this node and its children take this area at the next navmesh bake.");
+  }
+  bracket_edit(state, target, node, area, pending, "Edit Nav Area");
+
+  ImGui::TextDisabled("Applies to this node's colliders and its children's.");
 }
 
 // Shared offset/rotation fields of shape_collider and mesh_collider.

@@ -23,6 +23,8 @@
 #include <libsbx/math/vector3.hpp>
 #include <libsbx/math/color.hpp>
 
+#include <libsbx/physics/nav/nav_settings.hpp>
+
 #include <libsbx/platform/input.hpp>
 #include <libsbx/platform/mouse_mode.hpp>
 
@@ -913,9 +915,10 @@ struct interop {
   static auto nav_has_navmesh() -> managed::bool32;
 
   /** @brief The closest point on the navmesh to @p point. False, leaving out_result untouched, if there's no navmesh. */
-  static auto nav_sample_position(math::vector3* point, math::vector3* out_result) -> managed::bool32;
+  static auto nav_sample_position(math::vector3* point, std::int32_t profile, math::vector3* out_result) -> managed::bool32;
 
   /** @brief Requests a path to @p target. False if there's no navmesh, the node has no nav_agent, or no path was found. */
+  static auto nav_move_group(std::uint64_t* uuids, std::int32_t count, math::vector3* targets, std::int32_t target_count) -> std::int32_t;
   static auto nav_agent_set_destination(std::uint64_t uuid, math::vector3* target) -> managed::bool32;
 
   /** @brief nav_agent_state as a byte: 0 = Idle, 1 = Moving, 2 = TargetUnreachable. */
@@ -945,6 +948,70 @@ struct interop {
   /** @brief Whether the crowd turns the node to face its velocity. */
   static auto nav_agent_get_update_rotation(std::uint64_t uuid) -> managed::bool32;
   static auto nav_agent_set_update_rotation(std::uint64_t uuid, managed::bool32 value) -> void;
+
+  /** @brief Bakes one navmesh per agent profile. @p profiles points at @p count nav_settings laid out like Sbx.Core.Physics.NavProfile. */
+  static auto nav_bake_profiles(physics::nav_settings* profiles, std::int32_t count) -> managed::bool32;
+
+  /** @brief How many profiles the current navmeshes were baked for, 0 without a navmesh. */
+  static auto nav_get_profile_count() -> std::int32_t;
+
+  /** @brief Writes the corners of a path between two points into @p out_corners and returns how many, or -1 if there is no path. The first corner is the start and the last the end. */
+  static auto nav_find_path(math::vector3* start, math::vector3* end, std::int32_t profile, std::int32_t filter, math::vector3* out_corners, std::int32_t capacity) -> std::int32_t;
+
+  /** @brief Walks a straight line over the navmesh. True if the line is blocked, with the point where it stops in @p out_hit. */
+  static auto nav_raycast(math::vector3* start, math::vector3* end, std::int32_t profile, std::int32_t filter, math::vector3* out_hit) -> managed::bool32;
+
+  /** @brief Moves a point toward another one while staying on the navmesh. False if the start is not near the navmesh. */
+  static auto nav_move_along_surface(math::vector3* start, math::vector3* end, std::int32_t profile, std::int32_t filter, math::vector3* out_result) -> managed::bool32;
+
+  /** @brief Adds a runtime obstacle. @p shape is 0 for a cylinder, 1 for a box. Returns its id, or 0 if no profile was baked with runtime obstacles. */
+  static auto nav_add_obstacle(std::uint8_t shape, math::vector3* center, math::vector3* half_extents, std::float_t yaw) -> std::uint32_t;
+
+  static auto nav_remove_obstacle(std::uint32_t id) -> managed::bool32;
+
+  /** @brief Tiles waiting for a rebuild after obstacle changes. */
+  static auto nav_get_pending_tiles() -> std::int32_t;
+
+  /** @brief Sets what walking through an area costs for a filter slot. Infinity blocks the area. False if the slot or area is out of range or the cost is not above 0. */
+  static auto nav_set_area_cost(std::int32_t filter, std::int32_t area, std::float_t cost) -> managed::bool32;
+
+  static auto nav_agent_get_following(std::uint64_t uuid) -> managed::bool32;
+  static auto nav_agent_set_following(std::uint64_t uuid, managed::bool32 value) -> void;
+
+  /** @brief The point a following agent walks to. Set it every frame while following. */
+  static auto nav_agent_set_follow_goal(std::uint64_t uuid, math::vector3* goal) -> void;
+
+  static auto nav_area_get_area(std::uint64_t uuid) -> std::int32_t;
+  static auto nav_area_set_area(std::uint64_t uuid, std::int32_t area) -> void;
+
+  /** @brief Which agent profile, and so which baked navmesh, the agent walks on. */
+  static auto nav_agent_get_profile(std::uint64_t uuid) -> std::int32_t;
+  static auto nav_agent_set_profile(std::uint64_t uuid, std::int32_t value) -> void;
+
+  /** @brief Agents with the same nonzero group never push each other apart. */
+  static auto nav_agent_get_group(std::uint64_t uuid) -> std::int32_t;
+  static auto nav_agent_set_group(std::uint64_t uuid, std::int32_t value) -> void;
+
+  /** @brief An agent is only pushed aside by agents of equal or higher priority. */
+  static auto nav_agent_get_priority(std::uint64_t uuid) -> std::int32_t;
+  static auto nav_agent_set_priority(std::uint64_t uuid, std::int32_t value) -> void;
+
+  /** @brief Which path cost filter slot the agent plans with. */
+  static auto nav_agent_get_filter_index(std::uint64_t uuid) -> std::int32_t;
+  static auto nav_agent_set_filter_index(std::uint64_t uuid, std::int32_t value) -> void;
+
+  static auto nav_agent_get_speed_cap(std::uint64_t uuid, std::float_t* out_value) -> void;
+  static auto nav_agent_set_speed_cap(std::uint64_t uuid, std::float_t value) -> void;
+  static auto nav_agent_get_cohesion(std::uint64_t uuid, std::float_t* out_value) -> void;
+  static auto nav_agent_set_cohesion(std::uint64_t uuid, std::float_t value) -> void;
+  static auto nav_agent_get_cohesion_radius(std::uint64_t uuid, std::float_t* out_value) -> void;
+  static auto nav_agent_set_cohesion_radius(std::uint64_t uuid, std::float_t value) -> void;
+
+  static auto nav_agent_get_max_turn_rate(std::uint64_t uuid, std::float_t* out_value) -> void;
+  static auto nav_agent_set_max_turn_rate(std::uint64_t uuid, std::float_t value) -> void;
+
+  static auto nav_agent_get_corner_smoothing(std::uint64_t uuid, std::float_t* out_value) -> void;
+  static auto nav_agent_set_corner_smoothing(std::uint64_t uuid, std::float_t value) -> void;
 
   /** @brief Regenerates the active scene's terrain, replacing any previous one. */
   static auto terrain_generate(std::uint32_t width, std::uint32_t depth, std::float_t cell_size, std::float_t frequency, std::float_t amplitude, std::uint32_t octaves) -> void;

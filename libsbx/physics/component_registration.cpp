@@ -20,6 +20,7 @@
 #include <libsbx/physics/collider.hpp>
 #include <libsbx/physics/convex_hull_cache.hpp>
 #include <libsbx/physics/nav/nav_agent.hpp>
+#include <libsbx/physics/nav/nav_area.hpp>
 #include <libsbx/physics/rigidbody.hpp>
 #include <libsbx/physics/shapes.hpp>
 
@@ -134,6 +135,7 @@ auto register_components(scenes::component_registry& registry) -> void {
   registry.add<rigidbody>("rigidbody", &scenes::write_component<rigidbody>, &read_rigidbody);
   registry.add<character_controller>("character_controller");
   registry.add<nav_agent>("nav_agent");
+  registry.add<nav_area>("nav_area");
   registry.add<shape_collider>("shape_collider", &write_shape_collider, &read_shape_collider);
   registry.add<mesh_collider>("mesh_collider", &scenes::write_component<mesh_collider>, &read_mesh_collider);
 }

@@ -21,6 +21,15 @@ struct nav_settings {
   std::float_t edge_max_length{12.0f};
   std::float_t edge_max_error{1.3f};
   std::int32_t verts_per_poly{6};
+  std::float_t tile_size{64.0f};
+
+  /**
+   * @brief Nonzero keeps the walkable triangles with this profile's navmesh so that obstacles can be added at runtime.
+   *
+   * It costs memory in proportion to the triangle count of the scene, so it is off by default.
+   * Obstacles block only profiles that have it set.
+   */
+  std::int32_t runtime_obstacles{0};
 }; // struct nav_settings
 
 [[nodiscard]] auto to_config(const nav_settings& settings) -> config;

@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Jonas Kabelitz
+#ifndef LIBSBX_PHYSICS_NAV_PATH_FOLLOW_HPP_
+#define LIBSBX_PHYSICS_NAV_PATH_FOLLOW_HPP_
+
+#include <cmath>
+
+#include <libsbx/math/vector3.hpp>
+
+namespace sbx::physics {
+
+/**
+ * @brief The point a vehicle steers toward so that it rounds a corner instead of turning on the spot.
+ *
+ * Further than @p smoothing_radius from @p corner the result is the corner itself.
+ * Closer, it slides along the straight line from the corner to @p after_corner, reaching the midpoint at the corner and @p after_corner when the vehicle is on it.
+ *
+ * @param position The agent position.
+ * @param corner The next path corner.
+ * @param after_corner The corner after it.
+ * @param smoothing_radius Distance in meters at which rounding starts, 0 to turn it off.
+ *
+ * @return The point to steer toward.
+ */
+[[nodiscard]] auto smoothed_corner_target(const math::vector3& position, const math::vector3& corner, const math::vector3& after_corner, std::float_t smoothing_radius) noexcept -> math::vector3;
+
+/**
+ * @brief Turns a wanted velocity so that its heading differs from the current heading by at most a turn rate times a time step.
+ *
+ * An agent that is almost at rest can head in any direction, so a vehicle may pick its first heading freely.
+ * The speed of the wanted velocity is kept.
+ *
+ * @param current The current velocity.
+ * @param wanted The velocity the agent would like to have.
+ * @param max_turn_rate Largest heading change in radians per second, 0 or less for no limit.
+ * @param dt The time step in seconds.
+ *
+ * @return The wanted velocity turned toward the current heading as far as the limit requires.
+ */
+[[nodiscard]] auto limit_turn_rate(const math::vector3& current, const math::vector3& wanted, std::float_t max_turn_rate, std::float_t dt) noexcept -> math::vector3;
+
+} // namespace sbx::physics
+
+#endif // LIBSBX_PHYSICS_NAV_PATH_FOLLOW_HPP_

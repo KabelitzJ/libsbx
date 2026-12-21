@@ -5,10 +5,9 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
-#include <optional>
-#include <queue>
-#include <unordered_map>
-#include <unordered_set>
+#include <vector>
+
+#include <libsbx/physics/nav/nav_node_pool.hpp>
 
 namespace sbx::physics {
 
@@ -19,89 +18,120 @@ namespace sbx::physics {
   return std::sqrt(dx * dx + dz * dz);
 }
 
-[[nodiscard]] auto find_path(const navmesh& mesh, poly_reference start, poly_reference end, const math::vector3& start_pos, const math::vector3& end_pos) -> path_result {
-  if (start == null_poly_reference || end == null_poly_reference) {
-    return path_result{};
+struct open_entry {
+  std::float_t f_score;
+  std::uint32_t node;
+}; // struct open_entry
+
+[[nodiscard]] auto open_entry_is_lower_priority(const open_entry& a, const open_entry& b) -> bool {
+  return a.f_score > b.f_score || (a.f_score == b.f_score && a.node > b.node);
+}
+
+// Whether an agent using the filter can cross an edge into another polygon.
+[[nodiscard]] auto edge_is_passable(const navmesh& mesh, const poly_view& poly, std::size_t edge, const math::vector3& point, const nav_filter& filter) -> bool {
+  const auto neighbor = neighbor_across_edge(mesh, poly, edge, point);
+
+  return neighbor != null_poly_reference && filter.allows(poly_of(mesh, neighbor));
+}
+
+auto find_path(const navmesh& mesh, poly_reference start, poly_reference end, const math::vector3& start_pos, const math::vector3& end_pos, path_result& result, const nav_filter& filter) -> void {
+  result.polys.clear();
+  result.success = false;
+
+  if (!is_valid_reference(mesh, start) || !is_valid_reference(mesh, end) || !filter.allows(poly_of(mesh, end))) {
+    return;
   }
 
   if (start == end) {
-    return path_result{std::vector<poly_reference>{start}, true};
+    result.polys.push_back(start);
+    result.success = true;
+
+    return;
   }
 
-  struct open_entry {
-    std::float_t f_score;
-    poly_reference reference;
-  }; // struct open_entry
+  thread_local auto pool = nav_node_pool{};
+  thread_local auto open = std::vector<open_entry>{};
 
-  const auto compare = [](const open_entry& a, const open_entry& b) {
-    return a.f_score > b.f_score;
-  };
+  pool.clear();
+  open.clear();
 
-  auto open = std::priority_queue<open_entry, std::vector<open_entry>, decltype(compare)>{compare};
-
-  auto g_score = std::unordered_map<poly_reference, std::float_t>{};
-  auto came_from = std::unordered_map<poly_reference, poly_reference>{};
-  auto node_position = std::unordered_map<poly_reference, math::vector3>{};
-  auto closed = std::unordered_set<poly_reference>{};
+  const auto minimum_cost = filter.minimum_cost();
 
   const auto heuristic = [&](const math::vector3& position) {
-    return distance_xz(position, end_pos);
+    return distance_xz(position, end_pos) * minimum_cost;
   };
 
-  g_score[start] = 0.0f;
-  node_position[start] = start_pos;
-  open.push(open_entry{heuristic(start_pos), start});
+  auto created = false;
+
+  const auto start_node = pool.acquire(start, created);
+  pool[start_node].position = start_pos;
+
+  open.push_back(open_entry{heuristic(start_pos), start_node});
 
   while (!open.empty()) {
-    const auto current = open.top().reference;
-    open.pop();
+    std::pop_heap(open.begin(), open.end(), open_entry_is_lower_priority);
 
-    if (current == end) {
-      auto polys = std::vector<poly_reference>{current};
-      auto entry = came_from.find(current);
+    const auto current_node = open.back().node;
+    open.pop_back();
 
-      while (entry != came_from.end()) {
-        polys.push_back(entry->second);
-        entry = came_from.find(entry->second);
+    const auto current_reference = pool[current_node].reference;
+
+    if (current_reference == end) {
+      for (auto node = current_node; node != no_nav_node; node = pool[node].parent) {
+        result.polys.push_back(pool[node].reference);
       }
 
-      std::reverse(polys.begin(), polys.end());
+      std::reverse(result.polys.begin(), result.polys.end());
 
-      return path_result{std::move(polys), true};
+      result.success = true;
+
+      return;
     }
 
-    if (closed.contains(current)) {
+    if (pool[current_node].closed) {
       continue;
     }
 
-    closed.insert(current);
+    pool[current_node].closed = true;
 
-    const auto& poly = mesh.polys[poly_ref_to_index(current)];
-    const auto current_pos = node_position[current];
+    const auto current_position = pool[current_node].position;
+    const auto current_cost = pool[current_node].cost;
 
-    for (auto edge_index = std::size_t{0}; edge_index < poly.neighbors.size(); ++edge_index) {
-      const auto neighbor = poly.neighbors[edge_index];
+    const auto poly = poly_of(mesh, current_reference);
+    const auto poly_cost = filter.cost_of(poly);
 
-      if (neighbor == null_poly_reference || closed.contains(neighbor)) {
-        continue;
+    for_each_neighbor(mesh, poly, [&](std::size_t edge_index, poly_reference neighbor) {
+      if (!filter.allows(poly_of(mesh, neighbor))) {
+        return;
       }
 
-      const auto portal_point = poly_edge_midpoint(mesh, current, static_cast<std::uint32_t>(edge_index));
-      const auto edge_cost = distance_xz(current_pos, portal_point);
-      const auto tentative_g = g_score[current] + edge_cost;
+      const auto portal_point = poly_edge_midpoint(poly, static_cast<std::uint32_t>(edge_index));
+      const auto tentative_cost = current_cost + distance_xz(current_position, portal_point) * poly_cost;
 
-      const auto existing = g_score.find(neighbor);
+      const auto neighbor_node = pool.acquire(neighbor, created);
 
-      if (existing == g_score.end() || tentative_g < existing->second) {
-        g_score[neighbor] = tentative_g;
-        came_from[neighbor] = current;
-        node_position[neighbor] = portal_point;
-        open.push(open_entry{tentative_g + heuristic(portal_point), neighbor});
+      if (!created && pool[neighbor_node].closed) {
+        return;
       }
-    }
+
+      if (created || tentative_cost < pool[neighbor_node].cost) {
+        pool[neighbor_node].cost = tentative_cost;
+        pool[neighbor_node].parent = current_node;
+        pool[neighbor_node].position = portal_point;
+
+        open.push_back(open_entry{tentative_cost + heuristic(portal_point), neighbor_node});
+        std::push_heap(open.begin(), open.end(), open_entry_is_lower_priority);
+      }
+    });
   }
+}
 
-  return path_result{};
+[[nodiscard]] auto find_path(const navmesh& mesh, poly_reference start, poly_reference end, const math::vector3& start_pos, const math::vector3& end_pos, const nav_filter& filter) -> path_result {
+  auto result = path_result{};
+
+  find_path(mesh, start, end, start_pos, end_pos, result, filter);
+
+  return result;
 }
 
 [[nodiscard]] auto triangle_area_2d(const math::vector3& a, const math::vector3& b, const math::vector3& c) -> std::float_t {
@@ -134,7 +164,7 @@ namespace sbx::physics {
 auto find_straight_path(const navmesh& mesh, const math::vector3& start_pos, const math::vector3& end_pos, std::span<const poly_reference> poly_path, std::size_t max_points, std::vector<straight_path_point>& result) -> void {
   result.clear();
 
-  if (poly_path.empty() || max_points == 0) {
+  if (poly_path.empty() || max_points == 0 || !is_valid_reference(mesh, poly_path.front()) || !is_valid_reference(mesh, poly_path.back())) {
     return;
   }
 
@@ -229,15 +259,14 @@ auto find_straight_path(const navmesh& mesh, const math::vector3& start_pos, con
   append_straight_vertex(result, closest_end, null_poly_reference, max_points);
 }
 
-[[nodiscard]] auto point_in_poly_xz(const navmesh& mesh, poly_reference reference, const math::vector3& point) -> bool {
-  const auto& poly = mesh.polys[poly_ref_to_index(reference)];
-  const auto count = poly.verts.size();
+[[nodiscard]] auto point_in_poly_xz(const poly_view& poly, const math::vector3& point) -> bool {
+  const auto count = poly.count();
 
   auto inside = false;
 
   for (auto i = std::size_t{0}, j = count - 1; i < count; j = i++) {
-    const auto& vi = mesh.verts[poly.verts[i]];
-    const auto& vj = mesh.verts[poly.verts[j]];
+    const auto& vi = poly.vertex(i);
+    const auto& vj = poly.vertex(j);
 
     if ((vi.z() > point.z()) != (vj.z() > point.z()) && point.x() < (vj.x() - vi.x()) * (point.z() - vi.z()) / (vj.z() - vi.z()) + vi.x()) {
       inside = !inside;
@@ -272,18 +301,24 @@ struct surface_search_node {
   std::size_t parent{};
 }; // struct surface_search_node
 
-auto move_along_surface(const navmesh& mesh, poly_reference start_ref, const math::vector3& start_pos, const math::vector3& end_pos, surface_move_result& result) -> void {
+auto move_along_surface(const navmesh& mesh, poly_reference start_ref, const math::vector3& start_pos, const math::vector3& end_pos, surface_move_result& result, const nav_filter& filter) -> void {
   result.visited.clear();
 
-  if (start_ref == null_poly_reference) {
+  if (!is_valid_reference(mesh, start_ref)) {
     result.position = start_pos;
 
     return;
   }
 
   thread_local auto queue = std::vector<surface_search_node>{};
+  thread_local auto seen = nav_node_pool{};
 
   queue.clear();
+  seen.clear();
+
+  auto created = false;
+
+  seen.acquire(start_ref, created);
   queue.push_back(surface_search_node{start_ref, 0u});
 
   const auto search_center = (start_pos + end_pos) * 0.5f;
@@ -297,8 +332,9 @@ auto move_along_surface(const navmesh& mesh, poly_reference start_ref, const mat
 
   for (auto head = std::size_t{0}; head < queue.size(); ++head) {
     const auto current = queue[head].reference;
+    const auto poly = poly_of(mesh, current);
 
-    if (point_in_poly_xz(mesh, current, end_pos)) {
+    if (point_in_poly_xz(poly, end_pos)) {
       best_ref = current;
       best_index = head;
       best_pos = end_pos;
@@ -306,32 +342,42 @@ auto move_along_surface(const navmesh& mesh, poly_reference start_ref, const mat
       break;
     }
 
-    const auto& poly = mesh.polys[poly_ref_to_index(current)];
-    const auto count = poly.verts.size();
+    const auto count = poly.count();
 
     for (auto i = std::size_t{0}; i < count; ++i) {
-      const auto& a = mesh.verts[poly.verts[i]];
-      const auto& b = mesh.verts[poly.verts[(i + 1u) % count]];
-      const auto neighbor = poly.neighbors[i];
+      const auto& a = poly.vertex(i);
+      const auto& b = poly.vertex((i + 1u) % count);
 
-      if (neighbor == null_poly_reference) {
-        auto t = 0.0f;
-        const auto distance = distance_point_segment_sqr_xz(end_pos, a, b, t);
+      if (edge_is_passable(mesh, poly, i, (a + b) * 0.5f, filter)) {
+        continue;
+      }
 
-        if (distance < best_distance) {
-          best_distance = distance;
-          best_ref = current;
-          best_index = head;
-          best_pos = math::vector3{a.x() + (b.x() - a.x()) * t, a.y(), a.z() + (b.z() - a.z()) * t};
-        }
-      } else if (std::ranges::none_of(queue, [neighbor](const auto& node) { return node.reference == neighbor; })) {
-        auto t = 0.0f;
+      auto t = 0.0f;
+      const auto distance = distance_point_segment_sqr_xz(end_pos, a, b, t);
 
-        if (distance_point_segment_sqr_xz(search_center, a, b, t) <= search_radius_sqr) {
-          queue.push_back(surface_search_node{neighbor, head});
-        }
+      if (distance < best_distance) {
+        best_distance = distance;
+        best_ref = current;
+        best_index = head;
+        best_pos = math::vector3{a.x() + (b.x() - a.x()) * t, a.y(), a.z() + (b.z() - a.z()) * t};
       }
     }
+
+    for_each_neighbor(mesh, poly, [&](std::size_t edge, poly_reference neighbor) {
+      if (seen.find(neighbor) != no_nav_node || !filter.allows(poly_of(mesh, neighbor))) {
+        return;
+      }
+
+      const auto& a = poly.vertex(edge);
+      const auto& b = poly.vertex((edge + 1u) % count);
+
+      auto t = 0.0f;
+
+      if (distance_point_segment_sqr_xz(search_center, a, b, t) <= search_radius_sqr) {
+        seen.acquire(neighbor, created);
+        queue.push_back(surface_search_node{neighbor, head});
+      }
+    });
   }
 
   if (best_ref == null_poly_reference) {
@@ -354,9 +400,8 @@ auto move_along_surface(const navmesh& mesh, poly_reference start_ref, const mat
   std::reverse(result.visited.begin(), result.visited.end());
 }
 
-[[nodiscard]] auto intersect_segment_poly_xz(const math::vector3& p0, const math::vector3& p1, const navmesh& mesh, poly_reference ref, std::float_t& tmin, std::float_t& tmax, std::int32_t& seg_min, std::int32_t& seg_max) -> bool {
-  const auto& poly = mesh.polys[poly_ref_to_index(ref)];
-  const auto count = poly.verts.size();
+[[nodiscard]] auto intersect_segment_poly_xz(const math::vector3& p0, const math::vector3& p1, const poly_view& poly, std::float_t& tmin, std::float_t& tmax, std::int32_t& seg_min, std::int32_t& seg_max) -> bool {
+  const auto count = poly.count();
 
   tmin = 0.0f;
   tmax = 1.0f;
@@ -367,8 +412,8 @@ auto move_along_surface(const navmesh& mesh, poly_reference start_ref, const mat
   const auto dir_z = p1.z() - p0.z();
 
   for (auto i = std::size_t{0}, j = count - 1; i < count; j = i++) {
-    const auto& vi = mesh.verts[poly.verts[i]];
-    const auto& vj = mesh.verts[poly.verts[j]];
+    const auto& vi = poly.vertex(i);
+    const auto& vj = poly.vertex(j);
 
     const auto edge_x = vi.x() - vj.x();
     const auto edge_z = vi.z() - vj.z();
@@ -412,19 +457,22 @@ auto move_along_surface(const navmesh& mesh, poly_reference start_ref, const mat
   return true;
 }
 
-[[nodiscard]] auto raycast(const navmesh& mesh, poly_reference start_ref, const math::vector3& start_pos, const math::vector3& end_pos) -> raycast_result {
-  auto result = raycast_result{};
+auto raycast(const navmesh& mesh, poly_reference start_ref, const math::vector3& start_pos, const math::vector3& end_pos, raycast_result& result, const nav_filter& filter) -> void {
+  result.t = 0.0f;
+  result.path.clear();
 
   auto current = start_ref;
 
-  while (current != null_poly_reference) {
+  while (is_valid_reference(mesh, current)) {
+    const auto poly = poly_of(mesh, current);
+
     auto tmin = 0.0f;
     auto tmax = 1.0f;
     auto seg_min = std::int32_t{-1};
     auto seg_max = std::int32_t{-1};
 
-    if (!intersect_segment_poly_xz(start_pos, end_pos, mesh, current, tmin, tmax, seg_min, seg_max)) {
-      return result;
+    if (!intersect_segment_poly_xz(start_pos, end_pos, poly, tmin, tmax, seg_min, seg_max)) {
+      return;
     }
 
     result.t = std::max(result.t, tmax);
@@ -433,12 +481,23 @@ auto move_along_surface(const navmesh& mesh, poly_reference start_ref, const mat
     if (seg_max == -1) {
       result.t = std::numeric_limits<std::float_t>::max();
 
-      return result;
+      return;
     }
 
-    const auto& poly = mesh.polys[poly_ref_to_index(current)];
-    current = poly.neighbors[static_cast<std::size_t>(seg_max)];
+    const auto hit_point = start_pos + (end_pos - start_pos) * tmax;
+
+    current = neighbor_across_edge(mesh, poly, static_cast<std::size_t>(seg_max), hit_point);
+
+    if (current != null_poly_reference && !filter.allows(poly_of(mesh, current))) {
+      return;
+    }
   }
+}
+
+[[nodiscard]] auto raycast(const navmesh& mesh, poly_reference start_ref, const math::vector3& start_pos, const math::vector3& end_pos, const nav_filter& filter) -> raycast_result {
+  auto result = raycast_result{};
+
+  raycast(mesh, start_ref, start_pos, end_pos, result, filter);
 
   return result;
 }

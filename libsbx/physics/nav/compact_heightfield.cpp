@@ -117,6 +117,74 @@ namespace sbx::physics {
   return chf;
 }
 
+auto mark_obstacle_area(compact_heightfield& chf, const nav_obstacle& obstacle, std::uint8_t area) -> void {
+  const auto is_box = obstacle.shape == nav_obstacle_shape::box;
+  const auto margin = chf.cell_size * 0.5f;
+  const auto cos_yaw = is_box ? std::cos(obstacle.yaw) : 1.0f;
+  const auto sin_yaw = is_box ? std::sin(obstacle.yaw) : 0.0f;
+
+  const auto local_x = obstacle.half_extents.x() + margin;
+  const auto local_z = (is_box ? obstacle.half_extents.z() : obstacle.half_extents.x()) + margin;
+
+  const auto reach_x = is_box ? std::abs(cos_yaw) * local_x + std::abs(sin_yaw) * local_z : local_x;
+  const auto reach_z = is_box ? std::abs(sin_yaw) * local_x + std::abs(cos_yaw) * local_z : local_z;
+
+  const auto origin = chf.bounds.min();
+
+  if (obstacle.center.x() + reach_x < origin.x() || obstacle.center.x() - reach_x > origin.x() + static_cast<std::float_t>(chf.width) * chf.cell_size
+    || obstacle.center.z() + reach_z < origin.z() || obstacle.center.z() - reach_z > origin.z() + static_cast<std::float_t>(chf.height) * chf.cell_size) {
+    return;
+  }
+
+  const auto to_cell = [&](std::float_t world, std::float_t base, std::int32_t limit) {
+    return std::clamp(static_cast<std::int32_t>(std::floor((world - base) / chf.cell_size)), 0, limit - 1);
+  };
+
+  const auto x0 = to_cell(obstacle.center.x() - reach_x, origin.x(), chf.width);
+  const auto x1 = to_cell(obstacle.center.x() + reach_x, origin.x(), chf.width);
+  const auto z0 = to_cell(obstacle.center.z() - reach_z, origin.z(), chf.height);
+  const auto z1 = to_cell(obstacle.center.z() + reach_z, origin.z(), chf.height);
+
+  const auto floor_min = obstacle.center.y() - obstacle.half_extents.y() - chf.cell_height;
+  const auto floor_max = obstacle.center.y() + obstacle.half_extents.y() + chf.cell_height;
+
+  for (auto z = z0; z <= z1; ++z) {
+    for (auto x = x0; x <= x1; ++x) {
+      const auto dx = origin.x() + (static_cast<std::float_t>(x) + 0.5f) * chf.cell_size - obstacle.center.x();
+      const auto dz = origin.z() + (static_cast<std::float_t>(z) + 0.5f) * chf.cell_size - obstacle.center.z();
+
+      auto inside = false;
+
+      if (is_box) {
+        const auto lx = cos_yaw * dx - sin_yaw * dz;
+        const auto lz = sin_yaw * dx + cos_yaw * dz;
+
+        inside = std::abs(lx) <= local_x && std::abs(lz) <= local_z;
+      } else {
+        inside = dx * dx + dz * dz <= local_x * local_x;
+      }
+
+      if (!inside) {
+        continue;
+      }
+
+      const auto& cell = chf.cells[static_cast<std::size_t>(x + z * chf.width)];
+
+      for (auto i = static_cast<std::size_t>(cell.index), end = static_cast<std::size_t>(cell.index + cell.count); i < end; ++i) {
+        if (chf.areas[i] == null_area) {
+          continue;
+        }
+
+        const auto floor = origin.y() + static_cast<std::float_t>(chf.spans[i].min) * chf.cell_height;
+
+        if (floor >= floor_min && floor <= floor_max) {
+          chf.areas[i] = area;
+        }
+      }
+    }
+  }
+}
+
 auto erode_walkable_area(std::int32_t erosion_radius, compact_heightfield& chf, bake_arena& arena) -> void {
   const auto width = chf.width;
   const auto height = chf.height;
@@ -265,7 +333,7 @@ auto merge_and_filter_regions(compact_heightfield& chf, std::int32_t min_region_
   auto region_span_counts = std::pmr::vector<std::int32_t>(static_cast<std::size_t>(region_count), 0, arena.temp());
 
   for (const auto value : src_regions) {
-    if (value != 0) {
+    if (value != 0 && (value & border_region) == 0) {
       ++region_span_counts[value];
     }
   }
@@ -277,7 +345,7 @@ auto merge_and_filter_regions(compact_heightfield& chf, std::int32_t min_region_
   }
 
   for (auto& value : src_regions) {
-    if (value != 0 && region_span_counts[static_cast<std::size_t>(value)] == 0) {
+    if (value != 0 && (value & border_region) == 0 && region_span_counts[static_cast<std::size_t>(value)] == 0) {
       value = 0;
     }
   }
@@ -291,7 +359,7 @@ auto merge_and_filter_regions(compact_heightfield& chf, std::int32_t min_region_
       for (auto i = static_cast<std::int32_t>(cell.index), ni = static_cast<std::int32_t>(cell.index + cell.count); i < ni; ++i) {
         const auto region = src_regions[static_cast<std::size_t>(i)];
 
-        if (region == 0) {
+        if (region == 0 || (region & border_region) != 0) {
           continue;
         }
 
@@ -309,7 +377,7 @@ auto merge_and_filter_regions(compact_heightfield& chf, std::int32_t min_region_
           const auto neighbor_index = static_cast<std::int32_t>(chf.cells[static_cast<std::size_t>(neighbor_x + neighbor_z * width)].index) + connection;
           const auto neighbor_region = src_regions[static_cast<std::size_t>(neighbor_index)];
 
-          if (neighbor_region == 0 || neighbor_region == region) {
+          if (neighbor_region == 0 || neighbor_region == region || (neighbor_region & border_region) != 0) {
             continue;
           }
 
@@ -830,7 +898,7 @@ auto sort_cells_by_level(std::uint16_t start_level, const compact_heightfield& c
   }
 }
 
-[[nodiscard]] auto build_regions_watershed(compact_heightfield& chf, std::int32_t min_region_area, std::int32_t merge_region_area, bake_arena& arena) -> bool {
+[[nodiscard]] auto build_regions_watershed(compact_heightfield& chf, std::int32_t border_size, std::int32_t min_region_area, std::int32_t merge_region_area, bake_arena& arena) -> bool {
   constexpr auto stack_count = std::size_t{8u};
   constexpr auto expand_iterations = std::int32_t{8};
   constexpr auto max_region_id = std::uint16_t{border_region - 1u};
@@ -852,7 +920,19 @@ auto sort_cells_by_level(std::uint16_t start_level, const compact_heightfield& c
   auto level = static_cast<std::uint16_t>((max_distance + 1) & ~1);
   auto stack_index = std::size_t{stack_count - 1u};
 
-  chf.border_size = 0;
+  if (border_size > 0) {
+    const auto width = chf.width;
+    const auto height = chf.height;
+    const auto bw = std::min(width, border_size);
+    const auto bh = std::min(height, border_size);
+
+    paint_rect_region(0, bw, 0, height, static_cast<std::uint16_t>(region_id | border_region), chf, src_regions); ++region_id;
+    paint_rect_region(width - bw, width, 0, height, static_cast<std::uint16_t>(region_id | border_region), chf, src_regions); ++region_id;
+    paint_rect_region(0, width, 0, bh, static_cast<std::uint16_t>(region_id | border_region), chf, src_regions); ++region_id;
+    paint_rect_region(0, width, height - bh, height, static_cast<std::uint16_t>(region_id | border_region), chf, src_regions); ++region_id;
+  }
+
+  chf.border_size = border_size;
 
   while (level > 0) {
     level = static_cast<std::uint16_t>(level >= 2 ? level - 2 : 0);

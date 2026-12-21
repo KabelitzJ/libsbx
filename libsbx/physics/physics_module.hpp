@@ -3,6 +3,7 @@
 #ifndef LIBSBX_PHYSICS_PHYSICS_MODULE_HPP_
 #define LIBSBX_PHYSICS_PHYSICS_MODULE_HPP_
 
+#include <filesystem>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -43,6 +44,8 @@
 #include <libsbx/physics/nav/crowd.hpp>
 #include <libsbx/physics/nav/nav_agent.hpp>
 #include <libsbx/physics/nav/navmesh.hpp>
+#include <libsbx/physics/nav/nav_obstacle.hpp>
+#include <libsbx/physics/nav/nav_tile_cache.hpp>
 #include <libsbx/physics/nav/navmesh_builder.hpp>
 
 namespace sbx::physics {
@@ -256,26 +259,132 @@ public:
     return _on_contact_ended;
   }
 
-  [[nodiscard]] auto nav_settings() const noexcept -> const std::optional<physics::nav_settings>& {
-    return _pending_nav_settings;
+  /** @brief The settings of each agent profile from the last bake or file load, indexed by profile id. Empty if none happened. */
+  [[nodiscard]] auto nav_profiles() const noexcept -> std::span<const physics::nav_settings> {
+    return _nav_profiles;
   }
 
   /**
-   * @brief Bakes the navmesh from the active static geometry now (Edit mode included) and keeps @p settings for the next Play-start rebake. A failed bake clears the previous navmesh.
+   * @brief Bakes one navmesh per agent profile from the active static geometry now (Edit mode included) and keeps @p profiles for the next Play-start rebake.
+   *
+   * The triangles are gathered once and every profile is baked from them, so a profile costs its own tiles and not a second gather.
+   * A profile that produces no polygons keeps an empty navmesh, and agents using it stay idle.
    *
    * @param scene The scene.
-   * @param settings The bake settings.
+   * @param profiles The bake settings of each profile, indexed by profile id. Profile 0 is the default of nav_agent::profile. Must not be empty.
    *
-   * @return Whether any usable polygons were produced.
+   * @return Whether every profile produced usable polygons.
    */
-  auto bake_navmesh(scenes::scene& scene, const physics::nav_settings& settings) -> bool;
+  auto bake_navmesh(scenes::scene& scene, std::span<const physics::nav_settings> profiles) -> bool;
 
-  [[nodiscard]] auto has_navmesh() const noexcept -> bool {
-    return _navmesh.has_value();
+  /** @brief bake_navmesh() with a single profile, profile 0. */
+  auto bake_navmesh(scenes::scene& scene, const physics::nav_settings& settings) -> bool {
+    return bake_navmesh(scene, std::span<const physics::nav_settings>{&settings, 1u});
   }
 
-  [[nodiscard]] auto navmesh() const -> const physics::navmesh& {
-    return *_navmesh;
+  /**
+   * @brief Writes the navmeshes of all profiles and their settings next to a scene, as `<scene>.sbxnav`.
+   *
+   * Play loads that file when no bake was done in this session, and a packaged game loads it as its only navmesh.
+   *
+   * @param scene_path The scene's project-relative path, as scenes::loaded_scene::path.
+   *
+   * @return False if there is no navmesh, no bake settings, an empty path, or the file could not be written.
+   */
+  auto save_navmesh_for_scene(const std::filesystem::path& scene_path) -> bool;
+
+  /** @brief Sizes of the navmesh of a profile, all zero for a profile without one. */
+  [[nodiscard]] auto navmesh_stats(std::size_t profile = 0u) const noexcept -> const physics::navmesh_stats& {
+    static const auto none = physics::navmesh_stats{};
+
+    return profile < _navmesh_stats.size() ? _navmesh_stats[profile] : none;
+  }
+
+  /** @brief How long the last bake or file load took, in milliseconds. */
+  [[nodiscard]] auto navmesh_build_milliseconds() const noexcept -> double {
+    return _navmesh_build_milliseconds;
+  }
+
+  /** @brief Whether the current navmesh was read from a `.sbxnav` file instead of baked. */
+  [[nodiscard]] auto navmesh_is_from_file() const noexcept -> bool {
+    return _navmesh_is_from_file;
+  }
+
+  /**
+   * @brief Sets one of the filters nav agents plan with, chosen by nav_agent::filter_index.
+   *
+   * @param index The slot, 0 to crowd::filter_count - 1. Slot 0 is the default.
+   * @param filter The filter. Agents use it from their next move request.
+   *
+   * @return False if the index is out of range.
+   */
+  auto set_nav_filter(std::size_t index, const physics::nav_filter& filter) -> bool {
+    return _crowd.set_filter(index, filter);
+  }
+
+  /** @brief The filter in a slot, or slot 0 for an index out of range. */
+  [[nodiscard]] auto nav_filter_slot(std::size_t index) const noexcept -> const physics::nav_filter& {
+    return _crowd.filter(index);
+  }
+
+  /**
+   * @brief Chooses which profile's navmesh the navmesh debug overlay draws.
+   *
+   * @param profile The profile id. A profile without a navmesh draws nothing.
+   */
+  auto set_debug_navmesh_profile(std::size_t profile) noexcept -> void {
+    _debug_navmesh_profile = profile;
+  }
+
+  /** @brief The profile whose navmesh the debug overlay draws. */
+  [[nodiscard]] auto debug_navmesh_profile() const noexcept -> std::size_t {
+    return _debug_navmesh_profile;
+  }
+
+  /**
+   * @brief Adds a solid obstacle that blocks agents of every profile baked with runtime_obstacles.
+   *
+   * The tiles under it are rebuilt in the background and swapped in at the start of a later fixed update.
+   * Agents whose path crosses a rebuilt tile plan again from where they stand.
+   *
+   * @param obstacle The obstacle in world space.
+   *
+   * @return Its id, or 0 if no profile was baked with runtime_obstacles. A rebake or scene change drops every obstacle.
+   */
+  auto add_nav_obstacle(const nav_obstacle& obstacle) -> nav_obstacle_id {
+    return _tile_cache.add_obstacle(obstacle);
+  }
+
+  /**
+   * @brief Removes an obstacle again and reopens the tiles under it.
+   *
+   * @param id The id add_nav_obstacle() returned.
+   *
+   * @return False if there is no such obstacle.
+   */
+  auto remove_nav_obstacle(nav_obstacle_id id) -> bool {
+    return _tile_cache.remove_obstacle(id);
+  }
+
+  /** @brief Tiles waiting for a rebuild or being rebuilt after obstacle changes. */
+  [[nodiscard]] auto pending_nav_tiles() const noexcept -> std::size_t {
+    return _tile_cache.pending_tiles();
+  }
+
+  /** @brief Whether a bake or file load left navmeshes, which is the case after a bake where at least one profile produced polygons. */
+  [[nodiscard]] auto has_navmesh() const noexcept -> bool {
+    return !_navmeshes.empty();
+  }
+
+  /**
+   * @brief The navmesh of a profile.
+   *
+   * @param profile The profile id, below nav_profiles().size().
+   *
+   * @return The navmesh. Only valid while has_navmesh() is true and until the next bake.
+   */
+  [[nodiscard]] auto navmesh(std::size_t profile = 0u) const -> const physics::navmesh& {
+    return _navmeshes[profile];
   }
 
   /**
@@ -287,6 +396,15 @@ public:
    * @return False if there's no navmesh or no nav_agent.
    */
   auto request_agent_move(scenes::node agent_node, const math::vector3& target) -> bool;
+
+  /**
+   * @brief Sends a group of agents along one shared route, see crowd::request_group_move().
+   *
+   * @param members The members with their positions and targets.
+   *
+   * @return How many members were given a path, 0 if there is no navmesh.
+   */
+  auto request_group_move(std::span<const crowd::group_member> members) -> std::size_t;
 
   [[nodiscard]] auto mesh_cache() -> mesh_collision_cache& {
     return _mesh_cache;
@@ -329,6 +447,15 @@ private:
 
   // Drops every leaf, pair and manifold when simulation starts: Stop reloads the scene in place, so held nodes are stale.
   auto _reset(scenes::scene& scene) -> void;
+
+  // Drops every navmesh and its stats.
+  auto _clear_navmeshes() -> void;
+
+  // Replaces the navmeshes with the active scene's `.sbxnav` file; false if the scene has none or it is not valid.
+  auto _load_scene_navmesh(scenes::scene& scene) -> bool;
+
+  // In Edit mode, follows the active scene: loads its `.sbxnav` file when a different scene becomes active.
+  auto _refresh_edit_navmesh() -> void;
 
   // Debug wireframes for the current colliders and the last step's trees and manifolds.
   auto _submit_debug_draw(scenes::scene& scene) -> void;
@@ -378,9 +505,16 @@ private:
   mesh_collision_cache _mesh_cache{};
   convex_hull_cache _hull_cache{};
 
-  std::optional<physics::nav_settings> _pending_nav_settings{};
-  std::optional<physics::navmesh> _navmesh{};
+  std::vector<physics::nav_settings> _nav_profiles{};
+  std::vector<physics::navmesh> _navmeshes{};
+  std::vector<physics::navmesh_stats> _navmesh_stats{};
+  std::size_t _debug_navmesh_profile{0u};
+  double _navmesh_build_milliseconds{0.0};
+  bool _navmesh_is_from_file{false};
+  std::uint32_t _navmesh_scene_handle{scenes::invalid_scene_handle};
+  std::filesystem::path _navmesh_scene_path{};
   physics::crowd _crowd{};
+  physics::nav_tile_cache _tile_cache{};
 
   // Composed world poses for this step, shared by broadphase and narrowphase.
   pose_cache _pose_cache{};

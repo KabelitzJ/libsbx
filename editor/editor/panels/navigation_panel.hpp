@@ -7,11 +7,15 @@
 
 #include <libsbx/physics/nav/nav_settings.hpp>
 
+#include <cstdint>
+#include <string>
+#include <vector>
+
 #include <editor/panels/editor_panel.hpp>
 
 namespace editor {
 
-/** @brief Edits physics::nav_settings and bakes the navmesh in Edit mode. Opened from the View menu. */
+/** @brief Edits the agent profiles (physics::nav_settings, one navmesh each) and bakes them in Edit mode. Opened from the View menu. */
 class navigation_panel final : public editor_panel {
 
 public:
@@ -24,7 +28,10 @@ public:
 
 private:
 
-  sbx::physics::nav_settings _settings{};
+  std::vector<sbx::physics::nav_settings> _profiles{sbx::physics::nav_settings{}};
+  std::int32_t _selected_profile{0};
+  bool _synced_with_module{false};
+  std::string _saved_file{};
 
 }; // class navigation_panel
 

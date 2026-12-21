@@ -62,6 +62,9 @@ static_assert((span_traits::height_bits * 2 + span_traits::area_bits) == bit_cou
 
 inline constexpr auto null_area = std::uint8_t{0};
 inline constexpr auto walkable_area = std::uint8_t{63};
+
+/** @brief Per triangle area value meaning the triangle takes the default area from its slope. */
+inline constexpr auto no_area_override = std::uint8_t{255};
 inline constexpr auto not_connected = std::uint8_t{0x3f};
 
 struct span {
@@ -105,9 +108,25 @@ struct heightfield : utility::noncopyable {
 
 [[nodiscard]] auto is_walkable_triangle(const math::vector3& v0, const math::vector3& v1, const math::vector3& v2, std::float_t walkable_slope_angle) -> bool;
 
-auto rasterize_triangle(heightfield& hf, const math::vector3& v0, const math::vector3& v1, const math::vector3& v2, std::uint8_t area, std::int32_t flag_merge_threshold = 1) -> void;
+auto rasterize_triangle(heightfield& hf, const math::vector3& v0, const math::vector3& v1, const math::vector3& v2, std::uint8_t area, std::int32_t flag_merge_threshold = 1, bool replace_area = false) -> void;
 
 auto rasterize_triangles(heightfield& hf, std::span<const math::vector3> vertices, std::span<const std::uint32_t> indices, std::float_t walkable_slope_angle, std::int32_t flag_merge_threshold = 1) -> void;
+
+/**
+ * @brief Rasterizes triangles where some carry an area of their own.
+ *
+ * Triangles with no_area_override, and triangles too steep to walk on, are rasterized first the usual way.
+ * The other triangles are rasterized afterwards, lowest area id first with area 0 (blocked) last, and replace the area of any span they merge into.
+ * That makes a coplanar patch, such as a different surface or a no-go zone, win over the ground under it.
+ *
+ * @param hf The heightfield.
+ * @param vertices World space positions.
+ * @param indices Three vertex indices per triangle.
+ * @param areas One area per triangle, or no_area_override. May be shorter than the triangle count, which counts as no_area_override for the rest.
+ * @param walkable_slope_angle Steepest walkable slope in degrees.
+ * @param flag_merge_threshold Largest height difference in cells at which overlapping spans merge their areas.
+ */
+auto rasterize_triangles(heightfield& hf, std::span<const math::vector3> vertices, std::span<const std::uint32_t> indices, std::span<const std::uint8_t> areas, std::float_t walkable_slope_angle, std::int32_t flag_merge_threshold = 1) -> void;
 
 auto filter_low_hanging_walkable_obstacles(heightfield& hf, std::int32_t walkable_climb) -> void;
 

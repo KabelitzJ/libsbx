@@ -49,6 +49,7 @@ target_sources(
 
     "${PROJECT_SOURCE_DIR}/physics/broadphase_contributor_test.cpp"
     "${PROJECT_SOURCE_DIR}/physics/crowd_test.cpp"
+    "${PROJECT_SOURCE_DIR}/physics/nav_query_test.cpp"
     "${PROJECT_SOURCE_DIR}/physics/physics_queries_test.cpp"
 
     "${PROJECT_SOURCE_DIR}/scenes/prefab_prototype_test.cpp"

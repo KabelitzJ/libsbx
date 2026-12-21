@@ -78,6 +78,7 @@ public:
     /** @brief Multiplies the mesh's vertex colour (glTF COLOR_0) into the albedo. Off by default, since such colours are often baked data such as occlusion. */
     bool use_vertex_color{false};
     bool flip_back_face_normals{true};
+    std::float_t specular_strength{1.0f};
     material_uv1_slots uv1_slots{};
     std::float_t normal_scale{1.0f};
     std::float_t occlusion_strength{1.0f};
@@ -117,6 +118,7 @@ public:
     _receives_shadow{create_info.receives_shadow},
     _use_vertex_color{create_info.use_vertex_color},
     _flip_back_face_normals{create_info.flip_back_face_normals},
+    _specular_strength{create_info.specular_strength},
     _uv1_slots{create_info.uv1_slots},
     _normal_scale{create_info.normal_scale},
     _occlusion_strength{create_info.occlusion_strength},
@@ -196,6 +198,16 @@ public:
    */
   [[nodiscard]] auto flip_back_face_normals() const noexcept -> bool {
     return _flip_back_face_normals;
+  }
+
+  /**
+   * @brief Scale of the specular reflection of a non-metal, in [0, 1].
+   *
+   * 1 is the physically based default, 0 removes the highlight and the sheen at grazing angles, which dark foliage and cloth often need.
+   * Metals are not affected.
+   */
+  [[nodiscard]] auto specular_strength() const noexcept -> std::float_t {
+    return _specular_strength;
   }
 
   [[nodiscard]] auto uv1_slots() const noexcept -> const material_uv1_slots& {
@@ -296,6 +308,7 @@ public:
     result.receives_shadow = _receives_shadow;
     result.use_vertex_color = _use_vertex_color;
     result.flip_back_face_normals = _flip_back_face_normals;
+    result.specular_strength = _specular_strength;
     result.uv1_slots = _uv1_slots;
     result.normal_scale = _normal_scale;
     result.occlusion_strength = _occlusion_strength;
@@ -339,6 +352,7 @@ private:
   bool _receives_shadow{true};
   bool _use_vertex_color{false};
   bool _flip_back_face_normals{true};
+  std::float_t _specular_strength{1.0f};
   material_uv1_slots _uv1_slots{};
   std::float_t _normal_scale{1.0f};
   std::float_t _occlusion_strength{1.0f};

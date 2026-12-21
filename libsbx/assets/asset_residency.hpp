@@ -570,6 +570,7 @@ private:
     math::vector2 uv0_offset;
     math::vector2 uv1_tiling;
     math::vector2 uv1_offset;
+    std::float_t specular_strength;
     // One float4 per exposed param regardless of type, avoiding packing and alignment pitfalls.
     math::vector4 generic_params[material_max_params];
     std::uint32_t generic_textures[material_max_textures];

@@ -39,6 +39,7 @@ struct surface {
   float3 f0;
   float roughness;
   float metallic;
+  float specular_scale;
 }; // struct surface
 
 struct lit_surface {
@@ -87,13 +88,13 @@ float3 fresnel_schlick_roughness(float cos_theta, float3 f0, float roughness) {
   return f0 + (f90 - f0) * pow(clamp(1.0 - cos_theta, 0.0, 1.0), 5.0);
 }
 
-float3 brdf(float3 n, float3 v, float3 l, float3 albedo, float3 f0, float roughness, float metallic) {
+float3 brdf(float3 n, float3 v, float3 l, float3 albedo, float3 f0, float roughness, float metallic, float specular_scale) {
   float3 h = normalize(v + l);
   float ndf = distribution_ggx(n, h, roughness);
   float g = geometry_smith(n, v, l, roughness);
   float3 f = fresnel_schlick(max(dot(h, v), 0.0), f0);
 
-  float3 specular = (ndf * g * f) / max(4.0 * max(dot(n, v), 0.0) * max(dot(n, l), 0.0), 0.0001);
+  float3 specular = specular_scale * (ndf * g * f) / max(4.0 * max(dot(n, v), 0.0) * max(dot(n, l), 0.0), 0.0001);
   float3 kd = (1.0 - f) * (1.0 - metallic);
 
   return (kd * albedo / pi + specular) * max(dot(n, l), 0.0);
@@ -101,7 +102,7 @@ float3 brdf(float3 n, float3 v, float3 l, float3 albedo, float3 f0, float roughn
 
 struct pbr_lighting_model : lighting_model {
   static float3 direct(surface s, float3 l, float3 radiance) {
-    return brdf(s.n, s.v, l, s.albedo, s.f0, s.roughness, s.metallic) * radiance;
+    return brdf(s.n, s.v, l, s.albedo, s.f0, s.roughness, s.metallic, s.specular_scale) * radiance;
   }
 
   static float3 extra(surface s) {
@@ -299,6 +300,8 @@ lighting_output evaluate_lit_surface<let ReceivesShadows : bool>(lighting_input 
   surf.f0 = f0;
   surf.roughness = s.roughness;
   surf.metallic = s.metallic;
+  // Metals keep their full reflection: the strength only tames the dielectric highlight and its grazing sheen.
+  surf.specular_scale = lerp(input.frame_data.materials[input.material_index].specular_strength, 1.0, s.metallic);
 
   float3 lo = float3(0.0, 0.0, 0.0);
 
@@ -389,7 +392,7 @@ lighting_output evaluate_lit_surface<let ReceivesShadows : bool>(lighting_input 
     // Explicit level: whether probes cover the pixel varies per pixel, so this can sit in divergent control flow.
     float2 brdf = textures[input.frame_data.brdf_lut_index].SampleLevel(clamp_sampler, float2(ndv, s.roughness), 0.0).rg;
 
-    specular = prefiltered * (fr * brdf.x + brdf.y);
+    specular = surf.specular_scale * prefiltered * (fr * brdf.x + brdf.y);
   }
 
   float3 ambient = (kd * diffuse + specular) * s.ao * input.frame_data.ambient_intensity;

@@ -1119,6 +1119,7 @@ auto asset_residency::update_material(material_handle& material, const material:
   material->_receives_shadow = create_info.receives_shadow;
   material->_use_vertex_color = create_info.use_vertex_color;
   material->_flip_back_face_normals = create_info.flip_back_face_normals;
+  material->_specular_strength = create_info.specular_strength;
   material->_uv1_slots = create_info.uv1_slots;
   material->_normal_scale = create_info.normal_scale;
   material->_occlusion_strength = create_info.occlusion_strength;
@@ -1212,6 +1213,7 @@ auto asset_residency::save_material(material_handle& material, const std::filesy
   node["receives_shadow"] = material->receives_shadow();
   node["use_vertex_color"] = material->use_vertex_color();
   node["flip_back_face_normals"] = material->flip_back_face_normals();
+  node["specular_strength"] = material->specular_strength();
   node["uv1_slots"]["albedo"] = material->uv1_slots().albedo;
   node["uv1_slots"]["normal"] = material->uv1_slots().normal;
   node["uv1_slots"]["metallic_roughness"] = material->uv1_slots().metallic_roughness;
@@ -2600,6 +2602,7 @@ auto asset_residency::_finalize_material(asset_loader::material_result& result) 
   info.receives_shadow = description.receives_shadow;
   info.use_vertex_color = description.use_vertex_color;
   info.flip_back_face_normals = description.flip_back_face_normals;
+  info.specular_strength = description.specular_strength;
   info.uv1_slots = description.uv1_slots;
   info.normal_scale = description.normal_scale;
   info.occlusion_strength = description.occlusion_strength;
@@ -3368,6 +3371,7 @@ auto asset_residency::_material_data_of(const material& material) const -> mater
   data.uv0_offset = material.uv0_offset();
   data.uv1_tiling = material.uv1_tiling();
   data.uv1_offset = material.uv1_offset();
+  data.specular_strength = material.specular_strength();
 
   const auto& generic_params = material.generic_params();
   std::ranges::copy(generic_params, data.generic_params);
@@ -3462,6 +3466,7 @@ auto asset_residency::_extract_gltf_material(const math::uuid& cooked_material_i
   info.receives_shadow = description->receives_shadow;
   info.use_vertex_color = description->use_vertex_color;
   info.flip_back_face_normals = description->flip_back_face_normals;
+  info.specular_strength = description->specular_strength;
   info.uv1_slots = description->uv1_slots;
 
   const auto load_slot = [this](const std::string& path, graphics::format format) -> texture2d_handle {

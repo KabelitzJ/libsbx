@@ -57,6 +57,7 @@ struct shader_graph_preview_material_data {
   sbx::math::vector2 uv0_offset{0.0f, 0.0f};
   sbx::math::vector2 uv1_tiling{1.0f, 1.0f};
   sbx::math::vector2 uv1_offset{0.0f, 0.0f};
+  std::float_t specular_strength{1.0f};
   std::array<sbx::math::vector4, sbx::assets::material_max_params> generic_params{};
   std::array<std::uint32_t, sbx::assets::material_max_textures> generic_textures{};
 

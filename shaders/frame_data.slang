@@ -92,6 +92,7 @@ struct material_data {
   float2 uv0_offset;
   float2 uv1_tiling;
   float2 uv1_offset;
+  float specular_strength;
   float4 generic_params[material_max_params];
   uint generic_textures[material_max_textures];
 }; // struct material_data

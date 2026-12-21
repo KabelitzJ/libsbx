@@ -101,6 +101,7 @@ auto extract_material_to_asset(const sbx::assets::material_handle& source, const
   info.receives_shadow = source->receives_shadow();
   info.use_vertex_color = source->use_vertex_color();
   info.flip_back_face_normals = source->flip_back_face_normals();
+  info.specular_strength = source->specular_strength();
   info.uv1_slots = source->uv1_slots();
   info.normal_scale = source->normal_scale();
   info.occlusion_strength = source->occlusion_strength();

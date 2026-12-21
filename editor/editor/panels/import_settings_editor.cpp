@@ -239,10 +239,11 @@ auto import_settings_editor::_draw_mesh(sbx::assets::mesh_import_options& settin
   auto changed = false;
 
   {
-    static constexpr auto roles = std::array<std::pair<sbx::assets::model_role, const char*>, 3u>{{
+    static constexpr auto roles = std::array<std::pair<sbx::assets::model_role, const char*>, 4u>{{
       {sbx::assets::model_role::automatic, "Automatic"},
       {sbx::assets::model_role::mesh, "Mesh"},
-      {sbx::assets::model_role::animation_library, "Animation Library"}
+      {sbx::assets::model_role::animation_library, "Animation Library"},
+      {sbx::assets::model_role::lod_source, "LOD Source"}
     }};
 
     const auto current = std::ranges::find(roles, settings.role, &std::pair<sbx::assets::model_role, const char*>::first);
@@ -259,7 +260,7 @@ auto import_settings_editor::_draw_mesh(sbx::assets::mesh_import_options& settin
     }
 
     if (ImGui::IsItemHovered()) {
-      ImGui::SetTooltip("Automatic imports a file with a skin and clips but nothing to draw as an animation library. A library cooks only its skeleton and clips, which animators of other skinned meshes with the same skeleton play through their Clip Library. Use the same Scale Factor and Rotation Y as those meshes.");
+      ImGui::SetTooltip("Automatic imports a file with a skin and clips but nothing to draw as an animation library. A library cooks only its skeleton and clips, which animators of other skinned meshes with the same skeleton play through their Clip Library. Use the same Scale Factor and Rotation Y as those meshes. A LOD Source is a coarser level of another model: no prefab is generated for it, and a file named X_LOD1 or higher is one by default.");
     }
   }
 
@@ -308,6 +309,110 @@ auto import_settings_editor::_draw_mesh(sbx::assets::mesh_import_options& settin
     }
   }
 
+  {
+    static constexpr auto modes = std::array<std::pair<sbx::assets::lod_mode, const char*>, 2u>{{
+      {sbx::assets::lod_mode::automatic, "Generated"},
+      {sbx::assets::lod_mode::manual, "Authored Files"}
+    }};
+
+    const auto current = std::ranges::find(modes, settings.lods, &std::pair<sbx::assets::lod_mode, const char*>::first);
+
+    if (ImGui::BeginCombo("LODs", current->second)) {
+      for (const auto& [mode, label] : modes) {
+        if (ImGui::Selectable(label, mode == settings.lods)) {
+          settings.lods = mode;
+
+          if (mode == sbx::assets::lod_mode::manual && settings.authored_lods.empty()) {
+            for (auto& name : sbx::assets::asset_cooker::find_authored_lods(sbx::core::engine::project().assets_directory() / _relative_path)) {
+              settings.authored_lods.push_back(sbx::assets::authored_lod{std::move(name), 0.0f});
+            }
+          }
+
+          changed = true;
+        }
+      }
+
+      ImGui::EndCombo();
+    }
+
+    if (ImGui::IsItemHovered()) {
+      ImGui::SetTooltip("Generated simplifies the mesh into coarser levels. Authored Files takes them from files beside the model (X_LOD1, X_LOD2, ...) and generates nothing; a mesh a level lacks, such as a hatch or door, keeps the previous level's detail. Skinned models always generate.");
+    }
+  }
+
+  if (settings.lods == sbx::assets::lod_mode::manual) {
+    if (ImGui::Button("Find LODs By Name")) {
+      settings.authored_lods.clear();
+
+      for (auto& name : sbx::assets::asset_cooker::find_authored_lods(sbx::core::engine::project().assets_directory() / _relative_path)) {
+        settings.authored_lods.push_back(sbx::assets::authored_lod{std::move(name), 0.0f});
+      }
+
+      changed = true;
+    }
+
+    if (ImGui::IsItemHovered()) {
+      ImGui::SetTooltip("Replaces the list with the files named X_LOD1, X_LOD2, ... beside this model (X or X_LOD0), up to 4.");
+    }
+
+    auto removed = std::optional<std::size_t>{};
+
+    for (auto index = std::size_t{0u}; index < settings.authored_lods.size(); ++index) {
+      auto& level = settings.authored_lods[index];
+
+      ImGui::PushID(static_cast<int>(index));
+
+      auto buffer = std::array<char, 256u>{};
+      level.file.copy(buffer.data(), buffer.size() - 1u);
+
+      ImGui::SetNextItemWidth(ImGui::CalcItemWidth() * 0.6f);
+
+      if (ImGui::InputText("##file", buffer.data(), buffer.size())) {
+        level.file = buffer.data();
+        changed = true;
+      }
+
+      ImGui::SameLine();
+      ImGui::SetNextItemWidth(ImGui::CalcItemWidth() * 0.3f);
+
+      if (ImGui::DragFloat("##error", &level.error, 0.0005f, 0.0f, 1.0f, level.error > 0.0f ? "%.4f" : "measured")) {
+        level.error = std::max(level.error, 0.0f);
+        changed = true;
+      }
+
+      if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("The error this level reports, as a fraction of the mesh's size; the renderer switches to the level once that error is small enough on screen. Measured (0) uses the largest distance between this level and the full detail mesh.");
+      }
+
+      ImGui::SameLine();
+
+      if (ImGui::SmallButton("Remove")) {
+        removed = index;
+      }
+
+      ImGui::SameLine();
+      ImGui::Text("LOD %zu", index + 1u);
+
+      ImGui::PopID();
+    }
+
+    if (removed.has_value()) {
+      settings.authored_lods.erase(settings.authored_lods.begin() + static_cast<std::ptrdiff_t>(*removed));
+      changed = true;
+    }
+
+    if (settings.authored_lods.size() < 4u && ImGui::Button("Add Level")) {
+      settings.authored_lods.emplace_back();
+      changed = true;
+    }
+
+    if (settings.authored_lods.empty()) {
+      ImGui::TextColored(ImVec4{1.0f, 0.6f, 0.2f, 1.0f}, "No levels listed: the mesh is cooked with full detail only.");
+    }
+  }
+
+  ImGui::BeginDisabled(settings.lods == sbx::assets::lod_mode::manual);
+
   changed |= ImGui::Checkbox("Generate LODs", &settings.generate_lods);
 
   ImGui::BeginDisabled(!settings.generate_lods);
@@ -341,6 +446,7 @@ auto import_settings_editor::_draw_mesh(sbx::assets::mesh_import_options& settin
     ImGui::SetTooltip("How far one simplification step may move the surface, as a fraction of the mesh's size. Larger lets coarse levels go further but changes the silhouette more.");
   }
 
+  ImGui::EndDisabled();
   ImGui::EndDisabled();
 
   if (ImGui::DragFloat("LOD Bias", &settings.lod_bias, 0.01f, 0.01f, 10.0f, "%.2f", ImGuiSliderFlags_Logarithmic)) {

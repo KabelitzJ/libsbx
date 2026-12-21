@@ -6,6 +6,9 @@
 #include <cctype>
 #include <string>
 #include <string_view>
+#include <system_error>
+
+#include <fmt/format.h>
 
 #include <libsbx/utility/hash.hpp>
 
@@ -78,6 +81,16 @@ auto decode_import_settings(asset_type type, const YAML::Node& node, const std::
     mesh->animation_graph = node["animation_graph"].as<math::uuid>(mesh->animation_graph);
     mesh->rotation_y = node["rotation_y"].as<std::float_t>(mesh->rotation_y);
     mesh->generate_lods = node["generate_lods"].as<bool>(mesh->generate_lods);
+    mesh->lods = reflection::from_string<lod_mode>(node["lods"].as<std::string>("")).value_or(mesh->lods);
+
+    if (const auto levels = node["authored_lods"]) {
+      for (const auto level_node : levels) {
+        auto level = authored_lod{};
+        level.file = level_node["file"].as<std::string>("");
+        level.error = level_node["error"].as<std::float_t>(level.error);
+        mesh->authored_lods.push_back(std::move(level));
+      }
+    }
     mesh->lod_count = node["lod_count"].as<std::uint32_t>(mesh->lod_count);
     mesh->lod_reduction = node["lod_reduction"].as<std::float_t>(mesh->lod_reduction);
     mesh->lod_max_error = node["lod_max_error"].as<std::float_t>(mesh->lod_max_error);
@@ -143,6 +156,21 @@ auto encode_import_settings(const import_settings& settings) -> YAML::Node {
     if (mesh->flatten != defaults.flatten) node["flatten"] = mesh->flatten;
     if (mesh->animation_graph != defaults.animation_graph) node["animation_graph"] = mesh->animation_graph;
     if (mesh->rotation_y != defaults.rotation_y) node["rotation_y"] = mesh->rotation_y;
+    if (mesh->lods != defaults.lods) node["lods"] = std::string{reflection::to_string(mesh->lods)};
+
+    if (!mesh->authored_lods.empty()) {
+      auto levels = YAML::Node{YAML::NodeType::Sequence};
+
+      for (const auto& level : mesh->authored_lods) {
+        auto level_node = YAML::Node{};
+        level_node["file"] = level.file;
+        level_node["error"] = level.error;
+        levels.push_back(level_node);
+      }
+
+      node["authored_lods"] = levels;
+    }
+
     if (mesh->lod_count != defaults.lod_count) node["lod_count"] = mesh->lod_count;
     if (mesh->lod_reduction != defaults.lod_reduction) node["lod_reduction"] = mesh->lod_reduction;
     if (mesh->lod_max_error != defaults.lod_max_error) node["lod_max_error"] = mesh->lod_max_error;
@@ -206,6 +234,29 @@ auto import_settings_hash(const import_settings& settings) -> std::uint64_t {
   emitter << YAML::Flow << encode_import_settings(hashed);
 
   return utility::fnv1a_hash<char, std::uint64_t>{}(std::string_view{emitter.c_str()});
+}
+
+auto import_settings_hash(const import_settings& settings, const std::filesystem::path& source) -> std::uint64_t {
+  auto hash = import_settings_hash(settings);
+
+  const auto* mesh = std::get_if<mesh_import_options>(&settings);
+
+  if (mesh == nullptr || mesh->lods != lod_mode::manual) {
+    return hash;
+  }
+
+  // Size and modification time stand in for the content, which is too costly to hash each time an asset is checked.
+  for (const auto& level : mesh->authored_lods) {
+    const auto file = source.parent_path() / level.file;
+    auto error = std::error_code{};
+    const auto size = std::filesystem::file_size(file, error);
+    const auto time = error ? std::filesystem::file_time_type::duration::zero() : std::filesystem::last_write_time(file, error).time_since_epoch();
+    const auto signature = fmt::format("{}|{}|{}", level.file, error ? 0u : size, time.count());
+
+    hash ^= utility::fnv1a_hash<char, std::uint64_t>{}(std::string_view{signature}) + 0x9e3779b97f4a7c15ull + (hash << 6u) + (hash >> 2u);
+  }
+
+  return hash;
 }
 
 } // namespace sbx::assets

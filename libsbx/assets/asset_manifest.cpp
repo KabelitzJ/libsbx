@@ -283,7 +283,7 @@ auto asset_manifest::is_cooked_stale(const math::uuid& id, const std::filesystem
     return true;
   }
 
-  const auto settings_hash = import_settings_hash(import_settings_of(id));
+  const auto settings_hash = import_settings_hash(import_settings_of(id), source);
 
   // unknown_settings_hash: cooked before settings were tracked; trust that cook rather than recooking every asset once.
   if (entry->second.settings_hash == unknown_settings_hash) {
@@ -326,7 +326,7 @@ auto asset_manifest::record_cook(const math::uuid& id, std::uint32_t cooker_vers
   entry.cooker_version = cooker_version;
   entry.source_hash = hash;
   entry.source_mtime = mtime_count;
-  entry.settings_hash = import_settings_hash(import_settings_of(id));
+  entry.settings_hash = import_settings_hash(import_settings_of(id), source);
   _manifest_dirty = true;
 
   _save_manifest();

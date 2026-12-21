@@ -433,6 +433,25 @@ public:
   [[nodiscard]] static auto is_animation_library(const std::filesystem::path& source, const mesh_import_options& options) -> bool;
 
   /**
+   * @brief Whether a glTF file is a coarser level of another model rather than a model of its own.
+   *
+   * @param source The `.gltf`/`.glb` file.
+   * @param options The model's import options; its role decides, and `automatic` looks at the file name.
+   *
+   * @return True when the role is `lod_source`, or `automatic` and the file name ends in `_LOD1` or a higher number.
+   */
+  [[nodiscard]] static auto is_lod_source(const std::filesystem::path& source, const mesh_import_options& options) -> bool;
+
+  /**
+   * @brief Finds the files that hold the coarser levels of a model by name.
+   *
+   * @param source The full detail file, named `X_LOD0` or just `X`, with its levels named `X_LOD1`, `X_LOD2` and so on beside it.
+   *
+   * @return The level file names, finest first, relative to the folder of `source`; it stops at the first number with no file, and holds at most 4 names.
+   */
+  [[nodiscard]] static auto find_authored_lods(const std::filesystem::path& source) -> std::vector<std::string>;
+
+  /**
    * @brief Cooks the skeleton and every clip of an animation library, then the library record that resolve_model_clips reads.
    *
    * @param source The `.gltf`/`.glb` file.

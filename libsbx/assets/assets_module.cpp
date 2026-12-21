@@ -308,6 +308,11 @@ auto assets_module::cook(const math::uuid& id) -> bool {
       });
     }
     case asset_type::mesh: {
+      // Its geometry is read into the model it is a level of, so there is nothing of its own to pack.
+      if (asset_cooker::is_lod_source(source, settings_or_default<mesh_import_options>(settings))) {
+        return true;
+      }
+
       if (asset_cooker::is_animation_library(source, settings_or_default<mesh_import_options>(settings))) {
         return _cook_animation_library(id, source);
       }
@@ -709,6 +714,11 @@ auto assets_module::sync_model_prefab(const math::uuid& model) -> math::uuid {
 
   // Registered even for a model that turns out to be one mesh: that is what records it as synced.
   _manifest.register_derived(asset_cooker::derive_model_parts_uuid(model), model, std::string{model_sync_version});
+
+  // A coarser level of another model has no prefab of its own.
+  if (asset_cooker::is_lod_source(source, *options)) {
+    return math::uuid::nil();
+  }
 
   auto prefab_path = source;
   prefab_path.replace_extension(".prefab");

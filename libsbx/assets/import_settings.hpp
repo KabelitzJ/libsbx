@@ -70,8 +70,26 @@ struct texture_import_settings {
 enum class [[=reflection::named]] model_role : std::uint8_t {
   automatic, // an animation library when the file has a skin and clips but nothing to draw, a mesh otherwise
   mesh,
-  animation_library // only the skeleton and clips are cooked, for other skinned models with the same skeleton to play
+  animation_library, // only the skeleton and clips are cooked, for other skinned models with the same skeleton to play
+  lod_source // a coarser level of another model; automatic picks it for a file name ending in _LOD1 to _LOD9, and no prefab is generated for it
 }; // enum class model_role
+
+/** @brief Where a mesh's coarser levels come from. */
+enum class [[=reflection::named]] lod_mode : std::uint8_t {
+  automatic, // simplified from the full detail mesh, as generate_lods and the lod_* options describe
+  manual     // taken from the files listed in mesh_import_options::authored_lods; nothing is generated
+}; // enum class lod_mode
+
+/** @brief One hand-made level of detail, as a glTF file that holds the same meshes as the full detail model. */
+struct authored_lod {
+  /** @brief The file, relative to the folder of the model it belongs to. */
+  std::string file{};
+
+  /** @brief The error this level reports to the renderer, as a fraction of the mesh's size (what meshopt reports for generated levels). 0 uses the error the cook measures against the full detail mesh. */
+  std::float_t error{0.0f};
+
+  auto operator==(const authored_lod&) const -> bool = default;
+}; // struct authored_lod
 
 /**
  * @brief Import choices for a mesh.
@@ -107,6 +125,12 @@ struct mesh_import_options {
   std::float_t rotation_y{0.0f};
 
   bool generate_lods{true};
+
+  /** @brief Whether coarser levels are generated or taken from authored_lods. */
+  lod_mode lods{lod_mode::automatic};
+
+  /** @brief The levels below full detail, finest first, used when `lods` is manual. At most 4. A file that cannot be read or shares no mesh with the model is skipped with a warning; a mesh a level lacks (a hatch or door, say) keeps the detail of the previous level. Skinned models ignore them. */
+  std::vector<authored_lod> authored_lods{};
 
   /** @brief The most simplified levels to cook below full detail (at most 4); fewer when simplifying stops paying off. */
   std::uint32_t lod_count{4u};
@@ -195,6 +219,16 @@ using import_settings = std::variant<std::monostate, texture_import_settings, me
 
 /** @brief Stable across runs; stored with each cook so changed settings force a recook. */
 [[nodiscard]] auto import_settings_hash(const import_settings& settings) -> std::uint64_t;
+
+/**
+ * @brief The same hash, also covering the files the settings point at, so that editing one of them forces a recook.
+ *
+ * @param settings The settings of the asset at `source`.
+ * @param source The asset's file; authored LOD files are looked up beside it.
+ *
+ * @return The hash from the overload without a source, unchanged when no other file is involved.
+ */
+[[nodiscard]] auto import_settings_hash(const import_settings& settings, const std::filesystem::path& source) -> std::uint64_t;
 
 } // namespace sbx::assets
 

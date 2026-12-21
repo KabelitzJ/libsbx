@@ -3,9 +3,12 @@
 #include <libsbx/assets/asset_cooker.hpp>
 
 #include <algorithm>
+#include <array>
+#include <cctype>
 #include <charconv>
 #include <cmath>
 #include <fstream>
+#include <limits>
 #include <numeric>
 #include <optional>
 #include <span>
@@ -159,6 +162,341 @@ auto read_primitive_attributes(const fastgltf::Asset& gltf, const fastgltf::Prim
 
   return primitive_attributes{has_normal, has_tangent};
 }
+
+/**
+ * @brief The key that pairs a primitive of the full detail model with its counterpart in an authored LOD file.
+ *
+ * @param gltf The asset the primitive belongs to.
+ * @param mesh_index Index of the glTF mesh.
+ * @param occurrence How many nodes of the default scene drew that mesh before this one.
+ * @param primitive_index Index of the primitive within its mesh.
+ *
+ * @return The mesh's name (or its index when unnamed), the occurrence and the primitive index.
+ */
+auto authored_primitive_key(const fastgltf::Asset& gltf, std::size_t mesh_index, std::size_t occurrence, std::size_t primitive_index) -> std::string {
+  const auto& name = gltf.meshes[mesh_index].name;
+  return fmt::format("{}|{}|{}", name.empty() ? fmt::format("mesh{}", mesh_index) : std::string{name.begin(), name.end()}, occurrence, primitive_index);
+}
+
+/**
+ * @brief Calls a visitor for every primitive the default scene draws, in node order.
+ *
+ * @tparam Visitor Callable taking the primitive's key and the primitive.
+ *
+ * @param gltf The parsed asset.
+ * @param visitor Called once per primitive per node that draws its mesh.
+ */
+template<typename Visitor>
+auto for_each_scene_primitive(const fastgltf::Asset& gltf, Visitor&& visitor) -> void {
+  auto occurrences = std::unordered_map<std::size_t, std::size_t>{};
+
+  const auto visit_mesh = [&](std::size_t mesh_index) {
+    const auto occurrence = occurrences[mesh_index]++;
+    const auto& primitives = gltf.meshes[mesh_index].primitives;
+
+    for (auto primitive_index = std::size_t{0u}; primitive_index < primitives.size(); ++primitive_index) {
+      visitor(authored_primitive_key(gltf, mesh_index, occurrence, primitive_index), primitives[primitive_index]);
+    }
+  };
+
+  if (gltf.scenes.empty()) {
+    for (auto mesh_index = std::size_t{0u}; mesh_index < gltf.meshes.size(); ++mesh_index) {
+      visit_mesh(mesh_index);
+    }
+
+    return;
+  }
+
+  fastgltf::iterateSceneNodes(gltf, gltf.defaultScene.value_or(std::size_t{0}), fastgltf::math::fmat4x4{}, [&](const fastgltf::Node& node, const fastgltf::math::fmat4x4&) {
+    if (node.meshIndex.has_value()) {
+      visit_mesh(node.meshIndex.value());
+    }
+  });
+}
+
+using authored_lod_point = std::array<std::float_t, 3u>;
+
+auto authored_lod_point_of(const vertex& value) -> authored_lod_point {
+  return authored_lod_point{value.position.x(), value.position.y(), value.position.z()};
+}
+
+auto authored_lod_subtract(const authored_lod_point& a, const authored_lod_point& b) -> authored_lod_point {
+  return authored_lod_point{a[0] - b[0], a[1] - b[1], a[2] - b[2]};
+}
+
+auto authored_lod_dot(const authored_lod_point& a, const authored_lod_point& b) -> std::float_t {
+  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+
+/** @return The point `origin + first * u + second * v`. */
+auto authored_lod_combine(const authored_lod_point& origin, const authored_lod_point& first, std::float_t u, const authored_lod_point& second, std::float_t v) -> authored_lod_point {
+  return authored_lod_point{origin[0] + first[0] * u + second[0] * v, origin[1] + first[1] * u + second[1] * v, origin[2] + first[2] * u + second[2] * v};
+}
+
+/** @return The squared distance from `point` to the closest point of the triangle `a`, `b`, `c`. */
+auto authored_lod_triangle_distance_squared(const authored_lod_point& point, const authored_lod_point& a, const authored_lod_point& b, const authored_lod_point& c) -> std::float_t {
+  const auto distance_to = [&point](const authored_lod_point& other) {
+    const auto difference = authored_lod_subtract(point, other);
+    return authored_lod_dot(difference, difference);
+  };
+
+  const auto ab = authored_lod_subtract(b, a);
+  const auto ac = authored_lod_subtract(c, a);
+  const auto ap = authored_lod_subtract(point, a);
+
+  const auto d1 = authored_lod_dot(ab, ap);
+  const auto d2 = authored_lod_dot(ac, ap);
+
+  if (d1 <= 0.0f && d2 <= 0.0f) {
+    return distance_to(a);
+  }
+
+  const auto bp = authored_lod_subtract(point, b);
+  const auto d3 = authored_lod_dot(ab, bp);
+  const auto d4 = authored_lod_dot(ac, bp);
+
+  if (d3 >= 0.0f && d4 <= d3) {
+    return distance_to(b);
+  }
+
+  const auto vc = d1 * d4 - d3 * d2;
+
+  if (vc <= 0.0f && d1 >= 0.0f && d3 <= 0.0f) {
+    return distance_to(authored_lod_combine(a, ab, d1 / (d1 - d3), ab, 0.0f));
+  }
+
+  const auto cp = authored_lod_subtract(point, c);
+  const auto d5 = authored_lod_dot(ab, cp);
+  const auto d6 = authored_lod_dot(ac, cp);
+
+  if (d6 >= 0.0f && d5 <= d6) {
+    return distance_to(c);
+  }
+
+  const auto vb = d5 * d2 - d1 * d6;
+
+  if (vb <= 0.0f && d2 >= 0.0f && d6 <= 0.0f) {
+    return distance_to(authored_lod_combine(a, ac, d2 / (d2 - d6), ac, 0.0f));
+  }
+
+  const auto va = d3 * d6 - d5 * d4;
+
+  if (va <= 0.0f && (d4 - d3) >= 0.0f && (d5 - d6) >= 0.0f) {
+    const auto bc = authored_lod_subtract(c, b);
+    return distance_to(authored_lod_combine(b, bc, (d4 - d3) / ((d4 - d3) + (d5 - d6)), bc, 0.0f));
+  }
+
+  const auto denominator = 1.0f / (va + vb + vc);
+  return distance_to(authored_lod_combine(a, ab, vb * denominator, ac, vc * denominator));
+}
+
+/**
+ * @brief How far the vertices of one primitive version lie from the surface of another.
+ *
+ * @param vertices All vertices of the mesh being cooked.
+ * @param indices All indices of the mesh being cooked, as absolute vertex indices.
+ * @param from_start First vertex whose distance is measured.
+ * @param from_count Number of such vertices; a long range is sampled evenly to bound the cost.
+ * @param to_index_start First index of the triangles measured against.
+ * @param to_index_count Number of such indices.
+ *
+ * @return The largest distance from a measured vertex to its closest triangle, in the units of the vertices.
+ */
+auto authored_lod_deviation(const std::vector<vertex>& vertices, const std::vector<std::uint32_t>& indices, std::size_t from_start, std::size_t from_count, std::size_t to_index_start, std::size_t to_index_count) -> std::float_t {
+  constexpr auto max_tests = std::size_t{50'000'000u};
+
+  const auto triangle_count = std::max(to_index_count / 3u, std::size_t{1u});
+  const auto stride = std::max((from_count * triangle_count + max_tests - 1u) / max_tests, std::size_t{1u});
+
+  auto worst = 0.0f;
+
+  for (auto index = std::size_t{0u}; index < from_count; index += stride) {
+    const auto point = authored_lod_point_of(vertices[from_start + index]);
+    auto closest = std::numeric_limits<std::float_t>::max();
+
+    for (auto triangle = std::size_t{0u}; triangle + 2u < to_index_count; triangle += 3u) {
+      const auto a = authored_lod_point_of(vertices[indices[to_index_start + triangle]]);
+      const auto b = authored_lod_point_of(vertices[indices[to_index_start + triangle + 1u]]);
+      const auto c = authored_lod_point_of(vertices[indices[to_index_start + triangle + 2u]]);
+
+      closest = std::min(closest, authored_lod_triangle_distance_squared(point, a, b, c));
+    }
+
+    worst = std::max(worst, closest);
+  }
+
+  return std::sqrt(worst);
+}
+
+/** @brief The hand-made coarser levels of a model, loaded and matched against the full detail asset. A level that lacks some of the model's primitives still counts; those primitives just stop at the previous level. */
+class authored_lod_set {
+
+public:
+
+  /** @brief A set with no levels, which makes the cook generate them. */
+  authored_lod_set() = default;
+
+  /**
+   * @brief Loads the levels listed in the options and drops those that do not fit the model.
+   *
+   * @param source The full detail model; the level files are looked up beside it.
+   * @param base The parsed full detail asset.
+   * @param options The import options; nothing is loaded unless `lods` is manual.
+   */
+  authored_lod_set(const std::filesystem::path& source, const fastgltf::Asset& base, const mesh_import_options& options) {
+    if (options.lods != lod_mode::manual || options.authored_lods.empty()) {
+      return;
+    }
+
+    constexpr auto max_levels = std::size_t{4u};
+
+    if (options.authored_lods.size() > max_levels) {
+      utility::logger<"assets">::warn("Cook: '{}' lists {} authored LODs, only the first {} are used", source.generic_string(), options.authored_lods.size(), max_levels);
+    }
+
+    auto base_keys = std::vector<std::string>{};
+
+    for_each_scene_primitive(base, [&](const std::string& key, const fastgltf::Primitive& primitive) {
+      if (primitive.findAttribute("POSITION") != primitive.attributes.end() && primitive.indicesAccessor.has_value()) {
+        base_keys.push_back(key);
+      }
+    });
+
+    const auto count = std::min(options.authored_lods.size(), max_levels);
+
+    // Primitives are pointed at inside each level's asset, so the levels must not move once filled.
+    _levels.reserve(count);
+
+    for (auto index = std::size_t{0u}; index < count; ++index) {
+      const auto& entry = options.authored_lods[index];
+      const auto file = source.parent_path() / entry.file;
+
+      auto data = fastgltf::GltfDataBuffer::FromPath(file);
+
+      if (data.error() != fastgltf::Error::None) {
+        utility::logger<"assets">::warn("Cook: authored LOD '{}' of '{}' could not be opened, skipping it", file.generic_string(), source.generic_string());
+        continue;
+      }
+
+      auto parser = fastgltf::Parser{fastgltf::Extensions::KHR_materials_emissive_strength | fastgltf::Extensions::KHR_materials_ior};
+      auto loaded = parser.loadGltf(data.get(), file.parent_path(), fastgltf::Options::LoadExternalBuffers | fastgltf::Options::GenerateMeshIndices);
+
+      if (loaded.error() != fastgltf::Error::None) {
+        utility::logger<"assets">::warn("Cook: authored LOD '{}' of '{}' could not be parsed, skipping it", file.generic_string(), source.generic_string());
+        continue;
+      }
+
+      auto& level = _levels.emplace_back(level_data{entry.file, entry.error, std::move(loaded.get()), {}});
+
+      // A primitive without normals would shade wrongly, so it counts as missing from the level.
+      for_each_scene_primitive(level.gltf, [&](const std::string& key, const fastgltf::Primitive& primitive) {
+        if (primitive.findAttribute("POSITION") != primitive.attributes.end() && primitive.indicesAccessor.has_value() && primitive.findAttribute("NORMAL") != primitive.attributes.end()) {
+          level.primitives.emplace(key, &primitive);
+        }
+      });
+
+      const auto missing = static_cast<std::size_t>(std::ranges::count_if(base_keys, [&](const std::string& key) { return !level.primitives.contains(key); }));
+
+      if (missing == base_keys.size()) {
+        utility::logger<"assets">::warn("Cook: authored LOD '{}' of '{}' shares no mesh with it, skipping it", file.generic_string(), source.generic_string());
+        _levels.pop_back();
+      } else if (missing > 0u) {
+        // Small movable parts such as hatches and doors are often left out of coarser levels; they keep the detail of the last level that has them.
+        utility::logger<"assets">::info("Cook: authored LOD '{}' of '{}' lacks {} of {} primitives, which keep their previous level", file.generic_string(), source.generic_string(), missing, base_keys.size());
+      }
+    }
+  }
+
+  /** @return Whether at least one level fits the model; otherwise the cook generates levels instead. */
+  [[nodiscard]] auto usable() const noexcept -> bool {
+    return !_levels.empty();
+  }
+
+  /**
+   * @brief Appends the counterpart of one primitive in every level to the mesh being cooked.
+   *
+   * @param key The primitive's key, from authored_primitive_key.
+   * @param world The transform the full detail primitive was baked with.
+   * @param rotation The import rotation it was baked with.
+   * @param scale The import scale it was baked with.
+   * @param vertices The mesh's vertices; each level's are appended.
+   * @param indices The mesh's indices; each level's are appended as absolute vertex indices.
+   * @param vertex_start First vertex of the full detail primitive.
+   * @param vertex_count Its vertex count.
+   * @param index_start First index of the full detail primitive.
+   * @param index_count Its index count.
+   *
+   * @return One entry per level that has the primitive, finest first, with errors that never decrease; empty when the first level lacks it.
+   */
+  [[nodiscard]] auto append(const std::string& key, const fastgltf::math::fmat4x4& world, const math::quaternion& rotation, std::float_t scale, std::vector<vertex>& vertices, std::vector<std::uint32_t>& indices, std::size_t vertex_start, std::size_t vertex_count, std::size_t index_start, std::size_t index_count) const -> std::vector<mesh_lod> {
+    auto lods = std::vector<mesh_lod>{};
+    lods.reserve(_levels.size());
+
+    // The same measure meshopt reports errors in, so measured and generated levels compare.
+    const auto base_size = std::max(meshopt_simplifyScale(&vertices[vertex_start].position.x(), vertex_count, sizeof(vertex)), 1e-6f);
+
+    // The error floor matches the lowest error the generated levels allow.
+    auto previous_error = 1e-4f;
+
+    for (const auto& level : _levels) {
+      const auto found = level.primitives.find(key);
+
+      // Levels follow each other, so a primitive missing from one has none of the coarser ones either.
+      if (found == level.primitives.end()) {
+        break;
+      }
+
+      const auto& primitive = *found->second;
+      const auto level_vertex_count = level.gltf.accessors[primitive.findAttribute("POSITION")->accessorIndex].count;
+      const auto level_vertex_start = vertices.size();
+      vertices.resize(level_vertex_start + level_vertex_count);
+
+      auto level_volume = math::volume{};
+      auto unused_volume = math::volume{};
+
+      const auto attributes = read_primitive_attributes(level.gltf, primitive, world, rotation, scale, vertices, level_vertex_start, level_volume, unused_volume);
+
+      const auto& index_accessor = level.gltf.accessors[primitive.indicesAccessor.value()];
+      const auto level_index_start = indices.size();
+      indices.reserve(level_index_start + index_accessor.count);
+
+      fastgltf::iterateAccessor<std::uint32_t>(level.gltf, index_accessor, [&](std::uint32_t index) {
+        indices.push_back(static_cast<std::uint32_t>(level_vertex_start) + index);
+      });
+
+      if (!attributes.has_tangent) {
+        asset_cooker::generate_tangents(vertices, indices, level_vertex_start, level_vertex_count, level_index_start, index_accessor.count);
+      }
+
+      auto error = level.error_override;
+
+      if (error <= 0.0f) {
+        const auto lost = authored_lod_deviation(vertices, indices, vertex_start, vertex_count, level_index_start, index_accessor.count);
+        const auto added = authored_lod_deviation(vertices, indices, level_vertex_start, level_vertex_count, index_start, index_count);
+        error = std::max(lost, added) / base_size;
+      }
+
+      error = std::max(error, previous_error);
+      previous_error = error;
+
+      lods.push_back(mesh_lod{static_cast<std::uint32_t>(level_index_start), static_cast<std::uint32_t>(index_accessor.count), error});
+    }
+
+    return lods;
+  }
+
+private:
+
+  struct level_data {
+    std::string file;
+    std::float_t error_override;
+    fastgltf::Asset gltf;
+    std::unordered_map<std::string, const fastgltf::Primitive*> primitives;
+  }; // struct level_data
+
+  std::vector<level_data> _levels{};
+
+}; // class authored_lod_set
 
 auto asset_cooker::resolve_mesh(const std::filesystem::path& source, const math::uuid& id, const std::filesystem::path& cooked, const mesh_import_options& options, bool needs_cook, bool& did_cook, const math::uuid& parts_of) -> std::optional<cooked_mesh_data> {
   did_cook = false;
@@ -717,6 +1055,9 @@ auto is_library_source(const fastgltf::Asset& gltf, const mesh_import_options& o
     case model_role::animation_library: {
       return true;
     }
+    case model_role::lod_source: {
+      return false;
+    }
     case model_role::automatic: {
       return !gltf.skins.empty() && !gltf.animations.empty() && !draws_geometry(gltf);
     }
@@ -993,6 +1334,8 @@ auto asset_cooker::cook_model_parts(const std::filesystem::path& source, const m
   // Pivots are kept: a part is in its glTF mesh's own space, and the prefab's node transforms place it.
   const auto identity = fastgltf::math::fmat4x4{};
 
+  const auto authored = authored_lod_set{source, gltf, options};
+
   for (const auto mesh_index : mesh_indices) {
     const auto& gltf_mesh = gltf.meshes[mesh_index];
 
@@ -1007,6 +1350,8 @@ auto asset_cooker::cook_model_parts(const std::filesystem::path& source, const m
       if (position == primitive.attributes.end() || !primitive.indicesAccessor.has_value()) {
         continue;
       }
+
+      const auto primitive_index = static_cast<std::size_t>(&primitive - gltf_mesh.primitives.data());
 
       const auto vertex_start = vertices.size();
       const auto vertex_count = gltf.accessors[position->accessorIndex].count;
@@ -1032,7 +1377,10 @@ auto asset_cooker::cook_model_parts(const std::filesystem::path& source, const m
         generate_tangents(vertices, indices, vertex_start, vertex_count, index_start, index_accessor.count);
       }
 
-      auto lods = _optimize_and_generate_lods(vertices, indices, vertex_start, vertex_count, index_start, index_accessor.count, options.generate_lods ? options.lod_count : 0u, options.lod_reduction, options.lod_max_error);
+      // A part is cooked once however many nodes draw it, so its first occurrence names its levels.
+      auto lods = authored.usable()
+        ? authored.append(authored_primitive_key(gltf, mesh_index, 0u, primitive_index), identity, math::quaternion::identity, options.scale_factor, vertices, indices, vertex_start, vertex_count, index_start, index_accessor.count)
+        : _optimize_and_generate_lods(vertices, indices, vertex_start, vertex_count, index_start, index_accessor.count, options.generate_lods && options.lods == lod_mode::automatic ? options.lod_count : 0u, options.lod_reduction, options.lod_max_error);
 
       submeshes.push_back(cooked_submesh{
         static_cast<std::uint32_t>(index_start),
@@ -1093,6 +1441,49 @@ auto asset_cooker::cook_model_parts(const std::filesystem::path& source, const m
   utility::logger<"assets">::debug("Cooked {} part meshes and {} clips of '{}'", mesh_indices.size(), clips.size(), source.generic_string());
 
   return write_marker();
+}
+
+auto asset_cooker::is_lod_source(const std::filesystem::path& source, const mesh_import_options& options) -> bool {
+  if (options.role != model_role::automatic) {
+    return options.role == model_role::lod_source;
+  }
+
+  auto stem = source.stem().string();
+  std::ranges::transform(stem, stem.begin(), [](unsigned char character) { return static_cast<char>(std::tolower(character)); });
+
+  const auto marker = stem.rfind("_lod");
+
+  if (marker == std::string::npos) {
+    return false;
+  }
+
+  const auto digits = std::string_view{stem}.substr(marker + 4u);
+  auto level = std::uint32_t{0u};
+  const auto [end, error] = std::from_chars(digits.data(), digits.data() + digits.size(), level);
+
+  return error == std::errc{} && end == digits.data() + digits.size() && level >= 1u;
+}
+
+auto asset_cooker::find_authored_lods(const std::filesystem::path& source) -> std::vector<std::string> {
+  auto base = source.stem().string();
+
+  if (base.size() > 5u && base.ends_with("_LOD0")) {
+    base.resize(base.size() - 5u);
+  }
+
+  auto found = std::vector<std::string>{};
+
+  for (auto level = std::uint32_t{1u}; level <= 4u; ++level) {
+    const auto name = fmt::format("{}_LOD{}{}", base, level, source.extension().string());
+
+    if (!std::filesystem::exists(source.parent_path() / name)) {
+      break;
+    }
+
+    found.push_back(name);
+  }
+
+  return found;
 }
 
 auto asset_cooker::is_animation_library(const std::filesystem::path& source, const mesh_import_options& options) -> bool {
@@ -1468,8 +1859,20 @@ auto asset_cooker::_cook_mesh(const std::filesystem::path& source, const math::u
   // The Nth primitive overall is what included_primitives indexes, so this increments once per primitive, matching inspect_mesh_source.
   auto global_primitive_index = std::size_t{0u};
 
+  // Hand-made levels are laid over the same node transforms as the full detail mesh; a skinned mesh has no such pairing and keeps generated levels.
+  if (has_skin_data && options.lods == lod_mode::manual) {
+    utility::logger<"assets">::warn("Cook: '{}' is skinned, so its authored LODs are ignored and levels are generated", source.generic_string());
+  }
+
+  const auto authored = (library || has_skin_data) ? authored_lod_set{} : authored_lod_set{source, gltf, options};
+  auto authored_occurrences = std::unordered_map<std::size_t, std::size_t>{};
+
   const auto append = [&](const fastgltf::Mesh& gltf_mesh, const fastgltf::math::fmat4x4& world, bool is_skinned) {
+    const auto mesh_index = static_cast<std::size_t>(&gltf_mesh - gltf.meshes.data());
+    const auto occurrence = authored_occurrences[mesh_index]++;
+
     for (const auto& primitive : gltf_mesh.primitives) {
+      const auto primitive_index = static_cast<std::size_t>(&primitive - gltf_mesh.primitives.data());
       const auto this_primitive_index = global_primitive_index++;
 
       if (!options.included_primitives.empty() && std::ranges::find(options.included_primitives, this_primitive_index) == options.included_primitives.end()) {
@@ -1544,7 +1947,9 @@ auto asset_cooker::_cook_mesh(const std::filesystem::path& source, const math::u
         generate_tangents(vertices, indices, vertex_start, position_accessor.count, index_start, index_accessor.count);
       }
 
-      auto lods = _optimize_and_generate_lods(vertices, indices, vertex_start, position_accessor.count, index_start, index_accessor.count, options.generate_lods ? options.lod_count : 0u, options.lod_reduction, options.lod_max_error, has_skin_data ? &skin_vertices : nullptr, has_skin_data ? std::span<const math::vector3>{joint_positions} : std::span<const math::vector3>{});
+      auto lods = authored.usable()
+        ? authored.append(authored_primitive_key(gltf, mesh_index, occurrence, primitive_index), world, root_rotation, options.scale_factor, vertices, indices, vertex_start, position_accessor.count, index_start, index_accessor.count)
+        : _optimize_and_generate_lods(vertices, indices, vertex_start, position_accessor.count, index_start, index_accessor.count, options.generate_lods && (options.lods == lod_mode::automatic || has_skin_data) ? options.lod_count : 0u, options.lod_reduction, options.lod_max_error, has_skin_data ? &skin_vertices : nullptr, has_skin_data ? std::span<const math::vector3>{joint_positions} : std::span<const math::vector3>{});
 
       submeshes.push_back(cooked_submesh{
         static_cast<std::uint32_t>(index_start),

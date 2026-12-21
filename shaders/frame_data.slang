@@ -332,6 +332,12 @@ float3 direction_to_camera(frame_data frame, float3 world_position) {
 
 // The view-projection of shadow view `view`: 0 to shadow_cascade_count - 1 are the sun's cascades, the rest local light shadow tiles.
 // A depth vertex shader's push.cascade_index is a shadow view index; use this rather than indexing light_view_projections, which only holds the cascades.
+// The camera clip position of a world position.
+// Every vertex stage pair of a depth pre-pass and a color pass that rely on each other for a depth test of equal computes its position through this one function, from the same inputs.
+float4 camera_clip_position(frame_data frame, float4 world_position) {
+  return mul(frame.projection, mul(frame.view, world_position));
+}
+
 float4x4 shadow_view_projection(frame_data frame, uint view) {
   return view < shadow_cascade_count ? frame.light_view_projections[view] : frame.local_shadow_views[view - shadow_cascade_count].view_projection;
 }

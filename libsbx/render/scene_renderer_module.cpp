@@ -205,19 +205,23 @@ auto set_lod_levels(draw_command& command, std::float_t impostor_error_scale = 1
   command.lod_count = 1u + static_cast<std::uint32_t>(count);
 }
 
-// The billboard command of a mesh command with an impostor: a quad drawn with the impostor material in the instances the mesh's last level hands over.
+// The billboard command of a mesh command with an impostor: its outline (a quad unless the mesh fitted a hull) drawn with the impostor material in the instances the mesh's last level hands over.
 // It shares the mesh command's instances, bounds, levels and layer, so both cull the same way.
 auto make_billboard(const draw_command& mesh_command, const assets::mesh_handle& quad) -> draw_command {
   auto& assets_module = core::engine::get_module<assets::assets_module>();
 
   const auto& material = mesh_command.mesh->impostor_material();
 
+  // The mesh's own outline once it is resident, the full square until then and for meshes without one.
+  const auto& hull = mesh_command.mesh->impostor_hull_mesh();
+  const auto& shape = hull.is_valid() && assets_module.is_resident(hull) ? hull : quad;
+
   auto billboard = mesh_command;
-  billboard.mesh = quad;
+  billboard.mesh = shape;
   billboard.submesh_index = 0u;
   billboard.material = material;
   billboard.pipeline_id = compute_pipeline_id(*material);
-  billboard.resident = assets_module.is_resident(quad) && assets_module.is_resident(material);
+  billboard.resident = assets_module.is_resident(shape) && assets_module.is_resident(material);
   billboard.impostor = impostor_role::billboard;
   billboard.lod_count = 1u;
 

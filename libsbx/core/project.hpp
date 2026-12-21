@@ -67,6 +67,7 @@ public:
 
   /** @brief Bumped whenever the on-disk format changes; written by @ref save, checked by @ref load. */
   inline static constexpr auto default_occlusion_culling = true;
+  inline static constexpr auto default_masked_depth_equal = true;
   inline static constexpr auto default_volumetric_fog_volume_size = std::uint32_t{64u};
   inline static constexpr auto default_volumetric_fog_volume_depth = std::uint32_t{64u};
   inline static constexpr auto default_volumetric_fog_use_filter = true;
@@ -349,6 +350,26 @@ public:
   }
 
   /**
+   * @brief Whether alpha masked materials draw their color pass with a depth test of equal, so the fragments the depth pre-pass discarded are rejected before they are shaded.
+   *
+   * Turn it off if masked geometry shows holes or flicker on a driver whose vertex stages do not produce identical positions in the depth and color passes.
+   *
+   * @return True if enabled.
+   */
+  [[nodiscard]] auto masked_depth_equal() const noexcept -> bool {
+    return _masked_depth_equal;
+  }
+
+  /**
+   * @brief Sets @ref masked_depth_equal; applies next frame.
+   *
+   * @param enabled The new value.
+   */
+  auto set_masked_depth_equal(bool enabled) noexcept -> void {
+    _masked_depth_equal = enabled;
+  }
+
+  /**
    * @brief The volumetric fog grid's width and height in froxels.
    *
    * @return The froxel count across and down.
@@ -440,6 +461,7 @@ private:
   std::uint32_t _msaa_samples{default_msaa_samples};
   std::float_t _lod_bias{default_lod_bias};
   bool _occlusion_culling{default_occlusion_culling};
+  bool _masked_depth_equal{default_masked_depth_equal};
   std::uint32_t _volumetric_fog_volume_size{default_volumetric_fog_volume_size};
   std::uint32_t _volumetric_fog_volume_depth{default_volumetric_fog_volume_depth};
   bool _volumetric_fog_use_filter{default_volumetric_fog_use_filter};

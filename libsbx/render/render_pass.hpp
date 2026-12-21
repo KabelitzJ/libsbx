@@ -299,6 +299,9 @@ struct material_shader_source {
   bool has_depth_entry_points{true};
   // A code shader's generated load_properties, appended to its source when it compiles; null for graphs and code shaders without a `properties` struct.
   std::shared_ptr<const std::string> material_loader{};
+  // Whether the opaque pass may draw this material with a depth test of equal: it is alpha masked, its depth entry points clip like its color stage, and both come from the same vertex positions.
+  // The color stage still tests alpha itself, so it never shades a fragment it would not keep.
+  bool depth_equal{false};
 }; // struct material_shader_source
 
 /**
@@ -354,8 +357,9 @@ auto submit_draw_commands(render_context& context, const std::vector<draw_comman
  * @param resolve_custom_pipeline Resolver for custom-shader materials.
  * @param cascade_index The shadow view whose cull results to draw (see cull_view_count), or 0xFFFFFFFF for the camera.
  * @param solid_pipelines Depth passes' pipelines without a fragment stage, used for built-in materials that never discard: not alpha masked and with one detail level. Null to always use @p pipelines.
+ * @param masked_pipelines The pipelines for built-in alpha masked materials, used instead of @p pipelines for them; the opaque pass passes the ones with a depth test of equal. Null to always use @p pipelines.
  */
-auto submit_draw_commands_indirect(render_context& context, const std::vector<draw_command>& commands, const std::array<memory::observer_ptr<graphics::graphics_pipeline>, 4u>& pipelines, const custom_pipeline_resolver& resolve_custom_pipeline = {}, std::uint32_t cascade_index = 0xFFFFFFFFu, memory::observer_ptr<const std::array<memory::observer_ptr<graphics::graphics_pipeline>, 4u>> solid_pipelines = {}) -> void;
+auto submit_draw_commands_indirect(render_context& context, const std::vector<draw_command>& commands, const std::array<memory::observer_ptr<graphics::graphics_pipeline>, 4u>& pipelines, const custom_pipeline_resolver& resolve_custom_pipeline = {}, std::uint32_t cascade_index = 0xFFFFFFFFu, memory::observer_ptr<const std::array<memory::observer_ptr<graphics::graphics_pipeline>, 4u>> solid_pipelines = {}, memory::observer_ptr<const std::array<memory::observer_ptr<graphics::graphics_pipeline>, 4u>> masked_pipelines = {}) -> void;
 
 /**
  * @brief Retires every valid handle in @p buffers, for the destructor of a pass that grows its own per-frame buffers.

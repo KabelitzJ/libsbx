@@ -1869,6 +1869,9 @@ auto asset_residency::_impostor_shader() -> shader_handle {
 
     _apply_shader_reflection(*record, reflect_shader(record->_path));
 
+    // Its depth stages clip on the same coverage as its color stage, from the same placement.
+    record->_depth_clips_like_color = true;
+
     _impostor_shader_record = std::move(record);
   }
 
@@ -1877,6 +1880,51 @@ auto asset_residency::_impostor_shader() -> shader_handle {
 
 auto asset_residency::_apply_impostor(mesh& record, const mesh_import_options* options) -> void {
   const auto has_impostor = options != nullptr && options->impostor_color_atlas != math::uuid::nil() && options->impostor_normal_atlas != math::uuid::nil();
+
+  // The billboard's outline: a triangle fan over the fitted hull, in the plane mesh's axes (the shader reads the corner from position.xz * 2).
+  // Rebuilt only when the points changed, since a mesh created here is never freed on its own.
+  const auto hull = has_impostor && options->impostor_hull.size() >= 3u ? options->impostor_hull : std::vector<math::vector2>{};
+
+  const auto same_hull = std::ranges::equal(hull, record._impostor_hull_points, [](const math::vector2& lhs, const math::vector2& rhs) { return lhs.x() == rhs.x() && lhs.y() == rhs.y(); });
+
+  if (!same_hull) {
+    if (record._impostor_hull_mesh.is_valid()) {
+      release_mesh(record._impostor_hull_mesh);
+      record._impostor_hull_mesh = asset_handle<mesh>{};
+    }
+
+    if (!hull.empty()) {
+      auto vertices = std::vector<vertex>{};
+      vertices.reserve(hull.size());
+
+      for (const auto& point : hull) {
+        auto corner = vertex{};
+        corner.position = math::vector3{point.x() * 0.5f, 0.0f, point.y() * 0.5f};
+        corner.normal = math::vector3{0.0f, 1.0f, 0.0f};
+        corner.uv0 = math::vector2{point.x() * 0.5f + 0.5f, point.y() * 0.5f + 0.5f};
+        corner.tangent = math::vector4{1.0f, 0.0f, 0.0f, 1.0f};
+
+        vertices.push_back(corner);
+      }
+
+      auto indices = std::vector<std::uint32_t>{};
+
+      for (auto index = std::uint32_t{1u}; index + 1u < hull.size(); ++index) {
+        indices.push_back(0u);
+        indices.push_back(index);
+        indices.push_back(index + 1u);
+      }
+
+      const auto bounds = math::volume{math::vector3{-0.5f, 0.0f, -0.5f}, math::vector3{0.5f, 0.0f, 0.5f}};
+
+      auto submeshes = std::vector<mesh::submesh>{};
+      submeshes.push_back(mesh::submesh{0u, static_cast<std::uint32_t>(indices.size()), bounds, material_handle{}});
+
+      record._impostor_hull_mesh = create_mesh(std::move(vertices), std::move(indices), std::move(submeshes), bounds);
+    }
+
+    record._impostor_hull_points = hull;
+  }
 
   if (!has_impostor) {
     record._impostor_material = material_handle{};

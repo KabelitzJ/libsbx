@@ -34,6 +34,7 @@ target_sources(
     "${PROJECT_SOURCE_DIR}/assets/shader_property_test.cpp"
     "${PROJECT_SOURCE_DIR}/assets/texture_cooker_test.cpp"
     "${PROJECT_SOURCE_DIR}/assets/authored_lod_test.cpp"
+    "${PROJECT_SOURCE_DIR}/assets/impostor_hull_test.cpp"
 
     "${PROJECT_SOURCE_DIR}/async/worker_pool_test.cpp"
 

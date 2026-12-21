@@ -217,14 +217,22 @@ void impostor_cells(float2 base_cell, float upper, out float2 c0, out float2 c1,
   c2 = base_cell + float2(0.0, 1.0);
 }
 
-// The blended coverage of the three views; the depth and color stages both clip on this.
+// The coverage of the view with the largest blend weight alone; the depth stages and the color stage clip on this so they agree on every pixel.
+// One atlas sample instead of three: the depth pre-pass and the shadow cascades draw every impostor quad, mostly empty, so their cost is almost all this lookup.
 float impostor_coverage(properties p, float2 uv_a, float2 uv_b, float2 uv_c, float3 weights, float2 base_cell, float upper) {
   float2 c0;
   float2 c1;
   float2 c2;
   impostor_cells(base_cell, upper, c0, c1, c2);
 
-  return sample_cell(p.color_atlas, uv_a, c0, weights.x).a + sample_cell(p.color_atlas, uv_b, c1, weights.y).a + sample_cell(p.color_atlas, uv_c, c2, weights.z).a;
+  // The weights are flat across the quad, so this branch is the same for every pixel of it.
+  bool first = weights.x >= weights.y && weights.x >= weights.z;
+  bool second = !first && weights.y >= weights.z;
+
+  float2 uv = first ? uv_a : (second ? uv_b : uv_c);
+  float2 cell = first ? c0 : (second ? c1 : c2);
+
+  return sample_cell(p.color_atlas, uv, cell, 1.0).a;
 }
 
 // The octahedral normal an atlas texel stores.
@@ -271,7 +279,7 @@ impostor_vertex_output vertex_main(vertex_input input) {
   output.upper = placement.upper;
   output.yaw = placement.yaw;
   output.lod_fade = lod_fade_of(instance);
-  output.sv_position = mul(frame.projection, mul(frame.view, float4(placement.position, 1.0)));
+  output.sv_position = camera_clip_position(frame, float4(placement.position, 1.0));
 
   return output;
 }
@@ -284,6 +292,10 @@ Policy::Output fragment_main<Policy : shading_policy>(impostor_fragment_input in
   material_data material = frame.materials[push.material_index];
   properties p = load_properties(material);
 
+  // The same test the depth stages make, before the other views are read.
+  // Kept even where the depth pre-pass already discarded these fragments: the mip level comes from screen derivatives, which differ between the two passes wherever early depth testing removed part of a quad, and a fragment this pass would not keep must not be shaded.
+  clip(impostor_coverage(p, input.uv_a, input.uv_b, input.uv_c, input.weights, input.base_cell, input.upper) - coverage_cutoff);
+
   float2 c0;
   float2 c1;
   float2 c2;
@@ -293,8 +305,6 @@ Policy::Output fragment_main<Policy : shading_policy>(impostor_fragment_input in
   float4 b = sample_cell(p.color_atlas, input.uv_b, c1, input.weights.y);
   float4 c = sample_cell(p.color_atlas, input.uv_c, c2, input.weights.z);
   float4 sum = a + b + c;
-
-  clip(sum.a - coverage_cutoff);
 
   float3 albedo = sum.rgb / sum.a * p.albedo_scale;
 
@@ -368,7 +378,7 @@ impostor_depth_vertex_output depth_vertex_main(vertex_input input) {
 
   // depth_pre_pass uses camera space, the shadow passes their view's light space; cascade_index 0xFFFFFFFF marks the depth pre-pass.
   if (push.cascade_index == 0xFFFFFFFFu) {
-    output.sv_position = mul(frame.projection, mul(frame.view, world_position));
+    output.sv_position = camera_clip_position(frame, world_position);
   } else {
     output.sv_position = mul(shadow_view_projection(frame, push.cascade_index), world_position);
   }

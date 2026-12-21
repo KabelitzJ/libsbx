@@ -254,6 +254,15 @@ auto project_settings_panel::_draw_rendering_tab() -> void {
 
   ImGui::TextDisabled("Skips meshes hidden behind what the camera drew last frame.");
 
+  auto masked_depth_equal = project.masked_depth_equal();
+
+  if (ImGui::Checkbox("Masked Depth Equal", &masked_depth_equal)) {
+    project.set_masked_depth_equal(masked_depth_equal);
+    project.save();
+  }
+
+  ImGui::TextDisabled("Rejects the fragments the depth pre-pass discarded before shading alpha masked materials. Turn off if masked geometry shows holes or flicker.");
+
   ImGui::SeparatorText("Volumetric Fog");
 
   constexpr auto min_volume_size = static_cast<std::int32_t>(sbx::core::project::min_volumetric_fog_volume_size);

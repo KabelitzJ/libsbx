@@ -76,7 +76,7 @@ code_vertex_output vertex_main(vertex_input input) {
   bool use_vertex_color = (frame_data.materials[push.material_index].flags & material_flags::use_vertex_color) != 0u;
   output.color = (use_vertex_color ? v.color : float4(1.0, 1.0, 1.0, 1.0)) * instance.color;
   output.lod_fade = lod_fade_of(instance);
-  output.sv_position = mul(frame_data.projection, mul(frame_data.view, world_position));
+  output.sv_position = camera_clip_position(frame_data, world_position);
 
   return output;
 }
@@ -107,7 +107,7 @@ depth_vertex_output depth_vertex_main(vertex_input input) {
   output.lod_fade = lod_fade_of(instance);
 
   if (push.cascade_index == 0xFFFFFFFFu) {
-    output.sv_position = mul(frame_data.projection, mul(frame_data.view, world_position));
+    output.sv_position = camera_clip_position(frame_data, world_position);
   } else {
     output.sv_position = mul(shadow_view_projection(frame_data, push.cascade_index), world_position);
   }

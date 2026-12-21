@@ -46,7 +46,7 @@ vertex_output vertex_main(vertex_input input) {
   output.uv = vertex.uv0;
   output.uv1 = vertex.uv1;
   output.lod_fade = lod_fade_of(instance);
-  output.sv_position = mul(frame.projection, mul(frame.view, world));
+  output.sv_position = camera_clip_position(frame, world);
 
   return output;
 }

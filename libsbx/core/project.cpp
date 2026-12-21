@@ -113,6 +113,7 @@ auto project::load(const std::filesystem::path& file) -> project {
     result._msaa_samples = rendering_node["msaa_samples"].as<std::uint32_t>(result._msaa_samples);
     result._lod_bias = rendering_node["lod_bias"].as<std::float_t>(result._lod_bias);
     result._occlusion_culling = rendering_node["occlusion_culling"].as<bool>(result._occlusion_culling);
+    result._masked_depth_equal = rendering_node["masked_depth_equal"].as<bool>(result._masked_depth_equal);
 
     if (const auto fog_node = rendering_node["volumetric_fog"]) {
       result.set_volumetric_fog_volume_size(fog_node["volume_size"].as<std::uint32_t>(result._volumetric_fog_volume_size));
@@ -315,6 +316,7 @@ auto project::save(const std::filesystem::path& file) const -> void {
   emitter << YAML::Key << "msaa_samples" << YAML::Value << _msaa_samples;
   emitter << YAML::Key << "lod_bias" << YAML::Value << _lod_bias;
   emitter << YAML::Key << "occlusion_culling" << YAML::Value << _occlusion_culling;
+  emitter << YAML::Key << "masked_depth_equal" << YAML::Value << _masked_depth_equal;
   emitter << YAML::Key << "volumetric_fog" << YAML::Value << YAML::BeginMap;
   emitter << YAML::Key << "volume_size" << YAML::Value << _volumetric_fog_volume_size;
   emitter << YAML::Key << "volume_depth" << YAML::Value << _volumetric_fog_volume_depth;

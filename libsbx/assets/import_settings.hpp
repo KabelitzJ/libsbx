@@ -16,6 +16,7 @@
 #include <libsbx/reflection/enum.hpp>
 
 #include <libsbx/math/uuid.hpp>
+#include <libsbx/math/vector2.hpp>
 
 #include <libsbx/assets/animation_event.hpp>
 #include <libsbx/assets/asset_type.hpp>
@@ -180,6 +181,16 @@ struct mesh_import_options {
    * Mesh levels that would switch farther than this are dropped.
    */
   std::float_t impostor_distance{135.0f};
+
+  /**
+   * @brief The outline of the impostor's quad: a convex polygon in the quad's coordinates, each in [-1, 1], that holds every texel any view shows.
+   *
+   * Drawing the polygon instead of the full square saves shading the empty texels, which are most of an atlas cell.
+   * Fitted from the colour atlas by fit_impostor_hull, which the editor runs when the atlas is picked.
+   * Fewer than 3 points mean the full square.
+   * Applied to loaded meshes directly, so it's left out of import_settings_hash.
+   */
+  std::vector<math::vector2> impostor_hull{};
 
   /** @brief Animation events per clip; applied to the loaded clips directly, so they're left out of import_settings_hash and never force a recook. Only assets_module::set_clip_events changes them. */
   std::vector<animation_clip_events> clip_events{};

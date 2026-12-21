@@ -2,12 +2,15 @@
 // Copyright (c) 2026 Jonas Kabelitz
 #include <libsbx/graphics/pipeline/shader_compiler.hpp>
 
+#include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstring>
 #include <cstdint>
 #include <exception>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include <fmt/format.h>
 
@@ -125,6 +128,67 @@ shader_compiler::shader_compiler() {
 
 shader_compiler::~shader_compiler() {
 
+}
+
+// Slang has no way to ask for the Invariant decoration, and without it Vulkan does not promise that two shaders computing the same clip position produce the same bits.
+// The opaque pass relies on that for a depth test of equal against the depth pre-pass, so every vertex position output is decorated here, on the finished SPIR-V.
+// Handles the position built-in decorated as a variable, and as a struct member (gl_PerVertex style); an output already decorated is left alone.
+static auto mark_position_invariant(std::vector<std::uint32_t>& spirv) -> void {
+  constexpr auto op_decorate = std::uint32_t{71u};
+  constexpr auto op_member_decorate = std::uint32_t{72u};
+  constexpr auto decoration_builtin = std::uint32_t{11u};
+  constexpr auto decoration_invariant = std::uint32_t{18u};
+  constexpr auto builtin_position = std::uint32_t{0u};
+  constexpr auto header_words = std::size_t{5u};
+  constexpr auto no_member = std::uint32_t{0xFFFFFFFFu};
+
+  struct target {
+    std::size_t insert_after;
+    std::uint32_t id;
+    std::uint32_t member;
+  }; // struct target
+
+  auto targets = std::vector<target>{};
+  auto already = std::vector<std::pair<std::uint32_t, std::uint32_t>>{};
+
+  for (auto index = header_words; index < spirv.size();) {
+    const auto word_count = static_cast<std::size_t>(spirv[index] >> 16u);
+    const auto opcode = spirv[index] & 0xFFFFu;
+
+    if (word_count == 0u || index + word_count > spirv.size()) {
+      return;
+    }
+
+    // OpDecorate <target> <decoration> [operands], OpMemberDecorate <struct> <member> <decoration> [operands].
+    if (opcode == op_decorate && word_count >= 3u) {
+      if (spirv[index + 2u] == decoration_builtin && word_count >= 4u && spirv[index + 3u] == builtin_position) {
+        targets.push_back(target{index + word_count, spirv[index + 1u], no_member});
+      } else if (spirv[index + 2u] == decoration_invariant) {
+        already.emplace_back(spirv[index + 1u], no_member);
+      }
+    } else if (opcode == op_member_decorate && word_count >= 4u) {
+      if (spirv[index + 3u] == decoration_builtin && word_count >= 5u && spirv[index + 4u] == builtin_position) {
+        targets.push_back(target{index + word_count, spirv[index + 1u], spirv[index + 2u]});
+      } else if (spirv[index + 3u] == decoration_invariant) {
+        already.emplace_back(spirv[index + 1u], spirv[index + 2u]);
+      }
+    }
+
+    index += word_count;
+  }
+
+  // Back to front, so an insertion never moves a position still to be used.
+  for (auto entry = targets.rbegin(); entry != targets.rend(); ++entry) {
+    if (std::ranges::find(already, std::make_pair(entry->id, entry->member)) != already.end()) {
+      continue;
+    }
+
+    const auto decoration = entry->member != no_member
+      ? std::vector<std::uint32_t>{(4u << 16u) | op_member_decorate, entry->id, entry->member, decoration_invariant}
+      : std::vector<std::uint32_t>{(3u << 16u) | op_decorate, entry->id, decoration_invariant};
+
+    spirv.insert(spirv.begin() + static_cast<std::ptrdiff_t>(entry->insert_after), decoration.begin(), decoration.end());
+  }
 }
 
 // Content hash over every dependency file, entry points, compiler options, target profile, and the
@@ -520,7 +584,7 @@ auto shader_compiler::compile(const std::filesystem::path& path, std::span<const
     dependencies.emplace_back(material_loader);
   }
 
-  const auto key = _cache_key(dependencies, entry_points, options, "spirv_1_5");
+  const auto key = _cache_key(dependencies, entry_points, options, "spirv_1_5+invariant_position");
 
   if (auto cached = _disk_cache.try_load(key, path)) {
     auto results = std::vector<compiled_entry_point>{};
@@ -607,6 +671,8 @@ auto shader_compiler::compile(const std::filesystem::path& path, std::span<const
 
     auto spirv = std::vector<std::uint32_t>(byte_size / sizeof(std::uint32_t));
     std::memcpy(spirv.data(), code->getBufferPointer(), byte_size);
+
+    mark_position_invariant(spirv);
 
     results.push_back(compiled_entry_point{request.stage, request.name, std::move(spirv)});
   }

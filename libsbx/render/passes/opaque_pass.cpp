@@ -14,6 +14,9 @@
 
 #include <vulkan/vulkan.h>
 
+#include <libsbx/core/engine.hpp>
+#include <libsbx/core/project.hpp>
+
 #include <libsbx/graphics/frame_context.hpp>
 #include <libsbx/graphics/devices/swapchain.hpp>
 #include <libsbx/graphics/commands/command_buffer.hpp>
@@ -24,7 +27,7 @@
 
 namespace sbx::render {
 
-auto opaque_pass::_make_pipeline(memory::observer_ptr<const graphics::shader> shader, graphics::cull_mode cull, const std::string& name, graphics::polygon_mode polygon_mode, std::optional<graphics::depth_bias> depth_bias) -> memory::observer_ptr<graphics::graphics_pipeline> {
+auto opaque_pass::_make_pipeline(memory::observer_ptr<const graphics::shader> shader, graphics::cull_mode cull, const std::string& name, graphics::polygon_mode polygon_mode, std::optional<graphics::depth_bias> depth_bias, bool depth_equal) -> memory::observer_ptr<graphics::graphics_pipeline> {
   auto& graphics_module = core::engine::get_module<graphics::graphics_module>();
   auto& pipeline_cache = graphics_module.pipeline_cache();
 
@@ -38,7 +41,7 @@ auto opaque_pass::_make_pipeline(memory::observer_ptr<const graphics::shader> sh
     .depth_bias = depth_bias,
     .depth_test = true,
     .depth_write = false,
-    .depth_compare = graphics::compare_operation::less_or_equal,
+    .depth_compare = depth_equal ? graphics::compare_operation::equal : graphics::compare_operation::less_or_equal,
     .samples = _samples,
     .specialization_constants = {{0u, shadow_pcf_quality}},
     .name = name
@@ -51,6 +54,8 @@ auto opaque_pass::_resolve_custom_pipeline(const material_shader_source& source,
     graphics::shader_compiler::entry_point_request{VK_SHADER_STAGE_FRAGMENT_BIT, "fragment_main", "opaque_shading_policy"}
   };
 
+  const auto use_depth_equal = _masked_depth_equal && source.depth_equal;
+
   return resolve_custom_pipeline(source, entry_points, graphics::graphics_pipeline::create_info{
     .color_formats = {render_pass::hdr_format},
     .depth_format = graphics::format::d32_sfloat,
@@ -58,10 +63,10 @@ auto opaque_pass::_resolve_custom_pipeline(const material_shader_source& source,
     .front_face = graphics::front_face::counter_clockwise,
     .depth_test = true,
     .depth_write = false,
-    .depth_compare = graphics::compare_operation::less_or_equal,
+    .depth_compare = use_depth_equal ? graphics::compare_operation::equal : graphics::compare_operation::less_or_equal,
     .samples = _samples,
     .specialization_constants = {{0u, shadow_pcf_quality}},
-  }, "Mesh Opaque");
+  }, use_depth_equal ? "Mesh Opaque Depth Equal" : "Mesh Opaque");
 }
 
 opaque_pass::opaque_pass(graphics::samples samples)
@@ -93,6 +98,11 @@ opaque_pass::opaque_pass(graphics::samples samples)
   _pipelines[1] = _make_pipeline(pbr_shader, graphics::cull_mode::none, "Mesh Opaque Double-Sided");
   _pipelines[2] = _make_pipeline(unlit_shader, graphics::cull_mode::back, "Mesh Opaque Unlit");
   _pipelines[3] = _make_pipeline(unlit_shader, graphics::cull_mode::none, "Mesh Opaque Unlit Double-Sided");
+
+  _masked_pipelines[0] = _make_pipeline(pbr_shader, graphics::cull_mode::back, "Mesh Opaque Masked", graphics::polygon_mode::fill, std::nullopt, true);
+  _masked_pipelines[1] = _make_pipeline(pbr_shader, graphics::cull_mode::none, "Mesh Opaque Masked Double-Sided", graphics::polygon_mode::fill, std::nullopt, true);
+  _masked_pipelines[2] = _make_pipeline(unlit_shader, graphics::cull_mode::back, "Mesh Opaque Masked Unlit", graphics::polygon_mode::fill, std::nullopt, true);
+  _masked_pipelines[3] = _make_pipeline(unlit_shader, graphics::cull_mode::none, "Mesh Opaque Masked Unlit Double-Sided", graphics::polygon_mode::fill, std::nullopt, true);
 
   const auto wireframe_depth_bias = std::optional{graphics::depth_bias{.constant_factor = -2.0f, .slope_factor = -2.0f}};
 
@@ -147,22 +157,26 @@ auto opaque_pass::execute(render_context& context, std::uint32_t /*group*/) -> v
 
   bind_globals(context);
 
+  _masked_depth_equal = core::engine::has_project() ? core::engine::project().masked_depth_equal() : core::project::default_masked_depth_equal;
+
+  const auto masked_pipelines = _masked_depth_equal ? memory::make_observer<const std::array<memory::observer_ptr<graphics::graphics_pipeline>, 4u>>(_masked_pipelines) : memory::observer_ptr<const std::array<memory::observer_ptr<graphics::graphics_pipeline>, 4u>>{};
+
   const auto resolve_custom_pipeline = [this](const material_shader_source& source, bool is_double_sided) { return _resolve_custom_pipeline(source, is_double_sided); };
 
   // The camera view, then what the occlusion cull found the early depth pass had missed.
-  const auto draw = [&](const std::array<memory::observer_ptr<graphics::graphics_pipeline>, 4u>& pipelines) {
-    submit_draw_commands_indirect(context, context.packet->opaque_commands, pipelines, resolve_custom_pipeline);
+  const auto draw = [&](const std::array<memory::observer_ptr<graphics::graphics_pipeline>, 4u>& pipelines, auto masked) {
+    submit_draw_commands_indirect(context, context.packet->opaque_commands, pipelines, resolve_custom_pipeline, 0xFFFFFFFFu, {}, masked);
 
     if (context.occlusion_enabled) {
-      submit_draw_commands_indirect(context, context.packet->opaque_commands, pipelines, resolve_custom_pipeline, late_camera_view);
+      submit_draw_commands_indirect(context, context.packet->opaque_commands, pipelines, resolve_custom_pipeline, late_camera_view, {}, masked);
     }
   };
 
-  draw(_pipelines);
+  draw(_pipelines, masked_pipelines);
 
   // Overlay: retraces edges on top of the fill, depth-biased to avoid z-fighting.
   if (context.wireframe) {
-    draw(_wireframe_pipelines);
+    draw(_wireframe_pipelines, memory::observer_ptr<const std::array<memory::observer_ptr<graphics::graphics_pipeline>, 4u>>{});
   }
 }
 

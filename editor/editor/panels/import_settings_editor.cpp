@@ -6,11 +6,13 @@
 #include <array>
 #include <cctype>
 #include <cstdint>
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <type_traits>
 #include <utility>
 #include <variant>
+#include <vector>
 
 #include <imgui.h>
 
@@ -18,6 +20,7 @@
 #include <libsbx/core/project.hpp>
 
 #include <libsbx/assets/assets_module.hpp>
+#include <libsbx/assets/impostor_hull.hpp>
 
 #include <libsbx/render/ui/widgets/asset_picker.hpp>
 
@@ -491,7 +494,21 @@ auto import_settings_editor::_draw_mesh(sbx::assets::mesh_import_options& settin
       return false;
     };
 
-    changed |= atlas_picker("Color Atlas", "##impostor_color", settings.impostor_color_atlas, "8 x 8 views of the mesh over its upper hemisphere in a hemi-octahedral layout, albedo in rgb and coverage in alpha. Empty means no impostor.");
+    // The outline of what the views show, so the billboard does not shade the empty texels around it.
+    const auto fit_hull = [&]() {
+      const auto path = settings.impostor_color_atlas != sbx::math::uuid::nil() ? assets_module.path_of(settings.impostor_color_atlas) : std::filesystem::path{};
+
+      // The manifest keeps the path an asset was imported from, which already leads from the working directory; a bare path is under the assets directory.
+      const auto source = path.empty() || std::filesystem::exists(path) ? path : sbx::core::engine::project().assets_directory() / path;
+
+      settings.impostor_hull = path.empty() ? std::vector<sbx::math::vector2>{} : sbx::assets::fit_impostor_hull(source);
+    };
+
+    if (atlas_picker("Color Atlas", "##impostor_color", settings.impostor_color_atlas, "8 x 8 views of the mesh over its upper hemisphere in a hemi-octahedral layout, albedo in rgb and coverage in alpha. Empty means no impostor.")) {
+      changed = true;
+
+      fit_hull();
+    }
 
     if (atlas_picker("Normal Atlas", "##impostor_normal", settings.impostor_normal_atlas, "The same views with the object space normal, octahedral in rg, and a leaf mask in b.")) {
       changed = true;
@@ -506,6 +523,22 @@ auto import_settings_editor::_draw_mesh(sbx::assets::mesh_import_options& settin
           assets_module.reimport(settings.impostor_normal_atlas);
         }
       }
+    }
+
+    ImGui::BeginDisabled(settings.impostor_color_atlas == sbx::math::uuid::nil());
+
+    if (ImGui::Button("Fit Hull")) {
+      fit_hull();
+      changed = true;
+    }
+
+    ImGui::EndDisabled();
+
+    ImGui::SameLine();
+    ImGui::Text("%zu points", settings.impostor_hull.size());
+
+    if (ImGui::IsItemHovered()) {
+      ImGui::SetTooltip("The outline the billboard is drawn with, fitted around every view of the colour atlas. Fewer than 3 points draws the full square. Refit after changing the atlas.");
     }
 
     changed |= ImGui::DragFloat("Centre Height", &settings.impostor_centre_height, 0.01f, 0.0f, 1000.0f, "%.3f m");

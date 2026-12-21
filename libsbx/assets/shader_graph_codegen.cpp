@@ -847,7 +847,7 @@ auto generate_shader_graph_source(const std::string& graph_name, const shader_gr
     "  output.uv = v.uv0;\n"
     "  output.uv1 = v.uv1;\n"
     "  output.lod_fade = lod_fade_of(instance);\n"
-    "  output.sv_position = mul(frame_data.projection, mul(frame_data.view, world_position));\n"
+    "  output.sv_position = camera_clip_position(frame_data, world_position);\n"
     "\n"
     "  return output;\n"
     "}}\n"
@@ -885,7 +885,7 @@ auto generate_shader_graph_source(const std::string& graph_name, const shader_gr
     "\n"
     // depth_pre_pass uses camera space, the shadow passes their shadow view's light-space view-projection; cascade_index 0xFFFFFFFF marks the depth pre-pass.
     "  if (push.cascade_index == 0xFFFFFFFFu) {{\n"
-    "    output.sv_position = mul(frame_data.projection, mul(frame_data.view, world_position));\n"
+    "    output.sv_position = camera_clip_position(frame_data, world_position);\n"
     "  }} else {{\n"
     "    output.sv_position = mul(shadow_view_projection(frame_data, push.cascade_index), world_position);\n"
     "  }}\n"

@@ -163,6 +163,15 @@ public:
     return _impostor_distance;
   }
 
+  /**
+   * @brief The polygon mesh the impostor's billboard draws instead of a full square, built from mesh_import_options::impostor_hull.
+   *
+   * @return The mesh, invalid when the impostor uses the full square.
+   */
+  [[nodiscard]] auto impostor_hull_mesh() const noexcept -> const asset_handle<mesh>& {
+    return _impostor_hull_mesh;
+  }
+
   [[nodiscard]] auto resident_frame() const noexcept -> std::uint64_t {
     return _resident_frame;
   }
@@ -212,6 +221,8 @@ private:
   std::float_t _lod_bias{1.0f};
   material_handle _impostor_material{};
   std::float_t _impostor_distance{135.0f};
+  asset_handle<mesh> _impostor_hull_mesh{};
+  std::vector<math::vector2> _impostor_hull_points{};
   math::uuid _id{math::uuid::nil()};
 
 }; // class mesh

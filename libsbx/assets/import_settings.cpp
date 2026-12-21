@@ -103,6 +103,13 @@ auto decode_import_settings(asset_type type, const YAML::Node& node, const std::
     mesh->impostor_albedo_scale = node["impostor_albedo_scale"].as<std::float_t>(mesh->impostor_albedo_scale);
     mesh->impostor_distance = node["impostor_distance"].as<std::float_t>(mesh->impostor_distance);
 
+    // Flat x, y pairs.
+    if (const auto hull = node["impostor_hull"]; hull && hull.IsSequence()) {
+      for (auto index = std::size_t{0u}; index + 1u < hull.size(); index += 2u) {
+        mesh->impostor_hull.emplace_back(hull[index].as<std::float_t>(0.0f), hull[index + 1u].as<std::float_t>(0.0f));
+      }
+    }
+
     if (const auto clips = node["clip_events"]) {
       for (const auto clip_node : clips) {
         auto clip = animation_clip_events{};
@@ -190,6 +197,18 @@ auto encode_import_settings(const import_settings& settings) -> YAML::Node {
     if (mesh->impostor_albedo_scale != defaults.impostor_albedo_scale) node["impostor_albedo_scale"] = mesh->impostor_albedo_scale;
     if (mesh->impostor_distance != defaults.impostor_distance) node["impostor_distance"] = mesh->impostor_distance;
 
+    if (!mesh->impostor_hull.empty()) {
+      auto hull = YAML::Node{YAML::NodeType::Sequence};
+
+      for (const auto& point : mesh->impostor_hull) {
+        hull.push_back(point.x());
+        hull.push_back(point.y());
+      }
+
+      hull.SetStyle(YAML::EmitterStyle::Flow);
+      node["impostor_hull"] = hull;
+    }
+
     // Written only when there are any, so .meta files and hashes from before events stay as they were.
     if (!mesh->clip_events.empty()) {
       auto clips = YAML::Node{YAML::NodeType::Sequence};
@@ -248,6 +267,7 @@ auto import_settings_hash(const import_settings& settings) -> std::uint64_t {
     mesh->impostor_roughness = mesh_import_options{}.impostor_roughness;
     mesh->impostor_albedo_scale = mesh_import_options{}.impostor_albedo_scale;
     mesh->impostor_distance = mesh_import_options{}.impostor_distance;
+    mesh->impostor_hull.clear();
     mesh->animation_graph = mesh_import_options{}.animation_graph;
   }
 

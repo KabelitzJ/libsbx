@@ -524,6 +524,14 @@ auto scenes_module::late_update() -> void {
   // scene_serializer::sync_prefab_instances. Runs every frame, editor and runtime alike, same as
   // the transform update above.
   scene_serializer::sync_prefab_instances(_scene);
+
+  // A mesh loads in the background, so a renderer read from a scene or prefab may see it before its submeshes exist and be left with no materials, which draws nothing.
+  // Only slots that were never created are filled, so a slot cleared on purpose stays clear.
+  for (auto&& [entity, renderer] : _scene.query<mesh_renderer>().each()) {
+    if (renderer.mesh.is_loaded() && renderer.materials.size() < renderer.mesh->submeshes().size()) {
+      sync_materials_with_mesh(renderer);
+    }
+  }
 }
 
 auto scenes_module::release_instance_buffer(graphics::buffer_handle handle) -> void {

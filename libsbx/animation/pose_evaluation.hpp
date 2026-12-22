@@ -132,14 +132,18 @@ auto blend_child_weights(const assets::animation_motion& motion, const std::vect
  *
  * Touches only its own pose, animator and scratch, so instances evaluate in parallel.
  *
+ * With cull_completely nothing is evaluated once the pose has its matrices.
+ * With cull_update_transforms the state machines, events and root motion run, and the pose is left as it was; an animator with root motion still samples, since the motion comes out of the clips, but skips IK and the matrices.
+ *
  * @param skeleton The skeleton being posed.
  * @param renderer The instance's mesh_renderer, for resolving clip names.
  * @param animator The animator, or null for the bind pose.
  * @param pose Receives joint world and skinning matrices.
  * @param delta_time The time step.
+ * @param culling What to skip: always_animate while a camera sees the instance, the animator's own mode while none does.
  * @param scratch Working storage owned by the calling thread; receives the events fired (node left nil).
  */
-auto evaluate_skeleton_pose(const assets::skeleton& skeleton, const scenes::mesh_renderer& renderer, memory::observer_ptr<scenes::animator> animator, scenes::skeleton_pose& pose, std::float_t delta_time, pose_scratch& scratch) -> void;
+auto evaluate_skeleton_pose(const assets::skeleton& skeleton, const scenes::mesh_renderer& renderer, memory::observer_ptr<scenes::animator> animator, scenes::skeleton_pose& pose, std::float_t delta_time, scenes::animator_culling_mode culling, pose_scratch& scratch) -> void;
 
 /**
  * @brief Evaluates a node animator's layers into its node_translations, node_rotations and node_scales, one entry per node_joints entry.

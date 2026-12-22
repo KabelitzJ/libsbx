@@ -3,6 +3,9 @@
 #ifndef LIBSBX_ANIMATION_ANIMATION_MODULE_HPP_
 #define LIBSBX_ANIMATION_ANIMATION_MODULE_HPP_
 
+#include <array>
+#include <cstdint>
+#include <optional>
 #include <vector>
 
 #include <libsbx/utility/noncopyable.hpp>
@@ -12,6 +15,7 @@
 #include <libsbx/math/matrix4x4.hpp>
 #include <libsbx/math/quaternion.hpp>
 #include <libsbx/math/uuid.hpp>
+#include <libsbx/math/vector4.hpp>
 #include <libsbx/math/vector3.hpp>
 
 #include <libsbx/signals/signal.hpp>
@@ -106,6 +110,52 @@ private:
    */
   auto _bind_clip_library(scenes::animator& animator, const assets::skeleton& skeleton) -> void;
 
+  /**
+   * @brief Gathers what the cameras of this frame see, for deciding which skinned meshes are culled.
+   *
+   * Screen cameras and the editor camera contribute their frustums.
+   * A camera that renders to a texture, or only to an inset, contributes a sphere of its far plane's radius around it, since the size it renders at is not known here.
+   *
+   * @param scene The active scene.
+   */
+  auto _collect_views(scenes::scene& scene) -> void;
+
+  /**
+   * @brief How large a skinned mesh looks in the camera that sees it best.
+   *
+   * A mesh counts as seen when its bounds, padded for limbs the pose moves out of the bind bounds and for shadows cast into view, touch a camera's frustum.
+   *
+   * @param renderer The mesh renderer whose mesh bounds are measured.
+   * @param world The mesh's world matrix.
+   *
+   * @return The share of the view's height the bounds' diameter covers, or nothing if no camera sees it. 1 if there is nothing to tell it by (no cameras, no bounds).
+   */
+  [[nodiscard]] auto _screen_size(const scenes::mesh_renderer& renderer, const math::matrix4x4& world) const -> std::optional<std::float_t>;
+
+  /**
+   * @brief What to skip for one animator this frame: its culling mode while it is unseen or too small, a pose refresh on the frames its reduced rate leaves out, nothing otherwise.
+   *
+   * @param animator The animator.
+   * @param renderer Its mesh renderer.
+   * @param world Its mesh's world matrix.
+   * @param node Its node, which staggers the frames it refreshes on.
+   *
+   * @return always_animate if the pose is to be fully evaluated.
+   */
+  [[nodiscard]] auto _culling_for(const scenes::animator& animator, const scenes::mesh_renderer& renderer, const math::matrix4x4& world, const math::uuid& node) const -> scenes::animator_culling_mode;
+
+  struct view_frustum {
+    std::array<math::vector4, 6u> planes{};
+    math::vector3 position{0.0f, 0.0f, 0.0f};
+    bool orthographic{false};
+    std::float_t half_height_scale{1.0f}; // perspective: tan of half the field of view, so the visible height at a distance is twice the distance times this; orthographic: the half height itself
+  }; // struct view_frustum
+
+  struct view_sphere {
+    math::vector3 center{0.0f, 0.0f, 0.0f};
+    std::float_t radius{0.0f};
+  }; // struct view_sphere
+
   struct skinned_entry {
     math::uuid node{math::uuid::nil()};
     memory::observer_ptr<const scenes::mesh_renderer> renderer{};
@@ -113,7 +163,12 @@ private:
     memory::observer_ptr<scenes::animator> animator{};
     math::matrix4x4 world{math::matrix4x4::identity}; // last frame's, IK's bridge between world-space goals and the mesh
     math::matrix4x4 world_inverse{math::matrix4x4::identity};
+    scenes::animator_culling_mode culling{scenes::animator_culling_mode::always_animate}; // what to skip this frame: always_animate while seen
   }; // struct skinned_entry
+
+  std::vector<view_frustum> _view_frustums{};
+  std::uint64_t _frame{0u};
+  std::vector<view_sphere> _view_spheres{};
 
   std::vector<skinned_entry> _entries{};
 

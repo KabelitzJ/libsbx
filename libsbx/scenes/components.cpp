@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Jonas Kabelitz
 #include <libsbx/scenes/component_registry.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <memory>
@@ -154,6 +155,10 @@ auto write_animator(std::string_view key, ecs::registry& registry, ecs::entity e
   // Written only when changed: the editor finds unsaved changes by comparing a fresh serialization with the file, so scenes saved before these existed must serialize unchanged.
   const auto defaults = animator{};
 
+  if (anim.culling_mode != defaults.culling_mode) component["culling_mode"] = static_cast<std::uint32_t>(anim.culling_mode);
+  if (anim.reduced_rate_screen_size != defaults.reduced_rate_screen_size) component["reduced_rate_screen_size"] = anim.reduced_rate_screen_size;
+  if (anim.reduced_rate_interval != defaults.reduced_rate_interval) component["reduced_rate_interval"] = anim.reduced_rate_interval;
+  if (anim.culled_screen_size != defaults.culled_screen_size) component["culled_screen_size"] = anim.culled_screen_size;
   if (anim.apply_root_motion != defaults.apply_root_motion) component["apply_root_motion"] = anim.apply_root_motion;
   if (anim.root_motion_joint != defaults.root_motion_joint) component["root_motion_joint"] = anim.root_motion_joint;
   if (anim.bake_vertical_root_motion != defaults.bake_vertical_root_motion) component["bake_vertical_root_motion"] = anim.bake_vertical_root_motion;
@@ -200,6 +205,10 @@ auto read_animator(node& target, const YAML::Node& entry, const deserialization_
     anim.set_clip_library(entry["clip_library"].as<math::uuid>());
   }
 
+  if (entry["culling_mode"]) anim.culling_mode = static_cast<animator_culling_mode>(std::min(entry["culling_mode"].as<std::uint32_t>(), 2u));
+  if (entry["reduced_rate_screen_size"]) anim.reduced_rate_screen_size = entry["reduced_rate_screen_size"].as<std::float_t>();
+  if (entry["reduced_rate_interval"]) anim.reduced_rate_interval = entry["reduced_rate_interval"].as<std::uint32_t>();
+  if (entry["culled_screen_size"]) anim.culled_screen_size = entry["culled_screen_size"].as<std::float_t>();
   if (entry["apply_root_motion"]) anim.apply_root_motion = entry["apply_root_motion"].as<bool>();
   if (entry["root_motion_joint"]) anim.root_motion_joint = entry["root_motion_joint"].as<std::string>();
   if (entry["bake_vertical_root_motion"]) anim.bake_vertical_root_motion = entry["bake_vertical_root_motion"].as<bool>();

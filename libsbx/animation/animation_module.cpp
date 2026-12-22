@@ -15,7 +15,11 @@
 
 #include <libsbx/ecs/view.hpp>
 
+#include <libsbx/scenes/view.hpp>
+
+#include <libsbx/math/frustum.hpp>
 #include <libsbx/math/matrix_cast.hpp>
+#include <libsbx/math/volume.hpp>
 #include <libsbx/math/ray.hpp>
 #include <libsbx/math/vector4.hpp>
 
@@ -25,6 +29,112 @@
 #include <libsbx/utility/stats_registry.hpp>
 
 namespace sbx::animation {
+
+auto animation_module::_collect_views(scenes::scene& scene) -> void {
+  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+
+  const auto& scene_view = scenes_module.view();
+
+  _view_frustums.clear();
+  _view_spheres.clear();
+
+  const auto add_frustum = [this](const scenes::camera_data& camera, const math::vector2u& extent) {
+    if (extent.x() == 0u || extent.y() == 0u) {
+      return;
+    }
+
+    const auto aspect = static_cast<std::float_t>(extent.x()) / static_cast<std::float_t>(extent.y());
+    const auto orthographic = camera.projection == scenes::camera_projection::orthographic;
+
+    auto& frustum = _view_frustums.emplace_back();
+
+    frustum.planes = math::extract_frustum_planes(scenes::projection_matrix(camera, aspect) * camera.view);
+    frustum.position = camera.position;
+    frustum.orthographic = orthographic;
+    frustum.half_height_scale = orthographic ? camera.orthographic_size : std::tan(math::to_radians(math::degree{camera.fov_degrees}).value() * 0.5f);
+  };
+
+  if (scene_view.camera_override) {
+    add_frustum(*scene_view.camera_override, scene_view.target_extent);
+  }
+
+  for (auto&& [entity, camera, world] : scene.query<scenes::camera, scenes::world_transform>(ecs::exclude<scenes::inactive>).each()) {
+    // With the editor camera, the scene's cameras draw nowhere but into textures and the inset.
+    if (camera.target.is_valid() || scene_view.camera_override) {
+      _view_spheres.push_back(view_sphere{math::vector3{world.matrix[3]}, camera.far_plane});
+    } else {
+      add_frustum(scenes::make_camera_data(camera, world.matrix, world.inverse), scenes::viewport_pixel_rect(camera.viewport, scene_view.target_extent).extent);
+    }
+  }
+}
+
+auto animation_module::_screen_size(const scenes::mesh_renderer& renderer, const math::matrix4x4& world) const -> std::optional<std::float_t> {
+  if (_view_frustums.empty() && _view_spheres.empty()) {
+    return 1.0f;
+  }
+
+  if (!renderer.mesh.is_valid() || renderer.mesh->bounds().is_empty()) {
+    return 1.0f;
+  }
+
+  // Meters around the bind-pose bounds: a swung arm or a raised weapon leaves them, and a caster just outside the screen still throws its shadow into it.
+  static constexpr auto padding = 3.0f;
+
+  const auto bounds = math::volume::transformed(renderer.mesh->bounds(), world);
+  const auto center = bounds.center();
+  const auto half = bounds.extend().length() * 0.5f;
+  const auto radius = half + padding;
+
+  auto best = std::optional<std::float_t>{};
+
+  for (const auto& view : _view_frustums) {
+    const auto inside = std::ranges::all_of(view.planes, [&](const auto& plane) {
+      return plane.x() * center.x() + plane.y() * center.y() + plane.z() * center.z() + plane.w() >= -radius;
+    });
+
+    if (!inside) {
+      continue;
+    }
+
+    const auto visible_height = view.orthographic ? 2.0f * view.half_height_scale : 2.0f * std::max((center - view.position).length(), 0.01f) * view.half_height_scale;
+    const auto size = 2.0f * half / visible_height;
+
+    best = std::max(best.value_or(0.0f), size);
+  }
+
+  for (const auto& sphere : _view_spheres) {
+    if ((center - sphere.center).length() <= sphere.radius + radius) {
+      best = 1.0f;
+    }
+  }
+
+  return best;
+}
+
+auto animation_module::_culling_for(const scenes::animator& animator, const scenes::mesh_renderer& renderer, const math::matrix4x4& world, const math::uuid& node) const -> scenes::animator_culling_mode {
+  const auto culls = animator.culling_mode != scenes::animator_culling_mode::always_animate;
+  const auto reduces = animator.reduced_rate_screen_size > 0.0f && animator.reduced_rate_interval > 1u;
+
+  if (!culls && !reduces) {
+    return scenes::animator_culling_mode::always_animate;
+  }
+
+  const auto size = _screen_size(renderer, world);
+
+  if (!size) {
+    return animator.culling_mode;
+  }
+
+  if (animator.culled_screen_size > 0.0f && *size < animator.culled_screen_size) {
+    return animator.culling_mode;
+  }
+
+  if (reduces && *size < animator.reduced_rate_screen_size && (_frame + node.value()) % animator.reduced_rate_interval != 0u) {
+    return scenes::animator_culling_mode::cull_update_transforms;
+  }
+
+  return scenes::animator_culling_mode::always_animate;
+}
 
 auto animation_module::post_update() -> void {
   SBX_PROFILE_SCOPE("animation_module::post_update");
@@ -53,6 +163,10 @@ auto animation_module::post_update() -> void {
 
   _entries.clear();
 
+  _collect_views(scene);
+
+  _frame += 1u;
+
   auto needs_ground = false;
 
   for (auto&& [entity, renderer, pose, world, id] : scene.query<scenes::mesh_renderer, scenes::skeleton_pose, scenes::world_transform, scenes::id>(ecs::exclude<scenes::inactive>).each()) {
@@ -68,7 +182,11 @@ auto animation_module::post_update() -> void {
       needs_ground |= std::ranges::any_of(animator->ik_chains, &scenes::animator_ik_chain::foot_placement);
     }
 
-    _entries.push_back(skinned_entry{static_cast<math::uuid>(id), memory::make_observer<const scenes::mesh_renderer>(renderer), memory::make_observer(pose), animator, world.matrix, world.inverse});
+    pose.unseen = animator != nullptr && animator->culling_mode != scenes::animator_culling_mode::always_animate && !_screen_size(renderer, world.matrix);
+
+    const auto culling = animator != nullptr ? _culling_for(*animator, renderer, world.matrix, static_cast<math::uuid>(id)) : scenes::animator_culling_mode::always_animate;
+
+    _entries.push_back(skinned_entry{static_cast<math::uuid>(id), memory::make_observer<const scenes::mesh_renderer>(renderer), memory::make_observer(pose), animator, world.matrix, world.inverse, culling});
   }
 
   // Foot placement probes the physics world from the workers; only while simulating, when the broadphase holds the scene.
@@ -116,7 +234,7 @@ auto animation_module::post_update() -> void {
         scratch.world = entry.world;
         scratch.world_inverse = entry.world_inverse;
 
-        evaluate_skeleton_pose(*entry.pose->skeleton, *entry.renderer, entry.animator, *entry.pose, delta_time, scratch);
+        evaluate_skeleton_pose(*entry.pose->skeleton, *entry.renderer, entry.animator, *entry.pose, delta_time, entry.culling, scratch);
 
         for (auto event = first_event; event < scratch.fired_events.size(); ++event) {
           scratch.fired_events[event].node = entry.node;

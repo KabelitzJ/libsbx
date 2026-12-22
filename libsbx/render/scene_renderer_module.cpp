@@ -1091,7 +1091,7 @@ auto scene_renderer_module::_extract_skinned(scenes::scene& scene, render_packet
   auto skin_scratch_cursor = std::uint32_t{0u};
 
   const auto is_skinnable = [](const scenes::mesh_renderer& renderer, const scenes::skeleton_pose& pose) {
-    return renderer.mesh.is_valid() && pose.skeleton.is_valid() && pose.skinning_matrices.size() == pose.skeleton->joints().size() && renderer.mesh->vertex_count() != 0u && renderer.mesh->has_skin_data();
+    return !pose.unseen && renderer.mesh.is_valid() && pose.skeleton.is_valid() && pose.skinning_matrices.size() == pose.skeleton->joints().size() && renderer.mesh->vertex_count() != 0u && renderer.mesh->has_skin_data();
   };
 
   auto required_joints = std::size_t{0u};

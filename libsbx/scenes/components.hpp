@@ -379,10 +379,29 @@ struct animator_ik_chain {
   std::array<std::int32_t, 3u> joints{-1, -1, -1}; // root, middle, end; -1 until resolved, -2 when missing
 }; // struct animator_ik_chain
 
+/** @brief What an animator keeps doing while no camera sees its mesh. */
+enum class [[=reflection::named]] animator_culling_mode : std::uint8_t {
+  always_animate, // everything runs, seen or not
+  cull_update_transforms, // the state machine, events and root motion keep running, but the pose is not sampled and the skinning matrices stay as they were
+  cull_completely // nothing runs: the animation is frozen, and picks up where it stopped when the mesh is seen again
+}; // enum class animator_culling_mode
+
 struct animator {
   assets::animation_graph_handle graph{};
   std::vector<std::pair<std::string, assets::animation_parameter_value>> parameters{}; // small N -> linear scan, same convention as static_vector-sized data elsewhere in the engine
   bool playing{true};
+
+  /** @brief What to skip while no camera sees the mesh; only skinned mesh animators are culled. A mesh counts as seen when its bounds, padded by a few metres for limbs and shadows cast into view, touch the frustum of any camera. */
+  animator_culling_mode culling_mode{animator_culling_mode::always_animate};
+
+  /** @brief Below this share of the view's height, 0 to 1, that the mesh's bounds cover in the best camera, the pose is only refreshed every reduced_rate_interval frames and looks choppy; the state machine still runs every frame. 0 turns it off. */
+  [[=reflection::range(0.0f, 1.0f)]] std::float_t reduced_rate_screen_size{0.0f};
+
+  /** @brief With reduced_rate_screen_size, how many frames pass between pose refreshes; instances are staggered so they do not all refresh on the same frame. */
+  std::uint32_t reduced_rate_interval{3u};
+
+  /** @brief Below this share of the view's height the mesh counts as unseen, so culling_mode applies. 0 turns it off. */
+  [[=reflection::range(0.0f, 1.0f)]] std::float_t culled_screen_size{0.0f};
 
   /** @brief Fraction of a cycle, 0 to 1, that each layer's first state starts in, so a squad of identical soldiers does not idle in step. Applied when the layers are created; use animator.set_normalized_time to move a running layer. */
   [[=reflection::range(0.0f, 1.0f)]] std::float_t cycle_offset{0.0f};
@@ -552,6 +571,9 @@ struct skeleton_pose {
   assets::skeleton_handle skeleton{};
   std::vector<math::matrix4x4> joint_world_matrices{};
   std::vector<math::matrix4x4> skinning_matrices{};
+
+  /** @brief Set by the animation module each frame, runtime only: no camera sees the mesh and its animator culls, so the renderer neither skins nor draws it. Shadows it would cast into view are lost. */
+  [[=reflection::skip]] bool unseen{false};
 }; // struct skeleton_pose
 
 /**

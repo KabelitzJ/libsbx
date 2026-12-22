@@ -1376,9 +1376,23 @@ auto apply_ik(scenes::animator& animator, const std::vector<assets::skeleton::jo
   }
 }
 
-auto evaluate_skeleton_pose(const assets::skeleton& skeleton, const scenes::mesh_renderer& renderer, memory::observer_ptr<scenes::animator> animator, scenes::skeleton_pose& pose, std::float_t delta_time, pose_scratch& scratch) -> void {
+auto evaluate_skeleton_pose(const assets::skeleton& skeleton, const scenes::mesh_renderer& renderer, memory::observer_ptr<scenes::animator> animator, scenes::skeleton_pose& pose, std::float_t delta_time, scenes::animator_culling_mode culling, pose_scratch& scratch) -> void {
   const auto& joints = skeleton.joints();
   const auto joint_count = joints.size();
+
+  // A pose that was never computed has no matrices to keep, so it is built once whatever the mode.
+  const auto has_pose = pose.joint_world_matrices.size() == joint_count && pose.skinning_matrices.size() == joint_count;
+  const auto frozen = has_pose && culling == scenes::animator_culling_mode::cull_completely;
+  const auto keep_pose = has_pose && culling == scenes::animator_culling_mode::cull_update_transforms;
+
+  if (frozen) {
+    if (animator != nullptr) {
+      animator->root_motion_delta_position = math::vector3{0.0f, 0.0f, 0.0f};
+      animator->root_motion_delta_rotation = math::quaternion::identity;
+    }
+
+    return;
+  }
 
   pose.joint_world_matrices.resize(joint_count);
   pose.skinning_matrices.resize(joint_count);
@@ -1404,6 +1418,16 @@ auto evaluate_skeleton_pose(const assets::skeleton& skeleton, const scenes::mesh
     prepare_root_motion(*animator, joints, scratch.root_motion);
 
     advance_animator_state(clip_sources{renderer.mesh.is_valid() ? std::span<const assets::animation_clip_handle>{renderer.mesh->animation_clips()} : std::span<const assets::animation_clip_handle>{}, animator->library_ready ? std::span<const assets::animation_clip_handle>{animator->library_clips} : std::span<const assets::animation_clip_handle>{}}, *graph, *animator, delta_time, scratch);
+  }
+
+  // Nothing reads the sampled pose of an animator without root motion while the pose is kept, so it is not sampled.
+  if (keep_pose && (animator == nullptr || !animator->apply_root_motion)) {
+    if (animator != nullptr) {
+      animator->root_motion_delta_position = math::vector3{0.0f, 0.0f, 0.0f};
+      animator->root_motion_delta_rotation = math::quaternion::identity;
+    }
+
+    return;
   }
 
   if (graph == nullptr || animator->layers.empty()) {
@@ -1434,6 +1458,10 @@ auto evaluate_skeleton_pose(const assets::skeleton& skeleton, const scenes::mesh
       animator->root_motion_delta_position = math::vector3{0.0f, 0.0f, 0.0f};
       animator->root_motion_delta_rotation = math::quaternion::identity;
     }
+  }
+
+  if (keep_pose) {
+    return;
   }
 
   if (animator != nullptr && graph != nullptr) {

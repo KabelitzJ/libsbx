@@ -866,6 +866,44 @@ auto draw_animator_section(editor_state& state, sbx::scenes::scene& target, sbx:
   }
 
   {
+    static constexpr auto culling_labels = std::array<const char*, 3u>{"Always Animate", "Cull Update Transforms", "Cull Completely"};
+
+    const auto before = anim;
+    auto culling_index = static_cast<int>(anim.culling_mode);
+
+    if (ImGui::Combo("Culling Mode", &culling_index, culling_labels.data(), static_cast<int>(culling_labels.size()))) {
+      anim.culling_mode = static_cast<sbx::scenes::animator_culling_mode>(culling_index);
+      state.push_command(target, std::make_unique<modify_component_command<sbx::scenes::animator>>(node.id(), before, anim, "Edit Animator"));
+    }
+
+    if (ImGui::IsItemHovered()) {
+      ImGui::SetTooltip("What to skip while no camera sees the mesh. Cull Update Transforms keeps the state machine, events and root motion running but skips posing the skeleton. Cull Completely freezes the animation until the mesh is seen again.");
+    }
+
+    ImGui::SliderFloat("Reduced Rate Below", &anim.reduced_rate_screen_size, 0.0f, 0.5f, "%.3f");
+    bracket_edit(state, target, node, anim, pending, "Edit Animator");
+
+    if (ImGui::IsItemHovered()) {
+      ImGui::SetTooltip("Below this share of the view's height the pose only refreshes every few frames and looks choppy. 0 turns it off.");
+    }
+
+    auto interval = static_cast<int>(anim.reduced_rate_interval);
+
+    if (ImGui::SliderInt("Reduced Rate Interval", &interval, 2, 10)) {
+      anim.reduced_rate_interval = static_cast<std::uint32_t>(interval);
+    }
+
+    bracket_edit(state, target, node, anim, pending, "Edit Animator");
+
+    ImGui::SliderFloat("Cull Below", &anim.culled_screen_size, 0.0f, 0.5f, "%.3f");
+    bracket_edit(state, target, node, anim, pending, "Edit Animator");
+
+    if (ImGui::IsItemHovered()) {
+      ImGui::SetTooltip("Below this share of the view's height the mesh counts as unseen, so the culling mode applies. 0 turns it off.");
+    }
+  }
+
+  {
     const auto before = anim;
 
     if (ImGui::Checkbox("Apply Root Motion", &anim.apply_root_motion)) {

@@ -83,6 +83,8 @@ namespace Sbx.Core
     internal static delegate* unmanaged<ulong, Vector3*, void> Rigidbody_AddTorque;
 
     internal static delegate* unmanaged<Utf8View, ulong> Node_FindByName;
+    internal static delegate* unmanaged<ulong, Utf8View, ulong> Node_FindChild;
+    internal static delegate* unmanaged<ulong, bool, void> Node_SetSubtreeActive;
     internal static delegate* unmanaged<Utf8View, ulong> Node_Create;
     internal static delegate* unmanaged<Utf8View, ulong, ulong> Node_InstantiatePrefab;
     internal static delegate* unmanaged<ulong, void> Node_Destroy;
@@ -276,6 +278,7 @@ namespace Sbx.Core
     internal static delegate* unmanaged<ulong, Vector3*, bool> NavAgent_SetDestination;
     internal static delegate* unmanaged<ulong, byte> NavAgent_GetState;
     internal static delegate* unmanaged<ulong, Vector3*, void> NavAgent_GetVelocity;
+    internal static delegate* unmanaged<ulong, Vector3*, void> NavAgent_SetVelocity;
     internal static delegate* unmanaged<ulong, float*, void> NavAgent_GetRemainingDistance;
     internal static delegate* unmanaged<ulong, float*, void> NavAgent_GetRadius;
     internal static delegate* unmanaged<ulong, float, void> NavAgent_SetRadius;

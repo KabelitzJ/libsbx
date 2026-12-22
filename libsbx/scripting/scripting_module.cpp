@@ -125,6 +125,8 @@ scripting_module::scripting_module() {
   register_internal_call<"Rigidbody_AddTorque", &interop::rigidbody_add_torque>(_core_assembly, "Sbx.Core.InternalCalls");
 
   register_internal_call<"Node_FindByName", &interop::node_find_by_name>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"Node_FindChild", &interop::node_find_child>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"Node_SetSubtreeActive", &interop::node_set_subtree_active>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Node_Create", &interop::node_create>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Node_InstantiatePrefab", &interop::node_instantiate_prefab>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Node_Destroy", &interop::node_destroy>(_core_assembly, "Sbx.Core.InternalCalls");
@@ -313,6 +315,7 @@ scripting_module::scripting_module() {
   register_internal_call<"NavAgent_SetDestination", &interop::nav_agent_set_destination>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"NavAgent_GetState", &interop::nav_agent_get_state>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"NavAgent_GetVelocity", &interop::nav_agent_get_velocity>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"NavAgent_SetVelocity", &interop::nav_agent_set_velocity>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"NavAgent_GetRemainingDistance", &interop::nav_agent_get_remaining_distance>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"NavAgent_GetRadius", &interop::nav_agent_get_radius>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"NavAgent_SetRadius", &interop::nav_agent_set_radius>(_core_assembly, "Sbx.Core.InternalCalls");

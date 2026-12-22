@@ -82,7 +82,10 @@ namespace Sbx.Core.Physics
       get { unsafe { return (NavAgentState)InternalCalls.NavAgent_GetState(UUID); } }
     }
 
-    /// <summary>Current velocity in world units per second.</summary>
+    /// <summary>
+    /// Current velocity in world units per second.
+    /// Setting it gives an agent at rest a heading: with a turn limit it can then only swing away from that heading instead of setting off in any direction.
+    /// </summary>
     public Vector3 Velocity
     {
       get
@@ -91,6 +94,7 @@ namespace Sbx.Core.Physics
         unsafe { InternalCalls.NavAgent_GetVelocity(UUID, &velocity); }
         return velocity;
       }
+      set { unsafe { InternalCalls.NavAgent_SetVelocity(UUID, &value); } }
     }
 
     /// <summary>Straight-line distance from the agent's current position to its current destination.</summary>

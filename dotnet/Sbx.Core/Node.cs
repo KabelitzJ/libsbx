@@ -236,6 +236,25 @@ namespace Sbx.Core
       return Get(uuid);
     }
 
+    /// <summary>
+    /// Finds a node below this one by name, searching its children, their children and so on, depth first.
+    /// Use it to reach a part of an instantiated prefab, such as a socket or a model piece.
+    /// </summary>
+    /// <param name="name">The exact name.</param>
+    /// <returns>The first node with that name below this one, or null if there is none.</returns>
+    public Node? FindChild(string name)
+    {
+      ulong uuid;
+
+      unsafe
+      {
+        var nameUtf8 = new Utf8Arg(name, stackalloc byte[Utf8Arg.StackSize]);
+        uuid = InternalCalls.Node_FindChild(_uuid, nameUtf8.View);
+      }
+
+      return Get(uuid);
+    }
+
     /// <summary>Creates an empty node in the active scene.</summary>
     /// <param name="name">The node's name.</param>
     /// <returns>The new node.</returns>
@@ -277,6 +296,16 @@ namespace Sbx.Core
     public void SetActive(bool active)
     {
       unsafe { InternalCalls.Node_SetActive(_uuid, active); }
+    }
+
+    /// <summary>
+    /// Activates or deactivates this node and every node below it, which hides or shows a whole model.
+    /// A child that was inactive on its own becomes active again when the subtree is activated.
+    /// </summary>
+    /// <param name="active">False to deactivate.</param>
+    public void SetSubtreeActive(bool active)
+    {
+      unsafe { InternalCalls.Node_SetSubtreeActive(_uuid, active); }
     }
 
     /// <summary>Whether this node itself is active. Does not look at its parents.</summary>

@@ -998,6 +998,45 @@ auto interop::rigidbody_add_torque(std::uint64_t uuid, math::vector3* torque) ->
   component->torque_accumulator += *torque;
 }
 
+/**
+ * @brief Searches the descendants of a node depth first for one with a name.
+ *
+ * @param scene The scene the nodes belong to.
+ * @param parent The node whose descendants are searched.
+ * @param name The exact name.
+ *
+ * @return The first match, or an invalid node if there is none.
+ */
+static auto find_descendant(scenes::scene& scene, scenes::node parent, const utility::hashed_string& name) -> scenes::node {
+  for (const auto entity : parent.get_component<scenes::relationship>().children) {
+    auto child = scene.node_of(entity);
+
+    if (child.name() == name) {
+      return child;
+    }
+
+    if (auto found = find_descendant(scene, child, name); found.is_valid()) {
+      return found;
+    }
+  }
+
+  return scenes::node{};
+}
+
+auto interop::node_find_child(std::uint64_t uuid, managed::utf8_view name) -> std::uint64_t {
+  auto& scene = core::engine::get_module<scenes::scenes_module>().active_scene();
+
+  auto parent = scene.find(math::uuid::from_value(uuid));
+
+  if (!parent.is_valid()) {
+    return 0u;
+  }
+
+  const auto found = find_descendant(scene, parent, utility::hashed_string{name.str()});
+
+  return found.is_valid() ? found.id().value() : 0u;
+}
+
 auto interop::node_find_by_name(managed::utf8_view name) -> std::uint64_t {
   auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
 
@@ -1106,6 +1145,35 @@ auto interop::node_set_active(std::uint64_t uuid, managed::bool32 active) -> voi
   }
 
   node.set_active(active);
+}
+
+/**
+ * @brief Sets the active state of a node and of every node below it.
+ *
+ * @param scene The scene the nodes belong to.
+ * @param node The node to start at.
+ * @param active The state to set.
+ */
+static auto set_subtree_active(scenes::scene& scene, scenes::node node, bool active) -> void {
+  node.set_active(active);
+
+  for (const auto entity : node.get_component<scenes::relationship>().children) {
+    set_subtree_active(scene, scene.node_of(entity), active);
+  }
+}
+
+auto interop::node_set_subtree_active(std::uint64_t uuid, managed::bool32 active) -> void {
+  auto& scene = core::engine::get_module<scenes::scenes_module>().active_scene();
+
+  auto node = scene.find(math::uuid::from_value(uuid));
+
+  if (!node.is_valid()) {
+    utility::logger<"scripting">::error("Attempting to set the subtree active of invalid node");
+
+    return;
+  }
+
+  set_subtree_active(scene, node, active);
 }
 
 auto interop::node_get_is_active(std::uint64_t uuid) -> managed::bool32 {

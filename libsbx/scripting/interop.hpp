@@ -440,6 +440,10 @@ struct interop {
 
   static auto node_find_by_name(managed::utf8_view name) -> std::uint64_t;
 
+  static auto node_set_subtree_active(std::uint64_t uuid, managed::bool32 active) -> void;
+
+  static auto node_find_child(std::uint64_t uuid, managed::utf8_view name) -> std::uint64_t;
+
   static auto node_create(managed::utf8_view name) -> std::uint64_t;
 
   /**
@@ -934,6 +938,8 @@ struct interop {
   static auto nav_agent_get_state(std::uint64_t uuid) -> std::uint8_t;
 
   static auto nav_agent_get_velocity(std::uint64_t uuid, math::vector3* out_velocity) -> void;
+
+  static auto nav_agent_set_velocity(std::uint64_t uuid, const math::vector3* velocity) -> void;
 
   static auto nav_agent_get_remaining_distance(std::uint64_t uuid, std::float_t* out_distance) -> void;
 

@@ -431,6 +431,14 @@ auto interop::nav_agent_get_velocity(std::uint64_t uuid, math::vector3* out_velo
   *out_velocity = component->velocity;
 }
 
+auto interop::nav_agent_set_velocity(std::uint64_t uuid, const math::vector3* velocity) -> void {
+  auto component = find_component<physics::nav_agent>(uuid, "Attempting to set nav_agent velocity");
+
+  if (component && velocity) {
+    component->velocity = *velocity;
+  }
+}
+
 auto interop::nav_agent_get_remaining_distance(std::uint64_t uuid, std::float_t* out_distance) -> void {
   auto component = find_component<physics::nav_agent>(uuid, "Attempting to get nav_agent remaining distance");
 

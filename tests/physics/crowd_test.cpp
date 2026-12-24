@@ -303,6 +303,17 @@ TEST(crowd_test, the_turn_radius_limits_the_turn_rate_by_speed) {
   EXPECT_FLOAT_EQ(physics::effective_turn_rate(0.0f, 10.0f, 0.0f), physics::min_turn_radius_speed / 10.0f);
 }
 
+TEST(crowd_test, a_turn_limited_agent_slows_down_for_a_point_inside_its_turning_circle) {
+  const auto heading = math::vector3{0.0f, 0.0f, 6.0f};
+
+  EXPECT_FLOAT_EQ(physics::turn_limited_speed(heading, math::vector3{0.0f, 0.0f, 20.0f}, 1.2f, 5.0f, 6.0f), 6.0f);
+  EXPECT_FLOAT_EQ(physics::turn_limited_speed(heading, math::vector3{3.0f, 0.0f, 0.0f}, 0.0f, 0.0f, 6.0f), 6.0f);
+  EXPECT_FLOAT_EQ(physics::turn_limited_speed(math::vector3::zero, math::vector3{3.0f, 0.0f, 0.0f}, 1.2f, 5.0f, 6.0f), 6.0f);
+  EXPECT_LE(physics::turn_limited_speed(heading, math::vector3{3.0f, 0.0f, 0.0f}, 0.0f, 5.0f, 6.0f), physics::min_turn_radius_speed);
+  EXPECT_LE(physics::turn_limited_speed(heading, math::vector3{0.0f, 0.0f, -4.0f}, 0.0f, 5.0f, 6.0f), physics::min_turn_radius_speed);
+  EXPECT_FLOAT_EQ(physics::turn_limited_speed(heading, math::vector3{3.0f, 0.0f, 0.0f}, 1.0f, 0.0f, 6.0f), 1.5f);
+}
+
 TEST(crowd_test, cohesion_slows_only_an_agent_that_is_ahead_of_its_group) {
   EXPECT_FLOAT_EQ(physics::cohesion_speed_scale(5.0f, 6.0f, 1.0f, true), 1.0f);
   EXPECT_FLOAT_EQ(physics::cohesion_speed_scale(9.0f, 6.0f, 0.0f, true), 1.0f);

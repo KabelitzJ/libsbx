@@ -39,6 +39,23 @@ inline constexpr auto min_turn_radius_speed = 0.5f;
 [[nodiscard]] auto effective_turn_rate(std::float_t max_turn_rate, std::float_t min_turn_radius, std::float_t speed) noexcept -> std::float_t;
 
 /**
+ * @brief The fastest an agent with turning limits may drive and still reach a point, so that a point inside its turning circle makes it slow down instead of circling the point forever.
+ *
+ * The agent needs an arc that leaves along its current heading and passes through the point.
+ * Below min_turn_radius_speed the radius shrinks with the speed, so slowing down always gets the agent there.
+ * A point behind the agent is treated like one at its side, which asks for a turn as wide as half the distance.
+ *
+ * @param velocity The current velocity, whose direction is the heading. Almost at rest the agent may head anywhere, so there is no limit.
+ * @param to_target From the agent to the point it steers toward. Only x and z are used.
+ * @param max_turn_rate Largest heading change in radians per second, 0 or less for none.
+ * @param min_turn_radius Tightest turn in meters at speed, 0 or less for none.
+ * @param max_speed The speed in meters per second the agent would drive without the limit.
+ *
+ * @return max_speed, or less if the agent could not make the turn at that speed.
+ */
+[[nodiscard]] auto turn_limited_speed(const math::vector3& velocity, const math::vector3& to_target, std::float_t max_turn_rate, std::float_t min_turn_radius, std::float_t max_speed) noexcept -> std::float_t;
+
+/**
  * @brief Turns a wanted velocity so that its heading differs from the current heading by at most a turn rate times a time step.
  *
  * An agent that is almost at rest can head in any direction, so a vehicle may pick its first heading freely.

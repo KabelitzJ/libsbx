@@ -678,7 +678,8 @@ auto search_tile_for_nearest_poly(const navmesh& mesh, const nav_tile& tile, std
   const auto center_x = std::clamp(static_cast<std::int32_t>(std::floor((point.x() - tile.lookup_origin_x) / cell_size)), 0, tile.lookup_cells_x - 1);
   const auto center_z = std::clamp(static_cast<std::int32_t>(std::floor((point.z() - tile.lookup_origin_z) / cell_size)), 0, tile.lookup_cells_z - 1);
 
-  const auto max_ring = std::max(tile.lookup_cells_x, tile.lookup_cells_z);
+  // Past this ring every cell of the tile has been visited, so a far point does not walk rings of empty cells outside the grid.
+  const auto max_ring = std::max({center_x, tile.lookup_cells_x - 1 - center_x, center_z, tile.lookup_cells_z - 1 - center_z});
 
   const auto visit_cell = [&](std::int32_t x, std::int32_t z) {
     if (x < 0 || x >= tile.lookup_cells_x || z < 0 || z >= tile.lookup_cells_z) {
@@ -702,7 +703,10 @@ auto search_tile_for_nearest_poly(const navmesh& mesh, const nav_tile& tile, std
   for (auto ring = std::int32_t{0}; ring <= max_ring; ++ring) {
     for (auto dz = -ring; dz <= ring; ++dz) {
       if (std::abs(dz) == ring) {
-        for (auto x = center_x - ring; x <= center_x + ring; ++x) {
+        const auto first_x = std::max(center_x - ring, 0);
+        const auto last_x = std::min(center_x + ring, tile.lookup_cells_x - 1);
+
+        for (auto x = first_x; x <= last_x; ++x) {
           visit_cell(x, center_z + dz);
         }
       } else {
@@ -723,26 +727,31 @@ auto search_tile_for_nearest_poly(const navmesh& mesh, const nav_tile& tile, std
   auto best_reference = null_poly_reference;
   auto best_distance = std::numeric_limits<std::float_t>::max();
 
-  for (auto tile_index = std::uint32_t{0}; tile_index < mesh.tiles.size(); ++tile_index) {
-    const auto& tile = mesh.tiles[tile_index];
+  // Tiles under the point go first, so the distance they find prunes every other tile; a far tile searched first would scan its whole grid.
+  // A tile exactly as far as the best polygon is still searched, so a tie goes to the lower reference whatever order the tiles come in.
+  for (const auto under_point : {true, false}) {
+    for (auto tile_index = std::uint32_t{0}; tile_index < mesh.tiles.size(); ++tile_index) {
+      const auto& tile = mesh.tiles[tile_index];
 
-    if (tile.lookup_cells_x == 0 || tile.lookup_cells_z == 0) {
-      continue;
+      if (tile.lookup_cells_x == 0 || tile.lookup_cells_z == 0) {
+        continue;
+      }
+
+      const auto min_x = tile.lookup_origin_x;
+      const auto min_z = tile.lookup_origin_z;
+      const auto max_x = min_x + static_cast<std::float_t>(tile.lookup_cells_x) * tile.lookup_cell_size;
+      const auto max_z = min_z + static_cast<std::float_t>(tile.lookup_cells_z) * tile.lookup_cell_size;
+
+      const auto dx = std::max({min_x - point.x(), 0.0f, point.x() - max_x});
+      const auto dz = std::max({min_z - point.z(), 0.0f, point.z() - max_z});
+      const auto tile_distance = dx * dx + dz * dz;
+
+      if ((tile_distance == 0.0f) != under_point || tile_distance > best_distance) {
+        continue;
+      }
+
+      search_tile_for_nearest_poly(mesh, tile, tile_index, point, best_distance, best_reference);
     }
-
-    const auto min_x = tile.lookup_origin_x;
-    const auto min_z = tile.lookup_origin_z;
-    const auto max_x = min_x + static_cast<std::float_t>(tile.lookup_cells_x) * tile.lookup_cell_size;
-    const auto max_z = min_z + static_cast<std::float_t>(tile.lookup_cells_z) * tile.lookup_cell_size;
-
-    const auto dx = std::max({min_x - point.x(), 0.0f, point.x() - max_x});
-    const auto dz = std::max({min_z - point.z(), 0.0f, point.z() - max_z});
-
-    if (dx * dx + dz * dz >= best_distance) {
-      continue;
-    }
-
-    search_tile_for_nearest_poly(mesh, tile, tile_index, point, best_distance, best_reference);
   }
 
   return best_reference;

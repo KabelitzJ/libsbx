@@ -529,7 +529,11 @@ auto crowd::update(scenes::scene& scene, std::span<const navmesh> meshes, std::f
         }
       }
 
-      state.steering_velocity = desired_direction * (max_speed * speed_scale * cohesion_scale);
+      constexpr auto degrees_to_radians = 0.01745329252f;
+
+      const auto cruise_speed = max_speed * speed_scale * cohesion_scale;
+
+      state.steering_velocity = desired_direction * turn_limited_speed(agent.velocity, to_corner, agent.max_turn_rate * degrees_to_radians, agent.min_turn_radius, cruise_speed);
 
       if (agent.obstacle_avoidance_enabled || agent.separation_enabled) {
         const auto boundary_update_threshold = agent.collision_query_range * 0.25f;

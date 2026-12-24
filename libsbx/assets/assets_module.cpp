@@ -668,8 +668,28 @@ auto generated_node_id(const math::uuid& model, std::size_t index) -> math::uuid
   return math::uuid::from_value(x == 0ull ? 1ull : x);
 }
 
-// Stored as the name of a model's parts-group id; a model synced under an older value is synced again, so a change to what sync writes reaches existing projects.
+// Part of the name of a model's parts-group id; a model synced under an older value is synced again, so a change to what sync writes reaches existing projects.
 inline constexpr auto model_sync_version = std::string_view{"3"};
+
+/**
+ * @brief The record a synced model is stored under: the sync version and the write time of the model file.
+ *
+ * A model replaced while the editor was closed has a newer write time than its record, so the next start syncs its prefab again.
+ *
+ * @param source The model file.
+ *
+ * @return The sync version followed by the write time, or the sync version alone when the write time cannot be read.
+ */
+auto model_sync_key(const std::filesystem::path& source) -> std::string {
+  auto error = std::error_code{};
+  const auto written = std::filesystem::last_write_time(source, error);
+
+  if (error) {
+    return std::string{model_sync_version};
+  }
+
+  return std::string{model_sync_version} + "@" + std::to_string(written.time_since_epoch().count());
+}
 
 auto is_gltf_file(const std::filesystem::path& path) -> bool {
   auto extension = path.extension().string();
@@ -713,7 +733,7 @@ auto assets_module::sync_model_prefab(const math::uuid& model) -> math::uuid {
   }
 
   // Registered even for a model that turns out to be one mesh: that is what records it as synced.
-  _manifest.register_derived(asset_cooker::derive_model_parts_uuid(model), model, std::string{model_sync_version});
+  _manifest.register_derived(asset_cooker::derive_model_parts_uuid(model), model, model_sync_key(source));
 
   // A coarser level of another model has no prefab of its own.
   if (asset_cooker::is_lod_source(source, *options)) {
@@ -895,7 +915,7 @@ auto assets_module::sync_model_prefab(const math::uuid& model) -> math::uuid {
 
 auto assets_module::sync_model_prefabs() -> void {
   for (const auto& [id, relative] : _manifest.entries_of(asset_type::mesh)) {
-    if (_manifest.derived_name_of(asset_cooker::derive_model_parts_uuid(id)) != model_sync_version) {
+    if (_manifest.derived_name_of(asset_cooker::derive_model_parts_uuid(id)) != model_sync_key(_manifest.path_of(id))) {
       sync_model_prefab(id);
     }
   }

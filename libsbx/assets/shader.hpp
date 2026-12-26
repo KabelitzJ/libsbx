@@ -61,16 +61,6 @@ public:
     return _has_depth_entry_points;
   }
 
-  /**
-   * @brief Whether its depth entry points discard exactly the fragments its color stage would, from the same vertex positions.
-   *
-   * Only then may the opaque pass draw it with a depth test of equal and no color alpha test.
-   * Only the engine's own shaders say yes.
-   */
-  [[nodiscard]] auto depth_clips_like_color() const noexcept -> bool {
-    return _depth_clips_like_color;
-  }
-
   /** @brief The material inputs declared by its `properties` struct, in declaration order. Main thread only: rewritten on reload. */
   [[nodiscard]] auto properties() const noexcept -> const std::vector<shader_property>& {
     return _properties;
@@ -105,7 +95,6 @@ private:
   std::filesystem::path _path{};
   shader_kind _kind{shader_kind::library};
   bool _has_depth_entry_points{false};
-  bool _depth_clips_like_color{false};
   std::vector<shader_property> _properties{};
   std::atomic<std::shared_ptr<const std::string>> _material_loader{};
   std::string _error{};

@@ -41,7 +41,12 @@ auto shader_source_of(const assets::material& material) -> std::optional<materia
   }
 
   if (const auto* code = std::get_if<assets::shader_handle>(&material.shader()); code != nullptr && code->is_valid() && code->is_loaded() && (*code)->kind() == assets::shader_kind::surface) {
-    return material_shader_source{(*code)->path().generic_string(), (*code)->generation(), (*code)->has_depth_entry_points(), (*code)->material_loader(), (*code)->has_depth_entry_points() && (*code)->depth_clips_like_color()};
+    auto source = material_shader_source{(*code)->path().generic_string(), (*code)->generation(), (*code)->has_depth_entry_points(), (*code)->material_loader()};
+
+    // A masked material's own depth stages have to match its color stages; without them the built-in depth pipeline draws it, whose positions and clipping may differ.
+    source.depth_equal = source.has_depth_entry_points && material.alpha() == assets::alpha_mode::mask;
+
+    return source;
   }
 
   return std::nullopt;

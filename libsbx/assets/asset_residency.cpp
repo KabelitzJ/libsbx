@@ -1869,9 +1869,6 @@ auto asset_residency::_impostor_shader() -> shader_handle {
 
     _apply_shader_reflection(*record, reflect_shader(record->_path));
 
-    // Its depth stages clip on the same coverage as its color stage, from the same placement.
-    record->_depth_clips_like_color = true;
-
     _impostor_shader_record = std::move(record);
   }
 
@@ -1974,6 +1971,7 @@ auto asset_residency::_apply_impostor(mesh& record, const mesh_import_options* o
   info.flip_back_face_normals = false;
   info.specular_strength = 0.0f;
   info.shader = _impostor_shader();
+  info.alpha = alpha_mode::mask; // its shader cuts out the outline, in the depth and color stages alike
   info.generic_textures[0] = load_texture(options->impostor_color_atlas, graphics::format::r8g8b8a8_srgb);
   info.generic_textures[1] = load_texture(options->impostor_normal_atlas, graphics::format::r8g8b8a8_unorm);
 

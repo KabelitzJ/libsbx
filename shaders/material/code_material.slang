@@ -22,6 +22,11 @@
 // from its vertex stages and calls apply_lod_fade first thing in its fragment stages. Vertices pass through unchanged, and the depth/shadow passes don't alpha-clip. A file
 // that needs either writes all four entry points itself instead, like a generated shader graph
 // file does.
+//
+// Such a file's depth stages have to match its color stages: the same world position from the same code,
+// and depth_fragment_main discarding exactly the fragments fragment_main does. The opaque pass draws an
+// alpha masked material with a depth test of equal, which skips hidden fragments before they are shaded,
+// so any difference shows up as holes.
 
 struct material_context {
   // World position/normal/tangent, raw uv and uv1, frame data, material/sampler indices.

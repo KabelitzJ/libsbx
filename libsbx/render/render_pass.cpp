@@ -3,6 +3,8 @@
 #include <libsbx/render/render_pass.hpp>
 
 #include <algorithm>
+#include <cmath>
+#include <cstddef>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -83,6 +85,41 @@ auto cull_view_index(const render_context& context, std::uint32_t cascade_index)
   }
 
   return cascade_index == late_camera_view ? context.late_view_index : 1u + cascade_index;
+}
+
+auto is_outside_view(const render_context& context, const draw_command& command, std::uint32_t cascade_index) -> bool {
+  if (command.instances || command.instance_count != 1u || command.transform_offset >= context.packet->transforms.size()) {
+    return false;
+  }
+
+  const auto is_camera = cascade_index == 0xFFFFFFFFu || cascade_index == late_camera_view;
+  const auto view = is_camera ? 0u : 1u + cascade_index;
+
+  if (view >= context.view_planes.size()) {
+    return false;
+  }
+
+  const auto bounds = math::volume::transformed(command.local_bounds, context.packet->transforms[command.transform_offset].model);
+  const auto center = bounds.center();
+  const auto extent = (bounds.max() - bounds.min()) * 0.5f;
+
+  // The same test as aabb_in_frustum in frustum_cull_common.slang.
+  for (auto index = std::size_t{0u}; index < 6u; ++index) {
+    // Shadow casters in front of a shadow view's near plane still cast.
+    if (!is_camera && index == 4u) {
+      continue;
+    }
+
+    const auto& plane = context.view_planes[view][index];
+    const auto radius = extent.x() * std::abs(plane.x()) + extent.y() * std::abs(plane.y()) + extent.z() * std::abs(plane.z());
+    const auto distance = plane.x() * center.x() + plane.y() * center.y() + plane.z() * center.z() + plane.w();
+
+    if (distance + radius < 0.0f) {
+      return true;
+    }
+  }
+
+  return false;
 }
 
 auto instanced_transform_address(const render_context& context, const draw_command& command, std::uint32_t cascade_index, std::uint32_t level) -> graphics::buffer::address_type {
@@ -215,6 +252,10 @@ auto submit_draw_commands_indirect(render_context& context, const std::vector<dr
   for (const auto& command : commands) {
     // Laid out by scene_renderer_module, which sized the view's args for every command.
     if (command.lod_args_offset + command.lod_count > context.culled_indirect_args_view_stride) {
+      continue;
+    }
+
+    if (is_outside_view(context, command, cascade_index)) {
       continue;
     }
 

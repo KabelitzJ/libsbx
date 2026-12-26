@@ -51,6 +51,9 @@ inline constexpr auto hiz_mip_count = std::uint32_t{11u}; // down to 1x1
 // Detail levels a draw command can pick from: the submesh and up to 4 cooked simplifications. Mirrored by frustum_cull_common.slang.
 inline constexpr auto max_lod_levels = std::uint32_t{5u};
 
+// A detail level is used while its error stays under this many pixels on screen, divided by the project's LOD bias.
+inline constexpr auto lod_error_pixels = 1.0f;
+
 // Shadow views accept this much more error: shadows are blurred and seen at an angle, so coarser casters rarely show.
 // An impostor's error is multiplied by it in the shadow list, so the impostor casts shadows no sooner than it is seen.
 inline constexpr auto shadow_lod_error_scale = 2.0f;
@@ -234,7 +237,23 @@ struct render_context {
   math::vector3 sun_direction{0.0f, 1.0f, 0.0f};
 
   volumetric_fog_targets volumetric_fog{};
+
+  // The frustum planes of the camera, then of every shadow view; see is_outside_view.
+  std::vector<std::array<math::vector4, 6u>> view_planes{};
 }; // struct render_context
+
+/**
+ * @brief Whether a cull view can't see a command at all, so neither its cull dispatch nor its draws need recording.
+ *
+ * Only commands with a single instance are tested; the GPU culls the others instance by instance.
+ *
+ * @param context The frame's render context.
+ * @param command The draw command.
+ * @param cascade_index A shadow view, 0xFFFFFFFF for the camera, or late_camera_view.
+ *
+ * @return True if the command's only instance lies outside the view.
+ */
+[[nodiscard]] auto is_outside_view(const render_context& context, const draw_command& command, std::uint32_t cascade_index) -> bool;
 
 /**
  * @brief Which block of the culled buffers a draw or cull of @p cascade_index uses.

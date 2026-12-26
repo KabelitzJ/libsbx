@@ -18,9 +18,9 @@ namespace sbx::physics {
 /**
  * @brief A regular grid of height samples, cell_size apart, centered on the world origin.
  *
- * The single source of truth for a terrain's shape — chunk mesh generation (terrain/terrain_chunking.hpp), the heightfield_collider raycast (physics/raycast.hpp), and elevation sampling exposed to C# (Terrain.SampleHeight/SampleNormal) all read through this.
+ * The single source of truth for a terrain's shape: tile mesh generation (terrain/terrain_chunking.hpp), the heightfield_collider raycast (physics/raycast.hpp), and elevation sampling exposed to C# (Terrain.SampleHeight/SampleNormal) all read through this.
  * It lives in physics because heightfield colliders hold one, and terrain already depends on physics.
- * Immutable once built, so colliders and queries can share it through a std::shared_ptr. An edit makes a new heightmap with with_region.
+ * Colliders and queries share it through a std::shared_ptr to const. Only its owner edits it, and copies it first while anyone else still reads the old heights.
  */
 class heightmap final {
 
@@ -84,26 +84,20 @@ public:
   }
 
   /**
-   * @brief Copies the grid with a rectangle of samples replaced.
+   * @brief Replaces a rectangle of samples.
    *
    * @param x First sample along X.
    * @param z First sample along Z.
    * @param width Samples along X.
    * @param depth Samples along Z.
    * @param heights The new heights, row by row along X, width * depth of them. The rectangle must satisfy contains_region.
-   *
-   * @return The edited copy.
    */
-  [[nodiscard]] auto with_region(std::uint32_t x, std::uint32_t z, std::uint32_t width, std::uint32_t depth, std::span<const std::float_t> heights) const -> heightmap {
-    auto result = *this;
-
+  auto set_region(std::uint32_t x, std::uint32_t z, std::uint32_t width, std::uint32_t depth, std::span<const std::float_t> heights) -> void {
     for (auto row = std::uint32_t{0u}; row < depth; ++row) {
       const auto source = heights.subspan(static_cast<std::size_t>(row) * width, width);
 
-      std::copy(source.begin(), source.end(), result._heights.begin() + static_cast<std::ptrdiff_t>(static_cast<std::size_t>(z + row) * _width + x));
+      std::copy(source.begin(), source.end(), _heights.begin() + static_cast<std::ptrdiff_t>(static_cast<std::size_t>(z + row) * _width + x));
     }
-
-    return result;
   }
 
   /** @brief Bilinearly interpolated height at an arbitrary world-space (x, z); clamped to the grid's own edge outside its bounds. 0 for an empty heightmap. */

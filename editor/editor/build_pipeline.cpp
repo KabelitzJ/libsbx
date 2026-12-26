@@ -191,7 +191,8 @@ auto build_pipeline::start(build_settings settings) -> void {
 
   scripting_module.recompile_scripts();
 
-  if (!scripting_module.last_compile_succeeded()) {
+  // A game always ships optimized scripts, whatever the editor runs.
+  if (!scripting_module.last_compile_succeeded() || !scripting_module.compile_scripts(sbx::core::script_build_type::release)) {
     _fail("The scripts don't compile; fix the errors in the Console first");
     return;
   }
@@ -486,7 +487,7 @@ auto build_pipeline::_write() -> void {
   }
 
   // A project that once had scripts keeps its old Game.dll in the library, so only ship one when there are scripts now.
-  if (const auto game = scripting_module.compiled_assembly_path(); has_scripts && std::filesystem::exists(game)) {
+  if (const auto game = scripting_module.compiled_assembly_path(sbx::core::script_build_type::release); has_scripts && std::filesystem::exists(game)) {
     copy_file_into(game, data / "managed" / "Game.dll");
   }
 

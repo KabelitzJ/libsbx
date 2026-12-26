@@ -172,9 +172,6 @@ struct frame_data {
   math::vector4 wind_gust;
 }; // struct frame_data
 
-// A detail level is used while its simplification error stays under this many pixels on screen, times the project's LOD bias.
-inline constexpr auto lod_error_pixels = 1.0f;
-
 auto create_slotted_buffer(graphics::buffer_handle& buffer, std::array<graphics::buffer::address_type, graphics::swapchain::max_frames_in_flight>& addresses, std::size_t element_size, std::size_t slot_capacity, graphics::buffer_usage usage, graphics::memory_usage memory, std::string_view name) -> void {
   auto& graphics_module = core::engine::get_module<graphics::graphics_module>();
   auto& registry = graphics_module.resource_registry();
@@ -1429,6 +1426,17 @@ auto render_view::_prepare_frame(render_context& context, const scene_frame& sce
   context.shadow_maps = _shadow_map_images;
   context.shadow_map_indices = _shadow_map_indices;
 
+  context.view_planes.clear();
+  context.view_planes.push_back(math::extract_frustum_planes(projection * context.view->camera.view));
+
+  for (const auto& view_projection : light_view_projections) {
+    context.view_planes.push_back(math::extract_frustum_planes(view_projection));
+  }
+
+  for (const auto& view : context.packet->local_shadow_views) {
+    context.view_planes.push_back(math::extract_frustum_planes(view.view_projection));
+  }
+
   auto data = frame_data{};
   data.view = context.view->camera.view;
   data.projection = projection;
@@ -1475,7 +1483,7 @@ auto render_view::_prepare_frame(render_context& context, const scene_frame& sce
   data.light_view_projections = light_view_projections;
   data.shadow_map_indices = _shadow_map_indices;
   data.shadow_enabled = shadow_enabled;
-  data.frustum_planes = math::extract_frustum_planes(projection * context.view->camera.view);
+  data.frustum_planes = context.view_planes.front();
   data.scene_depth_index = _scene_depth_index;
   data.near_plane = camera.near_plane;
   data.far_plane = camera.far_plane;

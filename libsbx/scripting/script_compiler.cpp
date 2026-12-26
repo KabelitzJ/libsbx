@@ -6,6 +6,7 @@
 #include <fstream>
 #include <iterator>
 #include <system_error>
+#include <utility>
 
 #include <yaml-cpp/yaml.h>
 
@@ -88,28 +89,30 @@ auto script_compiler::_write_ide_project(const std::filesystem::path& assets_dir
   out << content;
 }
 
-auto script_compiler::output_path() const -> std::filesystem::path {
-  return core::engine::project().library_directory() / "scripts" / "Game.dll";
+auto script_compiler::output_path(core::script_build_type build_type) const -> std::filesystem::path {
+  return core::engine::project().library_directory() / "scripts" / reflection::to_string(build_type) / "Game.dll";
 }
 
-auto script_compiler::_manifest_path() const -> std::filesystem::path {
-  return core::engine::project().library_directory() / "scripts" / "manifest.yaml";
+auto script_compiler::_manifest_path(core::script_build_type build_type) const -> std::filesystem::path {
+  return output_path(build_type).replace_filename("manifest.yaml");
 }
 
-auto script_compiler::_is_stale(const std::vector<std::filesystem::path>& sources, std::uint64_t core_assembly_hash) -> bool {
-  if (!std::filesystem::exists(output_path())) {
+auto script_compiler::_is_stale(const std::vector<std::filesystem::path>& sources, std::uint64_t core_assembly_hash, core::script_build_type build_type) -> bool {
+  if (!std::filesystem::exists(output_path(build_type))) {
     return true;
   }
 
-  if (!_manifest_loaded) {
-    const auto path = _manifest_path();
+  auto& recorded = _manifests[std::to_underlying(build_type)];
+
+  if (!recorded.is_loaded) {
+    const auto path = _manifest_path(build_type);
 
     if (std::filesystem::exists(path)) {
       try {
         const auto root = YAML::LoadFile(path.string());
 
-        _manifest_compiler_version = root["compiler_version"].as<std::uint32_t>(0u);
-        _manifest_core_assembly_hash = root["sbx_core_hash"].as<std::uint64_t>(0u);
+        recorded.compiler_version = root["compiler_version"].as<std::uint32_t>(0u);
+        recorded.core_assembly_hash = root["sbx_core_hash"].as<std::uint64_t>(0u);
 
         if (const auto sources_node = root["sources"]; sources_node) {
           for (const auto entry : sources_node) {
@@ -117,7 +120,7 @@ auto script_compiler::_is_stale(const std::vector<std::filesystem::path>& source
             source.hash = entry["hash"].as<std::uint64_t>(0u);
             source.mtime = entry["mtime"].as<std::int64_t>(0);
 
-            _manifest_sources.emplace(entry["path"].as<std::string>(), source);
+            recorded.sources.emplace(entry["path"].as<std::string>(), source);
           }
         }
       } catch (const std::exception& exception) {
@@ -125,25 +128,25 @@ auto script_compiler::_is_stale(const std::vector<std::filesystem::path>& source
       }
     }
 
-    _manifest_loaded = true;
+    recorded.is_loaded = true;
   }
 
-  if (_manifest_compiler_version != compiler_version || _manifest_core_assembly_hash != core_assembly_hash) {
+  if (recorded.compiler_version != compiler_version || recorded.core_assembly_hash != core_assembly_hash) {
     return true;
   }
 
   const auto& assets_directory = core::engine::project().assets_directory();
 
-  if (sources.size() != _manifest_sources.size()) {
+  if (sources.size() != recorded.sources.size()) {
     return true;
   }
 
   for (const auto& source : sources) {
     const auto key = std::filesystem::relative(source, assets_directory).generic_string();
 
-    const auto entry = _manifest_sources.find(key);
+    const auto entry = recorded.sources.find(key);
 
-    if (entry == _manifest_sources.end()) {
+    if (entry == recorded.sources.end()) {
       return true;
     }
 
@@ -168,12 +171,15 @@ auto script_compiler::_is_stale(const std::vector<std::filesystem::path>& source
   return false;
 }
 
-auto script_compiler::_record_manifest(const std::vector<std::filesystem::path>& sources, std::uint64_t core_assembly_hash) -> void {
+auto script_compiler::_record_manifest(const std::vector<std::filesystem::path>& sources, std::uint64_t core_assembly_hash, core::script_build_type build_type) -> void {
   const auto& assets_directory = core::engine::project().assets_directory();
 
-  _manifest_compiler_version = compiler_version;
-  _manifest_core_assembly_hash = core_assembly_hash;
-  _manifest_sources.clear();
+  auto& recorded = _manifests[std::to_underlying(build_type)];
+
+  recorded.is_loaded = true;
+  recorded.compiler_version = compiler_version;
+  recorded.core_assembly_hash = core_assembly_hash;
+  recorded.sources.clear();
 
   auto root = YAML::Node{};
   root["compiler_version"] = compiler_version;
@@ -189,7 +195,7 @@ auto script_compiler::_record_manifest(const std::vector<std::filesystem::path>&
     const auto mtime_count = error ? std::int64_t{0} : mtime.time_since_epoch().count();
     const auto hash = utility::hash_file(source);
 
-    _manifest_sources.emplace(key, source_entry{.hash = hash, .mtime = mtime_count});
+    recorded.sources.emplace(key, source_entry{.hash = hash, .mtime = mtime_count});
 
     auto entry_node = YAML::Node{};
     entry_node["path"] = key;
@@ -200,14 +206,14 @@ auto script_compiler::_record_manifest(const std::vector<std::filesystem::path>&
 
   root["sources"] = sources_node;
 
-  const auto path = _manifest_path();
+  const auto path = _manifest_path(build_type);
   std::filesystem::create_directories(path.parent_path());
 
   auto out = std::ofstream{path};
   out << root;
 }
 
-auto script_compiler::compile_if_stale(managed::runtime& runtime, const std::filesystem::path& core_assembly_path) -> void {
+auto script_compiler::compile_if_stale(managed::runtime& runtime, const std::filesystem::path& core_assembly_path, core::script_build_type build_type) -> bool {
   auto& project = core::engine::project();
 
   // Independent of staleness: the IDE project is needed as soon as scripts exist.
@@ -229,18 +235,16 @@ auto script_compiler::compile_if_stale(managed::runtime& runtime, const std::fil
   }
 
   if (sources.empty()) {
-    _last_compile_succeeded = true;
-    return;
+    return true; // so Play isn't blocked
   }
 
   const auto core_assembly_hash = utility::hash_file(core_assembly_path);
 
-  if (!_is_stale(sources, core_assembly_hash)) {
-    _last_compile_succeeded = true; // the manifest only records successful compiles
-    return;
+  if (!_is_stale(sources, core_assembly_hash, build_type)) {
+    return true; // the manifest only records successful compiles
   }
 
-  const auto final_path = output_path();
+  const auto final_path = output_path(build_type);
   std::filesystem::create_directories(final_path.parent_path());
 
   auto scratch_path = final_path;
@@ -254,7 +258,7 @@ auto script_compiler::compile_if_stale(managed::runtime& runtime, const std::fil
 
   const auto reference_strings = std::vector<std::string>{core_assembly_path.string()};
 
-  const auto result = runtime.compile_scripts(source_strings, reference_strings, scratch_path);
+  const auto result = runtime.compile_scripts(source_strings, reference_strings, scratch_path, build_type == core::script_build_type::debug);
 
   for (const auto& diagnostic : result.diagnostics) {
     const auto location = diagnostic.file.empty() ? std::string{} : fmt::format("{}({},{}): ", diagnostic.file, diagnostic.line, diagnostic.column);
@@ -266,22 +270,22 @@ auto script_compiler::compile_if_stale(managed::runtime& runtime, const std::fil
     }
   }
 
-  if (result.success) {
-    // Only replace the last good assembly once the new one fully compiled.
-    std::filesystem::rename(scratch_path, final_path);
-
-    _record_manifest(sources, core_assembly_hash);
-
-    utility::logger<"scripting">::info("Compiled {} script(s) into '{}'", sources.size(), final_path.generic_string());
-
-    _last_compile_succeeded = true;
-  } else {
+  if (!result.success) {
     std::filesystem::remove(scratch_path, ec);
 
-    utility::logger<"scripting">::error("Script compilation failed — keeping the previous build (if any)");
+    utility::logger<"scripting">::error("Script compilation failed, keeping the previous build (if any)");
 
-    _last_compile_succeeded = false;
+    return false;
   }
+
+  // Only replace the last good assembly once the new one fully compiled.
+  std::filesystem::rename(scratch_path, final_path);
+
+  _record_manifest(sources, core_assembly_hash, build_type);
+
+  utility::logger<"scripting">::info("Compiled {} script(s) into '{}'", sources.size(), final_path.generic_string());
+
+  return true;
 }
 
 } // namespace sbx::scripting

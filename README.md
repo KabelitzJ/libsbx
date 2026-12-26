@@ -46,7 +46,7 @@ Sandbox (`libsbx`) is a game engine written from the ground up in **C++26**. It 
 - Navigation: Recast/Detour-style navmesh baking, pathfinding, and crowd agents (`physics/nav`)
 - Audio via OpenAL Soft: clips, 3D sources/listener, nested mixer groups
 - Job system: worker pool with work stealing and `parallel_for` (`async`)
-- Terrain module with heightmap generation and chunking
+- Terrain module with heightmap generation and distance-based detail
 - C# scripting via a custom .NET (nethost) integration, with a source-generated interop layer
 - Reflection built on C++26 static reflection (`<meta>`), used by the inspector, serializer, and CLI parser
 - Cross-platform input, windowing, and process handling (`platform`)
@@ -101,7 +101,7 @@ All modules compile into one `libsbx` static (or shared, via `SBX_BUILD_SHARED`)
 | `scenes` | Scene graph, node/component storage, scene loading/management, YAML scene serialization |
 | `scripting` | C# hosting (.NET/nethost), managed object marshalling, script compiler |
 | `signals` | Event/signal/connection system |
-| `terrain` | Heightmap generation and terrain chunking |
+| `terrain` | Heightmap generation and terrain tiles, detailed near the cameras and coarse far away |
 | `units` | Type-safe physical units (length, mass, time, velocity, ...) |
 | `utility` | Logging, hashing, compression, timers, general helpers |
 

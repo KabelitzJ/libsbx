@@ -642,6 +642,7 @@ target_sources(
         "${PROJECT_SOURCE_DIR}/libsbx/terrain/heightmap_generator.hpp"
         "${PROJECT_SOURCE_DIR}/libsbx/terrain/terrain_chunking.hpp"
         "${PROJECT_SOURCE_DIR}/libsbx/terrain/terrain_module.hpp"
+        "${PROJECT_SOURCE_DIR}/libsbx/terrain/terrain_quadtree.hpp"
 
         "${PROJECT_SOURCE_DIR}/libsbx/units/area.hpp"
         "${PROJECT_SOURCE_DIR}/libsbx/units/dimension.hpp"

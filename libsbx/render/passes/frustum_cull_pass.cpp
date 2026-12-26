@@ -209,7 +209,7 @@ auto frustum_cull_pass::_cull_view(render_context& context, const std::vector<dr
     }
 
     // Left at zero instances: _prepare_frame reset every command's args.
-    if (!culling_mask.test(command.layer)) {
+    if (!culling_mask.test(command.layer) || is_outside_view(context, command, cascade_index)) {
       continue;
     }
 

@@ -186,8 +186,8 @@ auto compile_diagnostic_thunk(bool32 is_error, string file, std::int32_t line, s
   });
 }
 
-auto runtime::compile_scripts(std::span<const std::string> source_paths, std::span<const std::string> reference_paths, const std::filesystem::path& output_path) -> compile_result {
-  using compile_fn = bool32(*)(const string*, std::int32_t, const string*, std::int32_t, string, void(*)(bool32, string, std::int32_t, std::int32_t, string));
+auto runtime::compile_scripts(std::span<const std::string> source_paths, std::span<const std::string> reference_paths, const std::filesystem::path& output_path, bool is_debug) -> compile_result {
+  using compile_fn = bool32(*)(const string*, std::int32_t, const string*, std::int32_t, string, bool32, void(*)(bool32, string, std::int32_t, std::int32_t, string));
 
   if (_compile_scripts_fn == nullptr) {
     const auto compiler_assembly_path = std::filesystem::path{_settings.backend_path} / "Sbx.Compiler.dll";
@@ -220,7 +220,7 @@ auto runtime::compile_scripts(std::span<const std::string> source_paths, std::sp
   compile_diagnostic_sink = &diagnostics;
 
   const auto compile = reinterpret_cast<compile_fn>(_compile_scripts_fn);
-  const auto success = std::invoke(compile, sources.data(), static_cast<std::int32_t>(sources.size()), references.data(), static_cast<std::int32_t>(references.size()), output, &compile_diagnostic_thunk);
+  const auto success = std::invoke(compile, sources.data(), static_cast<std::int32_t>(sources.size()), references.data(), static_cast<std::int32_t>(references.size()), output, static_cast<bool32>(is_debug), &compile_diagnostic_thunk);
 
   compile_diagnostic_sink = nullptr;
 

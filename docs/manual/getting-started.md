@@ -80,3 +80,7 @@ Compile errors show up in the Console.
 ## Editing scripts in an IDE
 
 The project's `assets` folder contains a generated C# project, so VS Code, Rider and Visual Studio offer completion and hover help for the engine API.
+
+Scripts run optimized by default.
+Set **Edit > Project Settings > General > Script Build Type** to **Debug** for line numbers in script errors and symbols for a debugger.
+Built games always use Release.

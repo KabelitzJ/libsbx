@@ -65,7 +65,7 @@ auto project_settings_panel::draw(editor_state& state) -> void {
 
   if (ImGui::Begin(window_name, &is_open) && ImGui::BeginTabBar("##project_settings_tabs")) {
     if (ImGui::BeginTabItem("General")) {
-      _draw_general_tab();
+      _draw_general_tab(state);
       ImGui::EndTabItem();
     }
 
@@ -111,7 +111,7 @@ auto project_settings_panel::draw(editor_state& state) -> void {
   ImGui::End();
 }
 
-auto project_settings_panel::_draw_general_tab() -> void {
+auto project_settings_panel::_draw_general_tab(editor_state& state) -> void {
   auto& project = sbx::core::engine::project();
 
   auto name = std::array<char, 128u>{};
@@ -153,6 +153,24 @@ auto project_settings_panel::_draw_general_tab() -> void {
 
   ImGui::LabelText("Startup Scene", "%s", startup_scene ? startup_scene->generic_string().c_str() : "(None)");
   ImGui::TextDisabled("The first enabled scene in the Scenes tab; loaded when the runtime (and the editor) starts.");
+
+  const auto build_type = project.script_build_type();
+
+  if (ImGui::BeginCombo("Script Build Type", sbx::utility::title_case(sbx::reflection::to_string(build_type)).c_str())) {
+    constexpr auto build_types = sbx::reflection::enum_values<sbx::core::script_build_type>();
+
+    for (const auto entry : build_types) {
+      if (ImGui::Selectable(sbx::utility::title_case(sbx::reflection::to_string(entry)).c_str(), entry == build_type) && entry != build_type) {
+        project.set_script_build_type(entry);
+        project.save();
+        state.scripts_changed = true;
+      }
+    }
+
+    ImGui::EndCombo();
+  }
+
+  ImGui::TextDisabled("Release runs scripts optimized. Debug is slower, defines DEBUG and adds symbols: line numbers in errors, and what a debugger needs. Built games always use Release.");
 }
 
 auto project_settings_panel::_draw_physics_tab() -> void {

@@ -6,7 +6,7 @@ namespace Sbx.Core
 {
 
   /// <summary>
-  /// The active scene's terrain: one grid of height samples centered on the world origin, drawn in chunks with detail levels and solid for physics.
+  /// The active scene's terrain: one grid of height samples centered on the world origin, drawn in more detail near the cameras than far away, and solid for physics.
   /// Not a Component: there is one terrain at a time.
   /// </summary>
   public static class Terrain

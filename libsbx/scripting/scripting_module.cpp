@@ -1170,6 +1170,10 @@ auto scripting_module::run_on_destroy(scenes::scene& target) -> void {
   _resources.clear();
 }
 
+auto scripting_module::compile_scripts(core::script_build_type build_type) -> bool {
+  return _script_compiler.compile_if_stale(_runtime, _dotnet_directory() / "Sbx.Core.dll", build_type);
+}
+
 auto scripting_module::recompile_scripts() -> bool {
   _load_game_assembly();
 
@@ -1254,11 +1258,13 @@ auto scripting_module::_dotnet_directory() const -> std::filesystem::path {
 auto scripting_module::_load_game_assembly() -> void {
   const auto& packaged = core::packaged_data_directory();
 
+  const auto build_type = core::engine::project().script_build_type();
+
   // A packaged game ships its scripts prebuilt, so it never compiles and never loads Roslyn.
   if (!packaged) {
-    _script_compiler.compile_if_stale(_runtime, _dotnet_directory() / "Sbx.Core.dll");
+    _last_compile_succeeded = compile_scripts(build_type);
 
-    if (!_script_compiler.last_compile_succeeded()) {
+    if (!_last_compile_succeeded) {
       return;
     }
   }
@@ -1276,7 +1282,7 @@ auto scripting_module::_load_game_assembly() -> void {
 
   _game_context = _runtime.create_assembly_load_context("GameScripts");
 
-  const auto game_assembly_path = packaged ? *packaged / "managed" / "Game.dll" : _script_compiler.output_path();
+  const auto game_assembly_path = packaged ? *packaged / "managed" / "Game.dll" : compiled_assembly_path(build_type);
 
   if (std::filesystem::exists(game_assembly_path)) {
     _game_assembly = _game_context.load_assembly(game_assembly_path.string());

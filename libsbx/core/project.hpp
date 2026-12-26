@@ -19,6 +19,8 @@
 
 #include <libsbx/input/input_map.hpp>
 
+#include <libsbx/reflection/annotations.hpp>
+
 namespace sbx::core {
 
 /** @brief How many named layers a project has (0-31) — the same 32-bit budget a @ref sbx::scenes::layer_mask spends one bit per layer on. */
@@ -26,6 +28,12 @@ inline constexpr auto layer_count = std::size_t{32u};
 
 /** @brief The root of the mixer group tree. A fixed id so scenes can reference it before the project is ever saved. */
 inline constexpr auto master_mixer_group_id = math::uuid::from_value(1u);
+
+/** @brief How a project's scripts are compiled while it isn't a packaged build. Packaged builds always use release. */
+enum class [[=reflection::named]] script_build_type : std::uint8_t {
+  debug, // not optimized, with symbols and DEBUG defined
+  release // optimized, without symbols
+}; // enum class script_build_type
 
 /** @brief One row of the project's scene list (Unity's Build Settings). */
 struct scene_list_entry {
@@ -76,7 +84,7 @@ public:
 
   inline static constexpr auto default_company = std::string_view{"DefaultCompany"};
 
-  inline static constexpr auto current_format_version = std::uint32_t{11u}; // v2: added layers/layer_collision_matrix, v3: added physics/time, v4: added audio, v5: scene list replaces startup_scene, v6: added rendering, v7: added rendering.lod_bias, v8: added rendering.occlusion_culling, v9: added company/product, v10: added input, v11: added rendering.volumetric_fog
+  inline static constexpr auto current_format_version = std::uint32_t{12u}; // v2: added layers/layer_collision_matrix, v3: added physics/time, v4: added audio, v5: scene list replaces startup_scene, v6: added rendering, v7: added rendering.lod_bias, v8: added rendering.occlusion_culling, v9: added company/product, v10: added input, v11: added rendering.volumetric_fog, v12: added scripting.build_type
 
   project() {
     _layers[0] = "Default";
@@ -146,6 +154,24 @@ public:
    */
   auto set_product(std::string product) -> void {
     _product = std::move(product);
+  }
+
+  /**
+   * @brief How the editor and an unpackaged runtime compile the scripts.
+   *
+   * @return The build type.
+   */
+  [[nodiscard]] auto script_build_type() const noexcept -> core::script_build_type {
+    return _script_build_type;
+  }
+
+  /**
+   * @brief Sets @ref script_build_type; applies with the next scripting_module::recompile_scripts.
+   *
+   * @param type The build type.
+   */
+  auto set_script_build_type(core::script_build_type type) noexcept -> void {
+    _script_build_type = type;
   }
 
   /** @brief The fixed `<root>/project.sbxproj` config file — see @ref file_name. */
@@ -438,6 +464,7 @@ private:
 
   std::filesystem::path _library{".sbx/library"};
   std::filesystem::path _logs{"logs"};
+  core::script_build_type _script_build_type{core::script_build_type::release};
   std::vector<scene_list_entry> _scene_list{};
 
   std::array<std::string, layer_count> _layers{};

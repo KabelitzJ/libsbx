@@ -8,6 +8,7 @@ using System.Runtime.InteropServices;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Emit;
+using Microsoft.CodeAnalysis.Text;
 
 using Sbx.Managed.Interop;
 
@@ -29,16 +30,21 @@ namespace Sbx.Compiler
       NativeString* sourcePaths, int sourceCount,
       NativeString* referencePaths, int referenceCount,
       NativeString outputPath,
+      Bool32 isDebug,
       delegate*<Bool32, NativeString, int, int, NativeString, void> onDiagnostic)
     {
       try
       {
+        bool debug = isDebug;
+        var parseOptions = debug ? CSharpParseOptions.Default.WithPreprocessorSymbols("DEBUG") : CSharpParseOptions.Default;
         var trees = new SyntaxTree[sourceCount];
 
         for (var i = 0; i < sourceCount; i++)
         {
-          var path = sourcePaths[i].ToString();
-          trees[i] = CSharpSyntaxTree.ParseText(File.ReadAllText(path), path: path);
+          // Symbols need the full path and the file's own bytes, or a debugger won't accept the source as matching.
+          var path = Path.GetFullPath(sourcePaths[i].ToString());
+          using var file = File.OpenRead(path);
+          trees[i] = CSharpSyntaxTree.ParseText(SourceText.From(file), parseOptions, path);
         }
 
         // Caller-supplied references (Sbx.Core.dll) plus the installed shared framework's own
@@ -63,15 +69,19 @@ namespace Sbx.Compiler
           }
         }
 
-        var options = new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Annotations);
+        // Debug also keeps the JIT from optimizing the scripts.
+        var options = new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, optimizationLevel: debug ? OptimizationLevel.Debug : OptimizationLevel.Release, nullableContextOptions: NullableContextOptions.Annotations);
         var compilation = CSharpCompilation.Create("Game", trees, references, options);
 
         var outPath = outputPath.ToString();
         EmitResult result;
 
+        // The assembly is loaded from memory, so the symbols go inside it instead of a .pdb file beside it.
+        var emitOptions = debug ? new EmitOptions(debugInformationFormat: DebugInformationFormat.Embedded) : null;
+
         using (var stream = File.Create(outPath))
         {
-          result = compilation.Emit(stream);
+          result = compilation.Emit(stream, options: emitOptions);
         }
 
         foreach (var diagnostic in result.Diagnostics)

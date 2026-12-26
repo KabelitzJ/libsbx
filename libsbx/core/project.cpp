@@ -12,6 +12,8 @@
 
 #include <yaml-cpp/yaml.h>
 
+#include <libsbx/reflection/enum.hpp>
+
 namespace sbx::core {
 
 auto project::load(const std::filesystem::path& file) -> project {
@@ -103,6 +105,10 @@ auto project::load(const std::filesystem::path& file) -> project {
 
       result.set_mixer_groups(std::move(groups));
     }
+  }
+
+  if (const auto scripting_node = node["scripting"]) {
+    result._script_build_type = reflection::from_string_or(scripting_node["build_type"].as<std::string>(""), result._script_build_type);
   }
 
   if (const auto input_node = node["input"]) {
@@ -322,6 +328,10 @@ auto project::save(const std::filesystem::path& file) const -> void {
   emitter << YAML::Key << "volume_depth" << YAML::Value << _volumetric_fog_volume_depth;
   emitter << YAML::Key << "use_filter" << YAML::Value << _volumetric_fog_use_filter;
   emitter << YAML::EndMap;
+  emitter << YAML::EndMap;
+
+  emitter << YAML::Key << "scripting" << YAML::Value << YAML::BeginMap;
+  emitter << YAML::Key << "build_type" << YAML::Value << std::string{reflection::to_string(_script_build_type)};
   emitter << YAML::EndMap;
 
   emitter << YAML::Key << "input" << YAML::Value;

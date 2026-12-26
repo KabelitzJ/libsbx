@@ -218,7 +218,7 @@ public:
   auto run_on_destroy(scenes::scene& target) -> void;
 
   /**
-   * @brief Recompiles the project's scripts and, on success, reloads the game assembly and runs resolve_renamed_scripts(). Only call while no game script is instantiated.
+   * @brief Recompiles the scripts with the project's build type and, on success, reloads the game assembly and runs resolve_renamed_scripts(). Only call while no game script is instantiated.
    *
    * @return Whether resolving renamed scripts changed any attached script, so open scenes now differ from their files.
    */
@@ -243,16 +243,27 @@ public:
    * @return True if the game assembly is usable.
    */
   [[nodiscard]] auto last_compile_succeeded() const noexcept -> bool {
-    return _script_compiler.last_compile_succeeded();
+    return _last_compile_succeeded;
   }
 
   /**
-   * @brief Where the editor's compiled game assembly lives; it doesn't exist when the project has no scripts.
+   * @brief Compiles the scripts if they changed, without loading them. Independent of the project's own build type.
+   *
+   * @param build_type How to compile.
+   *
+   * @return True if compiled_assembly_path() of that type is up to date, or there are no scripts.
+   */
+  auto compile_scripts(core::script_build_type build_type) -> bool;
+
+  /**
+   * @brief Where the compiled game assembly lives; it doesn't exist when the project has no scripts.
+   *
+   * @param build_type Which one.
    *
    * @return The compiled `Game.dll` path.
    */
-  [[nodiscard]] auto compiled_assembly_path() const -> std::filesystem::path {
-    return _script_compiler.output_path();
+  [[nodiscard]] auto compiled_assembly_path(core::script_build_type build_type) const -> std::filesystem::path {
+    return _script_compiler.output_path(build_type);
   }
 
   /**
@@ -359,6 +370,7 @@ private:
   memory::observer_ptr<animation::root_motion_event> _current_root_motion{};
 
   script_compiler _script_compiler;
+  bool _last_compile_succeeded{true};
 
   script_resources _resources;
 

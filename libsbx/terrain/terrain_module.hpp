@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -31,13 +32,16 @@
 
 #include <libsbx/physics/terrain/heightmap.hpp>
 #include <libsbx/terrain/heightmap_generator.hpp>
+#include <libsbx/terrain/terrain_quadtree.hpp>
 
 namespace sbx::terrain {
 
 /**
- * @brief Owns the active scene's terrain: one heightmap, drawn as a grid of chunk meshes and solid through a heightfield_collider.
+ * @brief Owns the active scene's terrain: one heightmap, drawn as tiles and solid through a heightfield_collider.
  *
- * Height queries see an edit at once. The chunk meshes follow at the next render idle, however many edits came before it.
+ * Tiles are small and detailed near the cameras, large and coarse far away, and only have a mesh while they are in use.
+ *
+ * Height queries see an edit at once. The tiles follow at the next render idle, however many edits came before it.
  */
 class terrain_module final : public utility::noncopyable {
 
@@ -93,7 +97,7 @@ public:
   auto set_heights(std::uint32_t x, std::uint32_t z, std::uint32_t width, std::uint32_t depth, std::span<const std::float_t> heights) -> bool;
 
   /**
-   * @brief Sets the material every chunk draws with. Its uv0 runs from 0 to 1 across the whole terrain.
+   * @brief Sets the material every tile draws with. Its uv0 runs from 0 to 1 across the whole terrain.
    *
    * Rebuilding the terrain goes back to the default material.
    *
@@ -117,23 +121,34 @@ public:
 
 private:
 
-  struct terrain_chunk {
-    std::uint32_t x{0u};
-    std::uint32_t z{0u};
-    scenes::node node{};
+  struct tile_mesh {
     assets::mesh_handle mesh{};
-    bool is_dirty{true};
-  }; // struct terrain_chunk
+    std::float_t skirt_depth{0.0f};
+    std::uint64_t last_shown{0u}; // the _change_count it was last drawn at
+  }; // struct tile_mesh
 
-  auto _rebuild(std::shared_ptr<const physics::heightmap> map) -> void;
+  auto _rebuild(std::shared_ptr<physics::heightmap> map) -> void;
 
-  auto _build_dirty_chunks() -> void;
+  // Chooses the tiles for this frame's cameras and builds the meshes they lack. Runs at render idle.
+  auto _update_tiles() -> void;
+
+  auto _show(const std::vector<terrain_tile_id>& tiles) -> void;
+
+  // Releases the meshes that have been out of use the longest, beyond a few kept for a camera that turns back.
+  auto _drop_unused_meshes() -> void;
+
+  // The cameras the next frame draws with.
+  [[nodiscard]] auto _collect_views() -> std::vector<terrain_view>;
 
   auto _default_material() -> const assets::material_handle&;
 
-  std::shared_ptr<const physics::heightmap> _heightmap{};
+  std::shared_ptr<physics::heightmap> _heightmap{}; // the collider holds it too
   scenes::node _terrain_node{};
-  std::vector<terrain_chunk> _chunks{};
+  std::optional<terrain_quadtree> _quadtree{};
+  std::vector<tile_mesh> _tiles{}; // by terrain_quadtree::index_of
+  std::vector<terrain_tile_id> _shown{};
+  std::vector<scenes::node> _nodes{}; // all at the origin, so any of them can draw any tile; the spare ones have no mesh
+  std::uint64_t _change_count{0u};
   std::vector<assets::mesh_handle> _retired_meshes{}; // released at render idle, when no frame being recorded can still use them
   assets::material_handle _material{};
   assets::material_handle _fallback_material{};

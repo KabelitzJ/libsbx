@@ -2184,7 +2184,10 @@ auto scene_renderer_module::_update_local_shadow_cache(render_packet& packet) ->
             is_dynamic = true;
           }
 
-          utility::hash_combine(content, mesh_generation, material_generation, material_index, command.submesh_index, command.resident);
+          // A replaced script or terrain mesh has the same generation, but another address: the buffer of the one drawn last frame, which this is compared with, is not freed yet.
+          const auto vertex_address = command.mesh.is_valid() ? command.mesh->vertex_address() : 0u;
+
+          utility::hash_combine(content, mesh_generation, vertex_address, material_generation, material_index, command.submesh_index, command.resident);
           hash_matrix(content, model);
         }
       }

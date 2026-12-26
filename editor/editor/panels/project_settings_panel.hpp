@@ -30,7 +30,7 @@ public:
 
 private:
 
-  auto _draw_general_tab() -> void;
+  auto _draw_general_tab(editor_state& state) -> void;
 
   auto _draw_physics_tab() -> void;
 

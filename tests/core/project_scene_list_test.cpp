@@ -61,3 +61,26 @@ TEST(project_scene_list_test, a_v4_startup_scene_becomes_the_first_list_entry_an
 
   std::filesystem::remove_all(directory);
 }
+
+TEST(project_settings_test, the_script_build_type_defaults_to_release_and_round_trips) {
+  const auto directory = std::filesystem::temp_directory_path() / "libsbx_project_settings_test";
+  std::filesystem::create_directories(directory);
+
+  const auto file = directory / project::file_name;
+
+  {
+    auto out = std::ofstream{file};
+    out << "project:\n  format_version: 11\n  name: Old\n";
+  }
+
+  auto loaded = project::load(file);
+
+  EXPECT_EQ(loaded.script_build_type(), script_build_type::release);
+
+  loaded.set_script_build_type(script_build_type::debug);
+  loaded.save(file);
+
+  EXPECT_EQ(project::load(file).script_build_type(), script_build_type::debug);
+
+  std::filesystem::remove_all(directory);
+}

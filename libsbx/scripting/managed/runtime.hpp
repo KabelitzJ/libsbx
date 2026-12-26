@@ -67,8 +67,15 @@ public:
    * @brief Compiles @p source_paths into a DLL at @p output_path with in-process Roslyn (Sbx.Compiler), referencing @p reference_paths and the .NET shared framework.
    *
    * Sbx.Compiler is resolved lazily on first call from the directory Sbx.Managed.dll was loaded from.
+   *
+   * @param source_paths The .cs files.
+   * @param reference_paths Assemblies the scripts use besides the shared framework.
+   * @param output_path Where the DLL goes.
+   * @param is_debug True for unoptimized code with embedded symbols and DEBUG defined, false for optimized code without symbols.
+   *
+   * @return Whether it compiled, with every error and warning.
    */
-  auto compile_scripts(std::span<const std::string> source_paths, std::span<const std::string> reference_paths, const std::filesystem::path& output_path) -> compile_result;
+  auto compile_scripts(std::span<const std::string> source_paths, std::span<const std::string> reference_paths, const std::filesystem::path& output_path, bool is_debug) -> compile_result;
 
 private:
 

@@ -334,6 +334,11 @@ namespace Sbx.Core
 
     internal static delegate* unmanaged<uint, uint, float, float, float, uint, void> Terrain_Generate;
     internal static delegate* unmanaged<Utf8View, float, float, bool> Terrain_Load;
+    internal static delegate* unmanaged<uint, uint, float, float*, bool> Terrain_Create;
+    internal static delegate* unmanaged<uint, uint, uint, uint, float*, bool> Terrain_SetHeights;
+    internal static delegate* unmanaged<uint, uint, uint, uint, float*, bool> Terrain_GetHeights;
+    internal static delegate* unmanaged<uint*, uint*, float*, void> Terrain_GetSize;
+    internal static delegate* unmanaged<ulong, void> Terrain_SetMaterial;
     internal static delegate* unmanaged<Vector2*, float*, void> Terrain_SampleHeight;
     internal static delegate* unmanaged<Vector2*, Vector3*, void> Terrain_SampleNormal;
     internal static delegate* unmanaged<float, float, float, float> Math_NoiseSimplex;
@@ -348,6 +353,7 @@ namespace Sbx.Core
     internal static delegate* unmanaged<ulong, float, void> InstancedMeshRenderer_SetLodBias;
     internal static delegate* unmanaged<ulong, Vector3*, Vector3*, Vector2*, Color*, uint, uint*, uint, void> InstancedMeshRenderer_SetGeometry;
     internal static delegate* unmanaged<ulong, ulong, void> InstancedMeshRenderer_SetMaterial;
+    internal static delegate* unmanaged<ulong, ulong, ulong, void> InstancedMeshRenderer_SetImpostor;
     internal static delegate* unmanaged<ulong, InstanceData*, uint, void> InstancedMeshRenderer_SetInstances;
     internal static delegate* unmanaged<ulong, ulong, void> InstancedMeshRenderer_SetMesh;
     internal static delegate* unmanaged<Utf8View, ulong> Mesh_Load;

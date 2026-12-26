@@ -222,6 +222,42 @@ auto interop::instanced_mesh_renderer_set_material(std::uint64_t uuid, std::uint
   renderer.material = material_uuid != 0u ? core::engine::get_module<assets::assets_module>().load_material(math::uuid::from_value(material_uuid)) : assets::material_handle{};
 }
 
+// The texture behind a script's handle in the format needed here, whichever format the script loaded it in. Invalid for 0 and for a handle nothing belongs to.
+static auto texture_in_format(std::uint64_t handle, graphics::format format) -> assets::texture2d_handle {
+  if (handle == 0u) {
+    return assets::texture2d_handle{};
+  }
+
+  auto& assets_module = core::engine::get_module<assets::assets_module>();
+  auto texture = assets_module.find_texture(math::uuid::from_value(handle));
+
+  // A texture made at runtime has no file to load again.
+  if (!texture.is_valid() || assets_module.path_of(texture->id()).empty()) {
+    return texture;
+  }
+
+  return assets_module.load_texture(texture->id(), format);
+}
+
+auto interop::instanced_mesh_renderer_set_impostor(std::uint64_t uuid, std::uint64_t color_uuid, std::uint64_t normal_uuid) -> void {
+  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+
+  auto& scene = scenes_module.active_scene();
+
+  auto node = scene.find(math::uuid::from_value(uuid));
+
+  if (!node.is_valid()) {
+    utility::logger<"scripting">::error("instanced_mesh_renderer_set_impostor: invalid node");
+    return;
+  }
+
+  auto& renderer = node.get_or_add_component<scenes::instanced_mesh_renderer>();
+
+  // The script may have loaded the normal atlas as sRGB, which would bend every normal.
+  renderer.impostor_color = texture_in_format(color_uuid, graphics::format::r8g8b8a8_srgb);
+  renderer.impostor_normal = texture_in_format(normal_uuid, graphics::format::r8g8b8a8_unorm);
+}
+
 auto interop::instanced_mesh_renderer_set_mesh(std::uint64_t uuid, std::uint64_t mesh_uuid) -> void {
   auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
 

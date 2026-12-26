@@ -133,6 +133,10 @@ struct draw_command {
   impostor_role impostor{impostor_role::none};
   std::uint32_t impostor_level{0u};
 
+  // The material of the mesh's impostor, invalid when it has none or its atlases are still loading.
+  // Resolved once like resident, so every step of the frame agrees on whether there is a billboard.
+  assets::material_handle impostor_material{};
+
   // The renderer's LOD bias; set_lod_levels scales the errors by it and the mesh's own, so the cull's threshold needs no per-command input.
   std::float_t lod_bias{1.0f};
 

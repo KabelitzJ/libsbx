@@ -371,6 +371,11 @@ scripting_module::scripting_module() {
 
   register_internal_call<"Terrain_Generate", &interop::terrain_generate>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Terrain_Load", &interop::terrain_load>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"Terrain_Create", &interop::terrain_create>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"Terrain_SetHeights", &interop::terrain_set_heights>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"Terrain_GetHeights", &interop::terrain_get_heights>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"Terrain_GetSize", &interop::terrain_get_size>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"Terrain_SetMaterial", &interop::terrain_set_material>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Terrain_SampleHeight", &interop::terrain_sample_height>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Terrain_SampleNormal", &interop::terrain_sample_normal>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Math_NoiseSimplex", &interop::math_noise_simplex>(_core_assembly, "Sbx.Core.InternalCalls");
@@ -385,6 +390,7 @@ scripting_module::scripting_module() {
   register_internal_call<"InstancedMeshRenderer_SetLodBias", &interop::instanced_mesh_renderer_set_lod_bias>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"InstancedMeshRenderer_SetGeometry", &interop::instanced_mesh_renderer_set_geometry>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"InstancedMeshRenderer_SetMaterial", &interop::instanced_mesh_renderer_set_material>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"InstancedMeshRenderer_SetImpostor", &interop::instanced_mesh_renderer_set_impostor>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"InstancedMeshRenderer_SetInstances", &interop::instanced_mesh_renderer_set_instances>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"InstancedMeshRenderer_SetMesh", &interop::instanced_mesh_renderer_set_mesh>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Mesh_Load", &interop::mesh_load>(_core_assembly, "Sbx.Core.InternalCalls");

@@ -159,6 +159,18 @@ auto draw_texture_picker(editor_state& state, const char* popup_id, sbx::assets:
   return result.changed;
 }
 
+auto import_as_data(const sbx::math::uuid& id) -> void {
+  auto& assets_module = sbx::core::engine::get_module<sbx::assets::assets_module>();
+
+  auto settings = assets_module.import_settings_of(id);
+
+  if (auto* texture = std::get_if<sbx::assets::texture_import_settings>(&settings); texture != nullptr && texture->type != sbx::assets::texture_type::data) {
+    texture->type = sbx::assets::texture_type::data;
+    assets_module.set_import_settings(id, settings);
+    assets_module.reimport(id);
+  }
+}
+
 auto draw_font_picker(editor_state& state, const char* popup_id, sbx::assets::font_handle& slot) -> bool {
   auto& assets_module = sbx::core::engine::get_module<sbx::assets::assets_module>();
 

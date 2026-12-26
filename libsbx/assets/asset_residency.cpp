@@ -1878,6 +1878,43 @@ auto asset_residency::_impostor_shader() -> shader_handle {
   return shader_handle{_impostor_shader_record};
 }
 
+// The mesh's impostor material with the given atlases in place of its own.
+auto impostor_variant_info(const material_handle& impostor, const texture2d_handle& color, const texture2d_handle& normal) -> material::create_info {
+  auto info = impostor->to_create_info();
+
+  if (color.is_valid()) {
+    info.generic_textures[0] = color;
+  }
+
+  if (normal.is_valid()) {
+    info.generic_textures[1] = normal;
+  }
+
+  return info;
+}
+
+auto asset_residency::impostor_material(mesh_handle mesh, const texture2d_handle& color, const texture2d_handle& normal) -> material_handle {
+  if (!mesh.is_valid() || !mesh->_impostor_material.is_valid()) {
+    return material_handle{};
+  }
+
+  if (!color.is_valid() && !normal.is_valid()) {
+    return mesh->_impostor_material;
+  }
+
+  for (const auto& variant : mesh->_impostor_variants) {
+    if (variant.color.get() == color.get() && variant.normal.get() == normal.get()) {
+      return variant.material;
+    }
+  }
+
+  auto material = create_material(impostor_variant_info(mesh->_impostor_material, color, normal));
+
+  mesh->_impostor_variants.emplace_back(color, normal, material);
+
+  return material;
+}
+
 auto asset_residency::_apply_impostor(mesh& record, const mesh_import_options* options) -> void {
   const auto has_impostor = options != nullptr && options->impostor_color_atlas != math::uuid::nil() && options->impostor_normal_atlas != math::uuid::nil();
 
@@ -1947,6 +1984,10 @@ auto asset_residency::_apply_impostor(mesh& record, const mesh_import_options* o
     update_material(record._impostor_material, info);
   } else {
     record._impostor_material = create_material(info);
+  }
+
+  for (auto& variant : record._impostor_variants) {
+    update_material(variant.material, impostor_variant_info(record._impostor_material, variant.color, variant.normal));
   }
 }
 
@@ -2531,6 +2572,7 @@ auto asset_residency::_finalize_mesh(asset_loader::mesh_result& result) -> void 
     const auto* options = std::get_if<mesh_import_options>(&settings);
 
     record->_lod_bias = options != nullptr ? std::max(options->lod_bias, 0.01f) : 1.0f;
+    record->_lod_distances = options != nullptr ? options->lod_distances : std::vector<std::float_t>{};
     record->_impostor_distance = options != nullptr ? std::max(options->impostor_distance, 1.0f) : 135.0f;
 
     _apply_impostor(*record, options);

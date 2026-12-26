@@ -114,3 +114,69 @@ TEST(authored_lod_test, editing_a_level_file_changes_the_hash_of_the_model) {
   const auto automatic = import_settings{mesh_import_options{}};
   EXPECT_EQ(import_settings_hash(automatic), import_settings_hash(automatic, model));
 }
+
+TEST(authored_lod_test, distances_are_saved_and_never_recook) {
+  auto options = mesh_import_options{};
+  options.lod_distances = {40.0f, 0.0f, 90.0f};
+
+  const auto decoded = decode_import_settings(asset_type::mesh, encode_import_settings(import_settings{options}), "Oak.glb");
+
+  EXPECT_EQ(std::get<mesh_import_options>(decoded).lod_distances, options.lod_distances);
+  EXPECT_EQ(import_settings_hash(import_settings{options}), import_settings_hash(import_settings{mesh_import_options{}}));
+}
+
+// A tree with two coarser levels in the wrong order, a stump without levels, and a mesh that is named like a level but has no full detail mesh.
+static auto write_model_with_levels(const std::filesystem::path& path) -> void {
+  touch(path, R"({
+    "asset": {"version": "2.0"},
+    "scene": 0,
+    "scenes": [{"nodes": [0, 5]}],
+    "nodes": [
+      {"name": "Tree", "children": [1, 2, 3, 4]},
+      {"name": "Tree_LOD2", "mesh": 2},
+      {"name": "Tree_LOD0", "mesh": 0},
+      {"name": "Tree_LOD1", "mesh": 1},
+      {"name": "Stump", "mesh": 3},
+      {"name": "Rock_LOD1", "mesh": 4}
+    ],
+    "meshes": [
+      {"name": "Tree_LOD0", "primitives": [{"attributes": {"POSITION": 0}}]},
+      {"name": "Tree_LOD1", "primitives": [{"attributes": {"POSITION": 0}}]},
+      {"name": "Tree_LOD2", "primitives": [{"attributes": {"POSITION": 0}}]},
+      {"name": "Stump", "primitives": [{"attributes": {"POSITION": 0}}]},
+      {"name": "Rock_LOD1", "primitives": [{"attributes": {"POSITION": 0}}]}
+    ],
+    "accessors": [{"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3", "min": [0, 0, 0], "max": [0, 0, 0]}],
+    "bufferViews": [{"buffer": 0, "byteLength": 36}],
+    "buffers": [{"byteLength": 36, "uri": "data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}]
+  })");
+}
+
+TEST(authored_lod_test, levels_in_the_same_file_are_not_meshes_of_their_own) {
+  const auto source = std::filesystem::temp_directory_path() / "libsbx_embedded_lod_test" / "Tree.gltf";
+  write_model_with_levels(source);
+
+  const auto summary = asset_cooker::inspect_mesh_source(source);
+
+  ASSERT_TRUE(summary.has_value());
+  ASSERT_EQ(summary->primitives.size(), 3u);
+  EXPECT_EQ(summary->primitives[0].mesh_name, "Tree_LOD0");
+  EXPECT_EQ(summary->primitives[1].mesh_name, "Stump");
+  EXPECT_EQ(summary->primitives[2].mesh_name, "Rock_LOD1");
+}
+
+TEST(authored_lod_test, levels_in_the_same_file_leave_no_nodes_in_the_hierarchy) {
+  const auto source = std::filesystem::temp_directory_path() / "libsbx_embedded_lod_test" / "Tree.gltf";
+  write_model_with_levels(source);
+
+  const auto id = sbx::math::uuid::from_value(42u);
+  const auto hierarchy = asset_cooker::describe_model_hierarchy(source, id, mesh_import_options{});
+
+  ASSERT_TRUE(hierarchy.has_value());
+  ASSERT_EQ(hierarchy->nodes.size(), 4u);
+  EXPECT_EQ(hierarchy->nodes[0].name, "Tree");
+  EXPECT_EQ(hierarchy->nodes[1].name, "Tree_LOD0");
+  EXPECT_EQ(hierarchy->nodes[1].mesh, asset_cooker::derive_part_mesh_uuid(id, 0u));
+  EXPECT_EQ(hierarchy->nodes[2].name, "Stump");
+  EXPECT_EQ(hierarchy->nodes[3].name, "Rock_LOD1");
+}

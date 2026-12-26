@@ -945,6 +945,67 @@ auto interop::terrain_load(managed::utf8_view path, std::float_t cell_size, std:
   return terrain_module.load(std::filesystem::path{path.view()}, cell_size, height_scale);
 }
 
+auto interop::terrain_create(std::uint32_t width, std::uint32_t depth, std::float_t cell_size, std::float_t* heights) -> managed::bool32 {
+  if (!heights) {
+    utility::logger<"scripting">::error("Attempting to call terrain_create with a null pointer");
+
+    return false;
+  }
+
+  auto& terrain_module = core::engine::get_module<terrain::terrain_module>();
+
+  return terrain_module.create(width, depth, cell_size, std::span<const std::float_t>{heights, static_cast<std::size_t>(width) * depth});
+}
+
+auto interop::terrain_set_heights(std::uint32_t x, std::uint32_t z, std::uint32_t width, std::uint32_t depth, std::float_t* heights) -> managed::bool32 {
+  if (!heights) {
+    utility::logger<"scripting">::error("Attempting to call terrain_set_heights with a null pointer");
+
+    return false;
+  }
+
+  auto& terrain_module = core::engine::get_module<terrain::terrain_module>();
+
+  return terrain_module.set_heights(x, z, width, depth, std::span<const std::float_t>{heights, static_cast<std::size_t>(width) * depth});
+}
+
+auto interop::terrain_get_heights(std::uint32_t x, std::uint32_t z, std::uint32_t width, std::uint32_t depth, std::float_t* out_heights) -> managed::bool32 {
+  const auto heightmap = core::engine::get_module<terrain::terrain_module>().heightmap();
+
+  if (!out_heights || !heightmap || !heightmap->contains_region(x, z, width, depth)) {
+    return false;
+  }
+
+  for (auto row = std::uint32_t{0u}; row < depth; ++row) {
+    for (auto column = std::uint32_t{0u}; column < width; ++column) {
+      out_heights[static_cast<std::size_t>(row) * width + column] = heightmap->height_at(x + column, z + row);
+    }
+  }
+
+  return true;
+}
+
+auto interop::terrain_get_size(std::uint32_t* out_width, std::uint32_t* out_depth, std::float_t* out_cell_size) -> void {
+  if (!out_width || !out_depth || !out_cell_size) {
+    utility::logger<"scripting">::error("Attempting to call terrain_get_size with a null pointer");
+
+    return;
+  }
+
+  const auto heightmap = core::engine::get_module<terrain::terrain_module>().heightmap();
+
+  *out_width = heightmap ? heightmap->width() : 0u;
+  *out_depth = heightmap ? heightmap->depth() : 0u;
+  *out_cell_size = heightmap ? heightmap->cell_size() : 0.0f;
+}
+
+auto interop::terrain_set_material(std::uint64_t material_uuid) -> void {
+  auto& terrain_module = core::engine::get_module<terrain::terrain_module>();
+  auto& assets_module = core::engine::get_module<assets::assets_module>();
+
+  terrain_module.set_material(material_uuid != 0u ? assets_module.load_material(math::uuid::from_value(material_uuid)) : assets::material_handle{});
+}
+
 auto interop::terrain_sample_height(math::vector2* world_xz, std::float_t* out_height) -> void {
   if (!world_xz || !out_height) {
     utility::logger<"scripting">::error("Attempting to call terrain_sample_height with a null pointer");

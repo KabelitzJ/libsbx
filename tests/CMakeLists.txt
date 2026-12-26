@@ -60,6 +60,8 @@ target_sources(
     "${PROJECT_SOURCE_DIR}/scenes/scene_destroy_test.cpp"
     "${PROJECT_SOURCE_DIR}/scenes/world_transform_test.cpp"
 
+    "${PROJECT_SOURCE_DIR}/terrain/terrain_chunking_test.cpp"
+
     "${PROJECT_SOURCE_DIR}/utility/fast_mod_test.cpp"
     "${PROJECT_SOURCE_DIR}/utility/crc32_test.cpp"
     "${PROJECT_SOURCE_DIR}/utility/hashed_string_test.cpp"

@@ -77,7 +77,7 @@ enum class [[=reflection::named]] model_role : std::uint8_t {
 
 /** @brief Where a mesh's coarser levels come from. */
 enum class [[=reflection::named]] lod_mode : std::uint8_t {
-  automatic, // simplified from the full detail mesh, as generate_lods and the lod_* options describe
+  automatic, // the meshes named X_LOD1, X_LOD2 and so on in the model's own file, beside X_LOD0 or X; a mesh without any is simplified as generate_lods and the lod_* options describe
   manual     // taken from the files listed in mesh_import_options::authored_lods; nothing is generated
 }; // enum class lod_mode
 
@@ -127,7 +127,7 @@ struct mesh_import_options {
 
   bool generate_lods{true};
 
-  /** @brief Whether coarser levels are generated or taken from authored_lods. */
+  /** @brief Whether coarser levels come from the model's own file or are generated, or are taken from the files in authored_lods. */
   lod_mode lods{lod_mode::automatic};
 
   /** @brief The levels below full detail, finest first, used when `lods` is manual. At most 4. A file that cannot be read or shares no mesh with the model is skipped with a warning; a mesh a level lacks (a hatch or door, say) keeps the detail of the previous level. Skinned models ignore them. */
@@ -144,6 +144,15 @@ struct mesh_import_options {
 
   /** @brief Scales when this mesh switches to coarser levels at runtime, on top of the project's LOD Bias: above 1 keeps detail longer, below 1 switches sooner. Applied to loaded meshes directly, so it's left out of import_settings_hash. */
   std::float_t lod_bias{1.0f};
+
+  /**
+   * @brief The distance in metres at which each level below full detail takes over, finest first, stated for the same view as impostor_distance.
+   *
+   * 0 and levels beyond the list switch by their simplification error instead.
+   * The error overstates foliage: its cards move far between levels without looking different, so such a mesh would keep full detail for kilometres.
+   * Applied to loaded meshes directly, so it's left out of import_settings_hash.
+   */
+  std::vector<std::float_t> lod_distances{};
 
   /**
    * @brief The baked views the mesh is drawn from as a camera-facing impostor beyond its last mesh level, or nil for no impostor.

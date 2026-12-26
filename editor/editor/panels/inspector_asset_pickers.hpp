@@ -49,6 +49,15 @@ auto extract_material_to_asset(const sbx::assets::material_handle& source, const
  */
 auto draw_texture_picker(editor_state& state, const char* popup_id, sbx::assets::texture2d_handle& slot, sbx::graphics::format format, bool render_textures_only = false) -> bool;
 
+/**
+ * @brief Switches a texture's import type to Data and reimports it, unless it is Data already; anything but a texture is left alone.
+ *
+ * An impostor's normal atlas needs it: as a normal map its mips would be renormalized and its blue channel dropped by the compression.
+ *
+ * @param id The texture's id.
+ */
+auto import_as_data(const sbx::math::uuid& id) -> void;
+
 /** @brief A font picker for ui_text::font. */
 auto draw_font_picker(editor_state& state, const char* popup_id, sbx::assets::font_handle& slot) -> bool;
 

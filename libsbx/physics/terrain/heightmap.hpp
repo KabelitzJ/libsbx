@@ -4,7 +4,9 @@
 #define LIBSBX_PHYSICS_TERRAIN_HEIGHTMAP_HPP_
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -18,7 +20,7 @@ namespace sbx::physics {
  *
  * The single source of truth for a terrain's shape — chunk mesh generation (terrain/terrain_chunking.hpp), the heightfield_collider raycast (physics/raycast.hpp), and elevation sampling exposed to C# (Terrain.SampleHeight/SampleNormal) all read through this.
  * It lives in physics because heightfield colliders hold one, and terrain already depends on physics.
- * Immutable once built; a future sculpt tool would replace the whole heightmap (shared via std::shared_ptr) rather than mutate in place.
+ * Immutable once built, so colliders and queries can share it through a std::shared_ptr. An edit makes a new heightmap with with_region.
  */
 class heightmap final {
 
@@ -65,6 +67,43 @@ public:
 
   [[nodiscard]] auto height_at(std::uint32_t x, std::uint32_t z) const noexcept -> std::float_t {
     return _heights[static_cast<std::size_t>(z) * _width + x];
+  }
+
+  /**
+   * @brief Whether a rectangle of samples lies inside the grid.
+   *
+   * @param x First sample along X.
+   * @param z First sample along Z.
+   * @param width Samples along X.
+   * @param depth Samples along Z.
+   *
+   * @return False if any sample is outside, or if the rectangle is empty.
+   */
+  [[nodiscard]] auto contains_region(std::uint32_t x, std::uint32_t z, std::uint32_t width, std::uint32_t depth) const noexcept -> bool {
+    return width > 0u && depth > 0u && x < _width && z < _depth && width <= _width - x && depth <= _depth - z;
+  }
+
+  /**
+   * @brief Copies the grid with a rectangle of samples replaced.
+   *
+   * @param x First sample along X.
+   * @param z First sample along Z.
+   * @param width Samples along X.
+   * @param depth Samples along Z.
+   * @param heights The new heights, row by row along X, width * depth of them. The rectangle must satisfy contains_region.
+   *
+   * @return The edited copy.
+   */
+  [[nodiscard]] auto with_region(std::uint32_t x, std::uint32_t z, std::uint32_t width, std::uint32_t depth, std::span<const std::float_t> heights) const -> heightmap {
+    auto result = *this;
+
+    for (auto row = std::uint32_t{0u}; row < depth; ++row) {
+      const auto source = heights.subspan(static_cast<std::size_t>(row) * width, width);
+
+      std::copy(source.begin(), source.end(), result._heights.begin() + static_cast<std::ptrdiff_t>(static_cast<std::size_t>(z + row) * _width + x));
+    }
+
+    return result;
   }
 
   /** @brief Bilinearly interpolated height at an arbitrary world-space (x, z); clamped to the grid's own edge outside its bounds. 0 for an empty heightmap. */

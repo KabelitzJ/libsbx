@@ -1036,6 +1036,21 @@ struct interop {
   /** @brief See terrain_module::load; @p path is relative to the assets directory. */
   static auto terrain_load(managed::utf8_view path, std::float_t cell_size, std::float_t height_scale) -> managed::bool32;
 
+  /** @brief See terrain_module::create; @p heights holds width * depth values. */
+  static auto terrain_create(std::uint32_t width, std::uint32_t depth, std::float_t cell_size, std::float_t* heights) -> managed::bool32;
+
+  /** @brief See terrain_module::set_heights; @p heights holds width * depth values. */
+  static auto terrain_set_heights(std::uint32_t x, std::uint32_t z, std::uint32_t width, std::uint32_t depth, std::float_t* heights) -> managed::bool32;
+
+  /** @brief Copies a rectangle of height samples into @p out_heights, which holds width * depth values; false without terrain or outside the grid. */
+  static auto terrain_get_heights(std::uint32_t x, std::uint32_t z, std::uint32_t width, std::uint32_t depth, std::float_t* out_heights) -> managed::bool32;
+
+  /** @brief The grid's samples along X and Z and their distance, all 0 if no terrain exists. */
+  static auto terrain_get_size(std::uint32_t* out_width, std::uint32_t* out_depth, std::float_t* out_cell_size) -> void;
+
+  /** @brief See terrain_module::set_material; 0 restores the default material. */
+  static auto terrain_set_material(std::uint64_t material_uuid) -> void;
+
   /** @brief Terrain height at @p world_xz, 0 if no terrain exists. */
   static auto terrain_sample_height(math::vector2* world_xz, std::float_t* out_height) -> void;
 
@@ -1080,6 +1095,9 @@ struct interop {
 
   /** @brief Sets the material override for every submesh; 0 clears it, so each submesh uses its own material. */
   static auto instanced_mesh_renderer_set_material(std::uint64_t uuid, std::uint64_t material_uuid) -> void;
+
+  /** @brief Sets the atlases drawn in place of the mesh's own impostor atlases; 0 keeps the mesh's own. Each is loaded in the format its slot needs. */
+  static auto instanced_mesh_renderer_set_impostor(std::uint64_t uuid, std::uint64_t color_uuid, std::uint64_t normal_uuid) -> void;
 
   /** @brief Instances a mesh asset (0 = none), replacing geometry from SetGeometry. */
   static auto instanced_mesh_renderer_set_mesh(std::uint64_t uuid, std::uint64_t mesh_uuid) -> void;

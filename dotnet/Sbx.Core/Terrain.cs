@@ -1,3 +1,4 @@
+using System;
 using Sbx.Core.Math;
 using Sbx.Managed.Interop;
 
@@ -5,8 +6,8 @@ namespace Sbx.Core
 {
 
   /// <summary>
-  /// Elevation/slope sampling against the active scene's terrain.
-  /// Not a Component: there's exactly one terrain heightmap per scene in v1.
+  /// The active scene's terrain: one grid of height samples centered on the world origin, drawn in chunks with detail levels and solid for physics.
+  /// Not a Component: there is one terrain at a time.
   /// </summary>
   public static class Terrain
   {
@@ -35,6 +36,120 @@ namespace Sbx.Core
     {
       var pathUtf8 = new Utf8Arg(path, stackalloc byte[Utf8Arg.StackSize]);
       unsafe { return InternalCalls.Terrain_Load(pathUtf8.View, cellSize, heightScale); }
+    }
+
+    /// <summary>(Re)builds the scene's terrain from height samples, replacing any previous terrain.</summary>
+    /// <param name="width">Samples along X, at least 2.</param>
+    /// <param name="depth">Samples along Z, at least 2.</param>
+    /// <param name="cellSize">World units between samples, above 0.</param>
+    /// <param name="heights">World heights, row by row along X, starting at the corner with the lowest X and Z.</param>
+    /// <returns>False if the size is invalid; the previous terrain then stays.</returns>
+    /// <exception cref="ArgumentException">heights does not hold width * depth values.</exception>
+    public static bool Create(int width, int depth, float cellSize, ReadOnlySpan<float> heights)
+    {
+      CheckLength(width, depth, heights.Length);
+
+      unsafe
+      {
+        fixed (float* heightsPtr = heights)
+        {
+          return InternalCalls.Terrain_Create((uint)width, (uint)depth, cellSize, heightsPtr);
+        }
+      }
+    }
+
+    /// <summary>
+    /// Replaces a rectangle of height samples.
+    /// SampleHeight and physics see the change at once, the drawn ground follows in the same frame, and a baked navmesh keeps the old ground.
+    /// </summary>
+    /// <param name="x">First sample along X.</param>
+    /// <param name="z">First sample along Z.</param>
+    /// <param name="width">Samples along X.</param>
+    /// <param name="depth">Samples along Z.</param>
+    /// <param name="heights">World heights, row by row along X.</param>
+    /// <returns>False, changing nothing, without terrain or if the rectangle leaves the grid.</returns>
+    /// <exception cref="ArgumentException">heights does not hold width * depth values.</exception>
+    public static bool SetHeights(int x, int z, int width, int depth, ReadOnlySpan<float> heights)
+    {
+      CheckLength(width, depth, heights.Length);
+
+      if (x < 0 || z < 0)
+      {
+        return false;
+      }
+
+      unsafe
+      {
+        fixed (float* heightsPtr = heights)
+        {
+          return InternalCalls.Terrain_SetHeights((uint)x, (uint)z, (uint)width, (uint)depth, heightsPtr);
+        }
+      }
+    }
+
+    /// <summary>Copies a rectangle of height samples.</summary>
+    /// <param name="x">First sample along X.</param>
+    /// <param name="z">First sample along Z.</param>
+    /// <param name="width">Samples along X.</param>
+    /// <param name="depth">Samples along Z.</param>
+    /// <param name="heights">Receives the world heights, row by row along X.</param>
+    /// <returns>False, writing nothing, without terrain or if the rectangle leaves the grid.</returns>
+    /// <exception cref="ArgumentException">heights does not hold width * depth values.</exception>
+    public static bool GetHeights(int x, int z, int width, int depth, Span<float> heights)
+    {
+      CheckLength(width, depth, heights.Length);
+
+      if (x < 0 || z < 0)
+      {
+        return false;
+      }
+
+      unsafe
+      {
+        fixed (float* heightsPtr = heights)
+        {
+          return InternalCalls.Terrain_GetHeights((uint)x, (uint)z, (uint)width, (uint)depth, heightsPtr);
+        }
+      }
+    }
+
+    /// <summary>Samples along X, 0 without terrain.</summary>
+    public static int Width => GetSize().Width;
+
+    /// <summary>Samples along Z, 0 without terrain.</summary>
+    public static int Depth => GetSize().Depth;
+
+    /// <summary>World units between samples, 0 without terrain.</summary>
+    public static float CellSize => GetSize().CellSize;
+
+    /// <summary>
+    /// Sets the material the whole terrain draws with. Its first UV set runs from 0 to 1 across the terrain.
+    /// Rebuilding the terrain goes back to the default material, so call this after Create, Load or Generate.
+    /// </summary>
+    /// <param name="material">The material, or null for the default one.</param>
+    public static void SetMaterial(Material? material)
+    {
+      unsafe { InternalCalls.Terrain_SetMaterial(material?.UUID ?? 0ul); }
+    }
+
+    private static (int Width, int Depth, float CellSize) GetSize()
+    {
+      unsafe
+      {
+        uint width;
+        uint depth;
+        float cellSize;
+        InternalCalls.Terrain_GetSize(&width, &depth, &cellSize);
+        return ((int)width, (int)depth, cellSize);
+      }
+    }
+
+    private static void CheckLength(int width, int depth, int length)
+    {
+      if (width < 0 || depth < 0 || (long)width * depth != length)
+      {
+        throw new ArgumentException($"heights holds {length} values, but {width} x {depth} are needed");
+      }
     }
 
     /// <summary>Terrain height at a point.</summary>

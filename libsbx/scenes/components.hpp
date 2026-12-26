@@ -299,6 +299,8 @@ struct mesh_renderer {
 struct instanced_mesh_renderer {
   assets::mesh_handle mesh{};
   assets::material_handle material{}; // optional override for every submesh
+  assets::texture2d_handle impostor_color{}; // optional color atlas in place of the mesh's own impostor atlas, in the same layout; ignored for a mesh without an impostor
+  assets::texture2d_handle impostor_normal{}; // the same for the normal atlas; load it as r8g8b8a8_unorm
   std::float_t lod_bias{1.0f}; // see mesh_renderer::lod_bias
   std::shared_ptr<const std::vector<instance_data>> data{}; // shared by copies (prefab instances, duplicates) until one is replaced
   std::shared_ptr<const instance_buffer> instances{};

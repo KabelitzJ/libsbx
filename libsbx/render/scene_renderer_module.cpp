@@ -143,14 +143,47 @@ auto compute_pipeline_id(const assets::material& material) -> std::uint32_t {
   return (material.is_double_sided() ? 1u : 0u) | (material.shading() == assets::shading_model::unlit ? 2u : 0u);
 }
 
-// The tangent of half the vertical field of view (60 degrees), and the view height in pixels, that mesh_import_options::impostor_distance is stated for.
-inline constexpr auto impostor_reference_half_tangent = 0.57735027f;
-inline constexpr auto impostor_reference_height = 1080.0f;
+// The tangent of half the vertical field of view (60 degrees), and the view height in pixels, that mesh_import_options::impostor_distance and lod_distances are stated for.
+inline constexpr auto lod_reference_half_tangent = 0.57735027f;
+inline constexpr auto lod_reference_height = 1080.0f;
+
+// The error a level needs to take over at a distance: it covers one pixel there in the reference view.
+auto error_at_distance(std::float_t distance, std::float_t radius) -> std::float_t {
+  return distance * lod_reference_half_tangent / (radius * lod_reference_height);
+}
+
+// Whether an impostor material can be drawn; is_resident(material) doesn't look at the generic slots, which is where the atlases are.
+auto is_impostor_resident(const assets::material_handle& material) -> bool {
+  if (!material.is_valid()) {
+    return false;
+  }
+
+  const auto& assets_module = core::engine::get_module<assets::assets_module>();
+
+  const auto& textures = material->generic_textures();
+
+  return assets_module.is_resident(material) && assets_module.is_resident(textures[0]) && assets_module.is_resident(textures[1]);
+}
+
+// The material a mesh's impostor is drawn with: the given atlases once they are resident, the mesh's own until then, and none while neither is.
+auto resolve_impostor(const assets::mesh_handle& mesh, const assets::texture2d_handle& color = {}, const assets::texture2d_handle& normal = {}) -> assets::material_handle {
+  if (color.is_valid() || normal.is_valid()) {
+    auto material = core::engine::get_module<assets::assets_module>().impostor_material(mesh, color, normal);
+
+    if (is_impostor_resident(material)) {
+      return material;
+    }
+  }
+
+  const auto& material = mesh->impostor_material();
+
+  return is_impostor_resident(material) ? material : assets::material_handle{};
+}
 
 // Whether the command's mesh is drawn as an impostor past its last level: a camera-facing billboard stands for one submesh with static vertices.
 // The mesh levels stay in charge until the impostor's material is resident, so a loading material never leaves a tree missing.
 auto has_impostor(const draw_command& command) -> bool {
-  return command.impostor != impostor_role::billboard && command.mesh.is_valid() && command.mesh->impostor_material().is_valid() && core::engine::get_module<assets::assets_module>().is_resident(command.mesh->impostor_material()) && command.mesh->submeshes().size() == 1u && command.submesh_index == 0u && command.vertex_address_override == 0u;
+  return command.impostor != impostor_role::billboard && command.mesh.is_valid() && command.impostor_material.is_valid() && command.mesh->submeshes().size() == 1u && command.submesh_index == 0u && command.vertex_address_override == 0u;
 }
 
 // The command's detail levels: its submesh, then up to max_lod_levels - 1 of the cooked simplifications, coarsest last.
@@ -175,18 +208,28 @@ auto set_lod_levels(draw_command& command, std::float_t impostor_error_scale = 1
   const auto& lods = command.mesh->submeshes()[command.submesh_index].lods;
   auto count = std::min(lods.size(), static_cast<std::size_t>(max_lod_levels - 1u));
 
+  const auto radius = std::max(command.local_bounds.diagonal_length() * 0.5f, 0.001f);
+
+  // Every level's error, from its set distance if it has one. The cull stops at the first level it can't accept, so they must never decrease.
+  const auto& distances = command.mesh->lod_distances();
+  auto errors = std::array<std::float_t, max_lod_levels - 1u>{};
+
+  for (auto level = std::size_t{0u}; level < count; ++level) {
+    const auto error = level < distances.size() && distances[level] > 0.0f ? error_at_distance(distances[level], radius) : lods[level].error;
+    errors[level] = level > 0u ? std::max(error, errors[level - 1u]) : error;
+  }
+
   // A bias above 1 makes every level look less accurate than it is, so detail is kept longer.
   const auto bias = std::max(command.lod_bias * command.mesh->lod_bias(), 0.01f);
 
   if (has_impostor(command)) {
     // The error at which this mesh, at one pixel of error, is as far away as the import setting says.
-    const auto radius = std::max(command.local_bounds.diagonal_length() * 0.5f, 0.001f);
-    const auto error = command.mesh->impostor_distance() * impostor_reference_half_tangent / (radius * impostor_reference_height);
+    const auto error = error_at_distance(command.mesh->impostor_distance(), radius);
 
     // The cull's error array holds four levels and the impostor needs one of them; a level within a hair of the impostor's switch would only be a sliver of distance.
     auto kept = std::size_t{0u};
 
-    while (kept < std::min(lods.size(), std::size_t{3u}) && lods[kept].error < error * 0.98f) {
+    while (kept < std::min(lods.size(), std::size_t{3u}) && errors[kept] < error * 0.98f) {
       ++kept;
     }
 
@@ -199,7 +242,7 @@ auto set_lod_levels(draw_command& command, std::float_t impostor_error_scale = 1
   }
 
   for (auto level = std::size_t{0u}; level < count; ++level) {
-    command.lod_errors[level] = lods[level].error * bias;
+    command.lod_errors[level] = errors[level] * bias;
   }
 
   command.lod_count = 1u + static_cast<std::uint32_t>(count);
@@ -210,7 +253,7 @@ auto set_lod_levels(draw_command& command, std::float_t impostor_error_scale = 1
 auto make_billboard(const draw_command& mesh_command, const assets::mesh_handle& quad) -> draw_command {
   auto& assets_module = core::engine::get_module<assets::assets_module>();
 
-  const auto& material = mesh_command.mesh->impostor_material();
+  const auto& material = mesh_command.impostor_material;
 
   // The mesh's own outline once it is resident, the full square until then and for meshes without one.
   const auto& hull = mesh_command.mesh->impostor_hull_mesh();
@@ -221,7 +264,7 @@ auto make_billboard(const draw_command& mesh_command, const assets::mesh_handle&
   billboard.submesh_index = 0u;
   billboard.material = material;
   billboard.pipeline_id = compute_pipeline_id(*material);
-  billboard.resident = assets_module.is_resident(shape) && assets_module.is_resident(material);
+  billboard.resident = assets_module.is_resident(shape);
   billboard.impostor = impostor_role::billboard;
   billboard.lod_count = 1u;
 
@@ -946,6 +989,7 @@ auto scene_renderer_module::_extract_static_meshes(scenes::scene& scene, render_
     command.resident = assets_module.is_resident(bucket.mesh) && assets_module.is_resident(bucket.material);
     command.local_bounds = bucket.mesh->submeshes()[bucket.submesh_index].bounds;
     command.lod_bias = bucket.lod_bias;
+    command.impostor_material = resolve_impostor(bucket.mesh);
     command.layer = bucket.layer;
 
     packet.transforms.insert(packet.transforms.end(), bucket.transforms.begin(), bucket.transforms.end());
@@ -1009,6 +1053,7 @@ auto scene_renderer_module::_extract_instanced(scenes::scene& scene, render_pack
     const auto count = renderer.instances->count();
     const auto& submeshes = renderer.mesh->submeshes();
     const auto mesh_resident = assets_module.is_resident(renderer.mesh);
+    const auto impostor_material = resolve_impostor(renderer.mesh, renderer.impostor_color, renderer.impostor_normal);
 
     const auto node_index = static_cast<std::uint32_t>(packet.transforms.size());
     packet.transforms.push_back(transform_data{world.matrix, math::matrix4x4::transposed(world.inverse)});
@@ -1046,6 +1091,7 @@ auto scene_renderer_module::_extract_instanced(scenes::scene& scene, render_pack
       command.instances = renderer.instances;
       command.culled_offset = instanced_culled;
       command.lod_bias = renderer.lod_bias;
+      command.impostor_material = impostor_material;
       command.layer = node_layer.index;
 
       // One block per cull view and detail level, plus the late camera view's.
@@ -2095,10 +2141,11 @@ auto scene_renderer_module::_update_local_shadow_cache(render_packet& packet) ->
 
         const auto mesh_generation = command.mesh.is_valid() ? command.mesh.generation() : 0u;
         const auto material_generation = command.material.is_valid() ? command.material.generation() : 0u;
+        const auto material_index = command.material.is_valid() ? command.material->index() : 0u; // two materials can be at the same generation
 
         // Instanced draws have no per-instance bounds here, so they count for every light.
         if (command.instances) {
-          utility::hash_combine(content, reinterpret_cast<std::uintptr_t>(command.instances.get()), mesh_generation, material_generation, command.submesh_index, command.resident);
+          utility::hash_combine(content, reinterpret_cast<std::uintptr_t>(command.instances.get()), mesh_generation, material_generation, material_index, command.submesh_index, command.resident);
 
           if (command.transform_offset < packet.transforms.size()) {
             hash_matrix(content, packet.transforms[command.transform_offset].model);
@@ -2137,7 +2184,7 @@ auto scene_renderer_module::_update_local_shadow_cache(render_packet& packet) ->
             is_dynamic = true;
           }
 
-          utility::hash_combine(content, mesh_generation, material_generation, command.submesh_index, command.resident);
+          utility::hash_combine(content, mesh_generation, material_generation, material_index, command.submesh_index, command.resident);
           hash_matrix(content, model);
         }
       }

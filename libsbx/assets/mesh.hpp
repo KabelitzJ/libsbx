@@ -146,6 +146,15 @@ public:
   }
 
   /**
+   * @brief The distances at which the levels below full detail take over (mesh_import_options::lod_distances).
+   *
+   * @return The distances in metres, finest level first, stated like impostor_distance(). A level with 0 or without an entry switches by its error.
+   */
+  [[nodiscard]] auto lod_distances() const noexcept -> const std::vector<std::float_t>& {
+    return _lod_distances;
+  }
+
+  /**
    * @brief The material that draws this mesh as an impostor beyond its last level (built from the mesh_import_options::impostor_* settings).
    *
    * @return The material, invalid for a mesh without one.
@@ -181,6 +190,13 @@ public:
   }
 
 private:
+
+  // The impostor material with other atlases: the textures asked for (an invalid one stands for the mesh's own) and the material made from them.
+  struct impostor_variant {
+    texture2d_handle color{};
+    texture2d_handle normal{};
+    material_handle material{};
+  }; // struct impostor_variant
 
   // Called once on the render thread after the GPU buffers exist; skin buffers stay invalid without skin data.
   auto _finalize(graphics::buffer_handle vertex_buffer, graphics::buffer_handle index_buffer, graphics::buffer::address_type vertex_address, std::uint64_t resident_frame, graphics::buffer_handle skin_vertex_buffer = {}, graphics::buffer::address_type skin_vertex_address = 0u) -> void {
@@ -219,7 +235,9 @@ private:
   bool _uploaded{false};
   math::volume _bounds{};
   std::float_t _lod_bias{1.0f};
+  std::vector<std::float_t> _lod_distances{};
   material_handle _impostor_material{};
+  std::vector<impostor_variant> _impostor_variants{};
   std::float_t _impostor_distance{135.0f};
   asset_handle<mesh> _impostor_hull_mesh{};
   std::vector<math::vector2> _impostor_hull_points{};

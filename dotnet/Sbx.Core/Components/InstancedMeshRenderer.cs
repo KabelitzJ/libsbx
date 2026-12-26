@@ -60,6 +60,19 @@ namespace Sbx.Core.Components
       unsafe { InternalCalls.InstancedMeshRenderer_SetMaterial(UUID, material?.UUID ?? 0ul); }
     }
 
+    /// <summary>
+    /// Draws distant instances with other impostor atlases than the mesh's own, so renderers sharing a mesh can look different far away too.
+    /// The atlases need the same layout as the mesh's; size, center, outline and switch distance still come from the mesh's import settings, and a mesh without an impostor ignores this.
+    /// The outline is fitted to the mesh's own color atlas and cuts off anything outside it, so give the mesh the fullest look, such as the one with leaves.
+    /// The mesh's own atlases stay visible until the new ones have loaded.
+    /// </summary>
+    /// <param name="color">The color atlas, or null for the mesh's own. Must be an asset, not a texture created at runtime.</param>
+    /// <param name="normal">The normal atlas, or null for the mesh's own. Must be an asset with the texture type Data in its import settings; load it as Rgba8Unorm, or it is kept in memory twice.</param>
+    public void SetImpostor(Texture2D? color, Texture2D? normal)
+    {
+      unsafe { InternalCalls.InstancedMeshRenderer_SetImpostor(UUID, color?.UUID ?? 0ul, normal?.UUID ?? 0ul); }
+    }
+
     /// <summary>Replaces every instance (empty: draws nothing).</summary>
     /// <param name="instances">The new instances.</param>
     public void SetInstances(ReadOnlySpan<InstanceData> instances)

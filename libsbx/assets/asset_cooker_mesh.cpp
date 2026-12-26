@@ -9,6 +9,8 @@
 #include <cmath>
 #include <fstream>
 #include <limits>
+#include <map>
+#include <memory>
 #include <numeric>
 #include <optional>
 #include <span>
@@ -16,6 +18,7 @@
 #include <string_view>
 #include <system_error>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 
 #include <fastgltf/core.hpp>
@@ -24,6 +27,8 @@
 #include <fastgltf/math.hpp>
 
 #include <meshoptimizer.h>
+
+#include <libsbx/memory/observer_ptr.hpp>
 
 #include <libsbx/utility/fourcc.hpp>
 #include <libsbx/utility/logger.hpp>
@@ -181,7 +186,7 @@ auto authored_primitive_key(const fastgltf::Asset& gltf, std::size_t mesh_index,
 /**
  * @brief Calls a visitor for every primitive the default scene draws, in node order.
  *
- * @tparam Visitor Callable taking the primitive's key and the primitive.
+ * @tparam Visitor Callable taking the primitive's key, the primitive, the index of its glTF mesh and its index within that mesh.
  *
  * @param gltf The parsed asset.
  * @param visitor Called once per primitive per node that draws its mesh.
@@ -195,7 +200,7 @@ auto for_each_scene_primitive(const fastgltf::Asset& gltf, Visitor&& visitor) ->
     const auto& primitives = gltf.meshes[mesh_index].primitives;
 
     for (auto primitive_index = std::size_t{0u}; primitive_index < primitives.size(); ++primitive_index) {
-      visitor(authored_primitive_key(gltf, mesh_index, occurrence, primitive_index), primitives[primitive_index]);
+      visitor(authored_primitive_key(gltf, mesh_index, occurrence, primitive_index), primitives[primitive_index], mesh_index, primitive_index);
     }
   };
 
@@ -213,6 +218,172 @@ auto for_each_scene_primitive(const fastgltf::Asset& gltf, Visitor&& visitor) ->
     }
   });
 }
+
+/** @brief A name ending in `_LOD` and a number, taken apart. */
+struct lod_name {
+  std::string base;
+  std::uint32_t level;
+}; // struct lod_name
+
+/**
+ * @brief Takes the level of detail off the end of a name.
+ *
+ * @param name The name of a node, mesh or file without its extension.
+ *
+ * @return The part before `_LOD` (in any case) and the number after it, or nothing when the name does not end that way.
+ */
+auto parse_lod_name(std::string_view name) -> std::optional<lod_name> {
+  auto lowered = std::string{name};
+  std::ranges::transform(lowered, lowered.begin(), [](unsigned char character) { return static_cast<char>(std::tolower(character)); });
+
+  const auto marker = lowered.rfind("_lod");
+
+  if (marker == std::string::npos) {
+    return std::nullopt;
+  }
+
+  const auto digits = name.substr(marker + 4u);
+  auto level = std::uint32_t{0u};
+  const auto [end, error] = std::from_chars(digits.data(), digits.data() + digits.size(), level);
+
+  if (error != std::errc{} || end != digits.data() + digits.size()) {
+    return std::nullopt;
+  }
+
+  return lod_name{std::string{name.substr(0u, marker)}, level};
+}
+
+/**
+ * @brief Finds the meshes of a glTF file that are coarser levels of another mesh in the same file.
+ *
+ * A mesh drawn by `X_LOD1`, `X_LOD2` and so on belongs to the one drawn by `X_LOD0` or `X`.
+ * The node's name counts first, then the mesh's.
+ * Without such a full detail mesh it is a mesh of its own, whatever its name.
+ */
+class embedded_lods {
+
+public:
+
+  /** @brief The most levels below full detail that are used. */
+  static constexpr auto max_levels = std::size_t{4u};
+
+  /**
+   * @brief Pairs the levels in a file with their full detail meshes.
+   *
+   * @param gltf The parsed asset; its buffers are not read.
+   */
+  explicit embedded_lods(const fastgltf::Asset& gltf) {
+    struct candidate {
+      std::size_t mesh;
+      lod_name name;
+    }; // struct candidate
+
+    auto candidates = std::vector<candidate>{};
+    auto full_detail = std::unordered_map<std::string, std::size_t>{};
+    auto full_detail_meshes = std::unordered_set<std::size_t>{};
+
+    const auto visit = [&](std::string_view node_name, std::size_t mesh_index) {
+      const auto& gltf_name = gltf.meshes[mesh_index].name;
+      const auto mesh_name = std::string{gltf_name.begin(), gltf_name.end()};
+
+      auto name = parse_lod_name(node_name);
+
+      if (!name.has_value()) {
+        name = parse_lod_name(mesh_name);
+      }
+
+      if (name.has_value() && name->level > 0u) {
+        candidates.push_back(candidate{mesh_index, std::move(*name)});
+        return;
+      }
+
+      full_detail_meshes.insert(mesh_index);
+
+      if (name.has_value()) {
+        full_detail.try_emplace(name->base, mesh_index);
+        return;
+      }
+
+      if (!node_name.empty()) {
+        full_detail.try_emplace(std::string{node_name}, mesh_index);
+      }
+
+      if (!mesh_name.empty()) {
+        full_detail.try_emplace(mesh_name, mesh_index);
+      }
+    };
+
+    if (gltf.scenes.empty()) {
+      for (auto mesh_index = std::size_t{0u}; mesh_index < gltf.meshes.size(); ++mesh_index) {
+        visit({}, mesh_index);
+      }
+    } else {
+      fastgltf::iterateSceneNodes(gltf, gltf.defaultScene.value_or(std::size_t{0}), fastgltf::math::fmat4x4{}, [&](const fastgltf::Node& node, const fastgltf::math::fmat4x4&) {
+        if (node.meshIndex.has_value()) {
+          visit(std::string_view{node.name.data(), node.name.size()}, node.meshIndex.value());
+        }
+      });
+    }
+
+    // Ordered by level, whatever order the file lists them in.
+    auto found = std::unordered_map<std::size_t, std::map<std::uint32_t, std::size_t>>{};
+
+    for (const auto& entry : candidates) {
+      const auto base = full_detail.find(entry.name.base);
+
+      // A mesh that is also drawn at full detail somewhere has to stay visible.
+      if (base == full_detail.end() || full_detail_meshes.contains(entry.mesh)) {
+        continue;
+      }
+
+      _coarser.insert(entry.mesh);
+      found[base->second].try_emplace(entry.name.level, entry.mesh);
+    }
+
+    for (const auto& [base, levels] : found) {
+      auto& meshes = _levels[base];
+
+      for (const auto& [level, mesh] : levels) {
+        if (meshes.size() < max_levels) {
+          meshes.push_back(mesh);
+        }
+      }
+    }
+  }
+
+  /**
+   * @brief Whether a mesh is only a coarser level, so nothing should draw it by itself.
+   *
+   * @param mesh_index Index of the glTF mesh.
+   *
+   * @return True if a full detail mesh in the file owns it.
+   */
+  [[nodiscard]] auto is_coarser(std::size_t mesh_index) const -> bool {
+    return _coarser.contains(mesh_index);
+  }
+
+  /**
+   * @brief Whether a node exists only to hold a coarser level.
+   *
+   * @param node The node.
+   *
+   * @return True if it draws a coarser level and has no children.
+   */
+  [[nodiscard]] auto is_coarser_node(const fastgltf::Node& node) const -> bool {
+    return node.meshIndex.has_value() && node.children.empty() && is_coarser(node.meshIndex.value());
+  }
+
+  /** @return The glTF meshes of the levels below full detail, finest first, by the index of the full detail mesh. */
+  [[nodiscard]] auto levels() const noexcept -> const std::unordered_map<std::size_t, std::vector<std::size_t>>& {
+    return _levels;
+  }
+
+private:
+
+  std::unordered_map<std::size_t, std::vector<std::size_t>> _levels{};
+  std::unordered_set<std::size_t> _coarser{};
+
+}; // class embedded_lods
 
 using authored_lod_point = std::array<std::float_t, 3u>;
 
@@ -337,18 +508,26 @@ public:
   authored_lod_set() = default;
 
   /**
-   * @brief Loads the levels listed in the options and drops those that do not fit the model.
+   * @brief Takes the levels from the model's own file, or with `lods` set to manual loads the files listed in the options.
+   *
+   * Levels that do not fit the model are dropped.
    *
    * @param source The full detail model; the level files are looked up beside it.
-   * @param base The parsed full detail asset.
-   * @param options The import options; nothing is loaded unless `lods` is manual.
+   * @param base The parsed full detail asset, which has to outlive the set.
+   * @param embedded The levels found in `base`.
+   * @param options The import options.
    */
-  authored_lod_set(const std::filesystem::path& source, const fastgltf::Asset& base, const mesh_import_options& options) {
-    if (options.lods != lod_mode::manual || options.authored_lods.empty()) {
+  authored_lod_set(const std::filesystem::path& source, const fastgltf::Asset& base, const embedded_lods& embedded, const mesh_import_options& options) {
+    if (options.lods == lod_mode::automatic) {
+      _take_embedded(source, base, embedded);
       return;
     }
 
-    constexpr auto max_levels = std::size_t{4u};
+    if (options.authored_lods.empty()) {
+      return;
+    }
+
+    constexpr auto max_levels = embedded_lods::max_levels;
 
     if (options.authored_lods.size() > max_levels) {
       utility::logger<"assets">::warn("Cook: '{}' lists {} authored LODs, only the first {} are used", source.generic_string(), options.authored_lods.size(), max_levels);
@@ -356,8 +535,8 @@ public:
 
     auto base_keys = std::vector<std::string>{};
 
-    for_each_scene_primitive(base, [&](const std::string& key, const fastgltf::Primitive& primitive) {
-      if (primitive.findAttribute("POSITION") != primitive.attributes.end() && primitive.indicesAccessor.has_value()) {
+    for_each_scene_primitive(base, [&](const std::string& key, const fastgltf::Primitive& primitive, std::size_t mesh_index, std::size_t) {
+      if (!embedded.is_coarser(mesh_index) && primitive.findAttribute("POSITION") != primitive.attributes.end() && primitive.indicesAccessor.has_value()) {
         base_keys.push_back(key);
       }
     });
@@ -386,12 +565,15 @@ public:
         continue;
       }
 
-      auto& level = _levels.emplace_back(level_data{entry.file, entry.error, std::move(loaded.get()), {}});
+      auto& level = _levels.emplace_back();
+      level.error_override = entry.error;
+      level.file = std::make_unique<fastgltf::Asset>(std::move(loaded.get()));
+      level.gltf = memory::make_observer(std::as_const(*level.file));
 
       // A primitive without normals would shade wrongly, so it counts as missing from the level.
-      for_each_scene_primitive(level.gltf, [&](const std::string& key, const fastgltf::Primitive& primitive) {
-        if (primitive.findAttribute("POSITION") != primitive.attributes.end() && primitive.indicesAccessor.has_value() && primitive.findAttribute("NORMAL") != primitive.attributes.end()) {
-          level.primitives.emplace(key, &primitive);
+      for_each_scene_primitive(*level.gltf, [&](const std::string& key, const fastgltf::Primitive& primitive, std::size_t, std::size_t) {
+        if (_is_complete(primitive)) {
+          level.primitives.emplace(key, memory::make_observer(primitive));
         }
       });
 
@@ -407,9 +589,15 @@ public:
     }
   }
 
-  /** @return Whether at least one level fits the model; otherwise the cook generates levels instead. */
-  [[nodiscard]] auto usable() const noexcept -> bool {
-    return !_levels.empty();
+  /**
+   * @brief Whether a primitive takes its levels from this set; otherwise the cook generates them.
+   *
+   * @param key The primitive's key, from authored_primitive_key.
+   *
+   * @return With level files, whether any file fits the model. With levels in the model's own file, whether this primitive has any.
+   */
+  [[nodiscard]] auto provides(const std::string& key) const -> bool {
+    return !_levels.empty() && (!_is_embedded || _levels.front().primitives.contains(key));
   }
 
   /**
@@ -447,20 +635,20 @@ public:
       }
 
       const auto& primitive = *found->second;
-      const auto level_vertex_count = level.gltf.accessors[primitive.findAttribute("POSITION")->accessorIndex].count;
+      const auto level_vertex_count = level.gltf->accessors[primitive.findAttribute("POSITION")->accessorIndex].count;
       const auto level_vertex_start = vertices.size();
       vertices.resize(level_vertex_start + level_vertex_count);
 
       auto level_volume = math::volume{};
       auto unused_volume = math::volume{};
 
-      const auto attributes = read_primitive_attributes(level.gltf, primitive, world, rotation, scale, vertices, level_vertex_start, level_volume, unused_volume);
+      const auto attributes = read_primitive_attributes(*level.gltf, primitive, world, rotation, scale, vertices, level_vertex_start, level_volume, unused_volume);
 
-      const auto& index_accessor = level.gltf.accessors[primitive.indicesAccessor.value()];
+      const auto& index_accessor = level.gltf->accessors[primitive.indicesAccessor.value()];
       const auto level_index_start = indices.size();
       indices.reserve(level_index_start + index_accessor.count);
 
-      fastgltf::iterateAccessor<std::uint32_t>(level.gltf, index_accessor, [&](std::uint32_t index) {
+      fastgltf::iterateAccessor<std::uint32_t>(*level.gltf, index_accessor, [&](std::uint32_t index) {
         indices.push_back(static_cast<std::uint32_t>(level_vertex_start) + index);
       });
 
@@ -488,13 +676,54 @@ public:
 private:
 
   struct level_data {
-    std::string file;
-    std::float_t error_override;
-    fastgltf::Asset gltf;
-    std::unordered_map<std::string, const fastgltf::Primitive*> primitives;
+    std::float_t error_override{0.0f};
+    std::unique_ptr<fastgltf::Asset> file{}; // null when the level is in the model's own file
+    memory::observer_ptr<const fastgltf::Asset> gltf{};
+    std::unordered_map<std::string, memory::observer_ptr<const fastgltf::Primitive>> primitives{};
   }; // struct level_data
 
+  // A primitive without normals would shade wrongly, so it counts as missing from its level.
+  [[nodiscard]] static auto _is_complete(const fastgltf::Primitive& primitive) -> bool {
+    return primitive.findAttribute("POSITION") != primitive.attributes.end() && primitive.indicesAccessor.has_value() && primitive.findAttribute("NORMAL") != primitive.attributes.end();
+  }
+
+  // Every level is baked with the transform of its full detail node, so levels laid out side by side in the file still line up.
+  auto _take_embedded(const std::filesystem::path& source, const fastgltf::Asset& base, const embedded_lods& embedded) -> void {
+    if (embedded.levels().empty()) {
+      return;
+    }
+
+    _is_embedded = true;
+
+    for_each_scene_primitive(base, [&](const std::string& key, const fastgltf::Primitive&, std::size_t mesh_index, std::size_t primitive_index) {
+      const auto entry = embedded.levels().find(mesh_index);
+
+      if (entry == embedded.levels().end()) {
+        return;
+      }
+
+      const auto& meshes = entry->second;
+
+      for (auto index = std::size_t{0u}; index < meshes.size(); ++index) {
+        const auto& primitives = base.meshes[meshes[index]].primitives;
+
+        if (primitive_index >= primitives.size() || !_is_complete(primitives[primitive_index])) {
+          utility::logger<"assets">::warn("Cook: LOD {} in '{}' lacks a part of its full detail mesh, or that part has no normals; the part keeps its previous level", index + 1u, source.generic_string());
+          break;
+        }
+
+        if (_levels.size() <= index) {
+          auto& level = _levels.emplace_back();
+          level.gltf = memory::make_observer(base);
+        }
+
+        _levels[index].primitives.emplace(key, memory::make_observer(primitives[primitive_index]));
+      }
+    });
+  }
+
   std::vector<level_data> _levels{};
+  bool _is_embedded{false};
 
 }; // class authored_lod_set
 
@@ -569,7 +798,14 @@ auto asset_cooker::inspect_mesh_source(const std::filesystem::path& source) -> s
 
   auto summary = mesh_source_summary{};
 
+  const auto embedded = embedded_lods{gltf};
+
   const auto append_primitive_summaries = [&](const fastgltf::Mesh& gltf_mesh) {
+    // A coarser level comes with its full detail mesh and is no choice of its own.
+    if (embedded.is_coarser(static_cast<std::size_t>(&gltf_mesh - gltf.meshes.data()))) {
+      return;
+    }
+
     const auto mesh_name = gltf_mesh.name.empty() ? std::string{"Mesh"} : std::string{gltf_mesh.name.begin(), gltf_mesh.name.end()};
 
     for (auto primitive_index = std::size_t{0u}; primitive_index < gltf_mesh.primitives.size(); ++primitive_index) {
@@ -1105,7 +1341,13 @@ auto scene_node_order(const fastgltf::Asset& gltf) -> std::vector<std::size_t> {
     return order;
   }
 
+  const auto embedded = embedded_lods{gltf};
+
   const auto visit = [&](const auto& self, std::size_t node_index) -> void {
+    if (embedded.is_coarser_node(gltf.nodes[node_index])) {
+      return;
+    }
+
     order.push_back(node_index);
 
     for (const auto child : gltf.nodes[node_index].children) {
@@ -1177,8 +1419,15 @@ auto asset_cooker::describe_model_hierarchy(const std::filesystem::path& source,
   // The first node to draw a glTF mesh names it when the mesh itself is unnamed.
   auto mesh_names = std::unordered_map<std::size_t, std::string>{};
 
+  const auto embedded = embedded_lods{gltf};
+
   const auto visit = [&](const auto& self, std::size_t node_index, std::int32_t parent) -> void {
     const auto& node = gltf.nodes[node_index];
+
+    // scene_node_order leaves out the same nodes, which keeps clip channels pointing at the right ones.
+    if (embedded.is_coarser_node(node)) {
+      return;
+    }
 
     auto result = model_node{};
     result.name = node.name.empty() ? fmt::format("Node {}", node_index) : std::string{node.name.begin(), node.name.end()};
@@ -1214,7 +1463,7 @@ auto asset_cooker::describe_model_hierarchy(const std::filesystem::path& source,
 
       const auto& gltf_mesh = gltf.meshes[node.meshIndex.value()];
 
-      if (mesh_has_geometry(gltf_mesh)) {
+      if (mesh_has_geometry(gltf_mesh) && !embedded.is_coarser(node.meshIndex.value())) {
         result.mesh = derive_part_mesh_uuid(id, node.meshIndex.value());
         has_geometry = true;
 
@@ -1297,6 +1546,7 @@ auto asset_cooker::cook_model_parts(const std::filesystem::path& source, const m
   }
 
   // The meshes the default scene draws, and whether any is skinned; a skinned model stays one mesh with its skeleton.
+  const auto embedded = embedded_lods{gltf};
   auto mesh_indices = std::vector<std::size_t>{};
   auto is_skinned = false;
 
@@ -1307,7 +1557,7 @@ auto asset_cooker::cook_model_parts(const std::filesystem::path& source, const m
 
     is_skinned = is_skinned || node.skinIndex.has_value();
 
-    if (std::ranges::find(mesh_indices, node.meshIndex.value()) == mesh_indices.end()) {
+    if (!embedded.is_coarser(node.meshIndex.value()) && std::ranges::find(mesh_indices, node.meshIndex.value()) == mesh_indices.end()) {
       mesh_indices.push_back(node.meshIndex.value());
     }
   });
@@ -1334,7 +1584,7 @@ auto asset_cooker::cook_model_parts(const std::filesystem::path& source, const m
   // Pivots are kept: a part is in its glTF mesh's own space, and the prefab's node transforms place it.
   const auto identity = fastgltf::math::fmat4x4{};
 
-  const auto authored = authored_lod_set{source, gltf, options};
+  const auto authored = authored_lod_set{source, gltf, embedded, options};
 
   for (const auto mesh_index : mesh_indices) {
     const auto& gltf_mesh = gltf.meshes[mesh_index];
@@ -1378,8 +1628,10 @@ auto asset_cooker::cook_model_parts(const std::filesystem::path& source, const m
       }
 
       // A part is cooked once however many nodes draw it, so its first occurrence names its levels.
-      auto lods = authored.usable()
-        ? authored.append(authored_primitive_key(gltf, mesh_index, 0u, primitive_index), identity, math::quaternion::identity, options.scale_factor, vertices, indices, vertex_start, vertex_count, index_start, index_accessor.count)
+      const auto key = authored_primitive_key(gltf, mesh_index, 0u, primitive_index);
+
+      auto lods = authored.provides(key)
+        ? authored.append(key, identity, math::quaternion::identity, options.scale_factor, vertices, indices, vertex_start, vertex_count, index_start, index_accessor.count)
         : _optimize_and_generate_lods(vertices, indices, vertex_start, vertex_count, index_start, index_accessor.count, options.generate_lods && options.lods == lod_mode::automatic ? options.lod_count : 0u, options.lod_reduction, options.lod_max_error);
 
       submeshes.push_back(cooked_submesh{
@@ -1448,20 +1700,9 @@ auto asset_cooker::is_lod_source(const std::filesystem::path& source, const mesh
     return options.role == model_role::lod_source;
   }
 
-  auto stem = source.stem().string();
-  std::ranges::transform(stem, stem.begin(), [](unsigned char character) { return static_cast<char>(std::tolower(character)); });
+  const auto name = parse_lod_name(source.stem().string());
 
-  const auto marker = stem.rfind("_lod");
-
-  if (marker == std::string::npos) {
-    return false;
-  }
-
-  const auto digits = std::string_view{stem}.substr(marker + 4u);
-  auto level = std::uint32_t{0u};
-  const auto [end, error] = std::from_chars(digits.data(), digits.data() + digits.size(), level);
-
-  return error == std::errc{} && end == digits.data() + digits.size() && level >= 1u;
+  return name.has_value() && name->level >= 1u;
 }
 
 auto asset_cooker::find_authored_lods(const std::filesystem::path& source) -> std::vector<std::string> {
@@ -1864,11 +2105,23 @@ auto asset_cooker::_cook_mesh(const std::filesystem::path& source, const math::u
     utility::logger<"assets">::warn("Cook: '{}' is skinned, so its authored LODs are ignored and levels are generated", source.generic_string());
   }
 
-  const auto authored = (library || has_skin_data) ? authored_lod_set{} : authored_lod_set{source, gltf, options};
+  const auto embedded = embedded_lods{gltf};
+
+  if (has_skin_data && !embedded.levels().empty()) {
+    utility::logger<"assets">::warn("Cook: '{}' is skinned, so the coarser levels in it are ignored and levels are generated", source.generic_string());
+  }
+
+  const auto authored = (library || has_skin_data) ? authored_lod_set{} : authored_lod_set{source, gltf, embedded, options};
   auto authored_occurrences = std::unordered_map<std::size_t, std::size_t>{};
 
   const auto append = [&](const fastgltf::Mesh& gltf_mesh, const fastgltf::math::fmat4x4& world, bool is_skinned) {
     const auto mesh_index = static_cast<std::size_t>(&gltf_mesh - gltf.meshes.data());
+
+    // Drawn only as a level of its full detail mesh. Not counted in global_primitive_index either, like in inspect_mesh_source.
+    if (embedded.is_coarser(mesh_index)) {
+      return;
+    }
+
     const auto occurrence = authored_occurrences[mesh_index]++;
 
     for (const auto& primitive : gltf_mesh.primitives) {
@@ -1947,8 +2200,10 @@ auto asset_cooker::_cook_mesh(const std::filesystem::path& source, const math::u
         generate_tangents(vertices, indices, vertex_start, position_accessor.count, index_start, index_accessor.count);
       }
 
-      auto lods = authored.usable()
-        ? authored.append(authored_primitive_key(gltf, mesh_index, occurrence, primitive_index), world, root_rotation, options.scale_factor, vertices, indices, vertex_start, position_accessor.count, index_start, index_accessor.count)
+      const auto key = authored_primitive_key(gltf, mesh_index, occurrence, primitive_index);
+
+      auto lods = authored.provides(key)
+        ? authored.append(key, world, root_rotation, options.scale_factor, vertices, indices, vertex_start, position_accessor.count, index_start, index_accessor.count)
         : _optimize_and_generate_lods(vertices, indices, vertex_start, position_accessor.count, index_start, index_accessor.count, options.generate_lods && (options.lods == lod_mode::automatic || has_skin_data) ? options.lod_count : 0u, options.lod_reduction, options.lod_max_error, has_skin_data ? &skin_vertices : nullptr, has_skin_data ? std::span<const math::vector3>{joint_positions} : std::span<const math::vector3>{});
 
       submeshes.push_back(cooked_submesh{

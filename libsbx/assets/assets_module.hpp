@@ -375,6 +375,17 @@ public:
   auto release_material(const material_handle& material) -> void;
 
   /**
+   * @brief The material that draws a mesh's impostor with other atlases, shared by every caller asking for the same ones. Main thread only.
+   *
+   * @param mesh The mesh.
+   * @param color The color atlas, or an invalid handle for the mesh's own.
+   * @param normal The normal atlas, loaded as r8g8b8a8_unorm, or an invalid handle for the mesh's own.
+   *
+   * @return The material, or an invalid handle for a mesh without an impostor.
+   */
+  auto impostor_material(const mesh_handle& mesh, const texture2d_handle& color, const texture2d_handle& normal) -> material_handle;
+
+  /**
    * @brief Writes a material to a `.material` file and registers it as an asset.
    *
    * @param material The material to save; receives the canonical uuid.

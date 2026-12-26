@@ -14,6 +14,8 @@
 #include <variant>
 #include <vector>
 
+#include <fmt/format.h>
+
 #include <imgui.h>
 
 #include <libsbx/core/engine.hpp>
@@ -315,7 +317,7 @@ auto import_settings_editor::_draw_mesh(sbx::assets::mesh_import_options& settin
 
   {
     static constexpr auto modes = std::array<std::pair<sbx::assets::lod_mode, const char*>, 2u>{{
-      {sbx::assets::lod_mode::automatic, "Generated"},
+      {sbx::assets::lod_mode::automatic, "Automatic"},
       {sbx::assets::lod_mode::manual, "Authored Files"}
     }};
 
@@ -340,7 +342,7 @@ auto import_settings_editor::_draw_mesh(sbx::assets::mesh_import_options& settin
     }
 
     if (ImGui::IsItemHovered()) {
-      ImGui::SetTooltip("Generated simplifies the mesh into coarser levels. Authored Files takes them from files beside the model (X_LOD1, X_LOD2, ...) and generates nothing; a mesh a level lacks, such as a hatch or door, keeps the previous level's detail. Skinned models always generate.");
+      ImGui::SetTooltip("Automatic uses the meshes named X_LOD1, X_LOD2, ... in this file as the coarser levels of X_LOD0 or X, and simplifies meshes that have none. Authored Files takes them from files beside the model (X_LOD1, X_LOD2, ...) and generates nothing; a mesh a level lacks, such as a hatch or door, keeps the previous level's detail. Skinned models always generate.");
     }
   }
 
@@ -462,6 +464,34 @@ auto import_settings_editor::_draw_mesh(sbx::assets::mesh_import_options& settin
     ImGui::SetTooltip("When this mesh switches to coarser levels at runtime: above 1 keeps detail longer, below 1 switches sooner. Multiplies the project's LOD Bias and each Mesh Renderer's. Applies without a recook.");
   }
 
+  if (ImGui::TreeNodeEx("Level Distances")) {
+    auto distances = settings.lod_distances;
+    distances.resize(4u, 0.0f);
+
+    auto is_edited = false;
+
+    for (auto index = std::size_t{0u}; index < distances.size(); ++index) {
+      const auto label = fmt::format("Level {}", index + 1u);
+
+      is_edited |= ImGui::DragFloat(label.c_str(), &distances[index], 0.5f, 0.0f, 10000.0f, distances[index] > 0.0f ? "%.1f m" : "By error", ImGuiSliderFlags_AlwaysClamp);
+
+      if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("Where this level replaces the one before it, for a 60 degree vertical field of view on a 1080 pixel tall view. 0 leaves it to the level's measured error, which switches foliage much too late. Applies without a recook.");
+      }
+    }
+
+    if (is_edited) {
+      while (!distances.empty() && distances.back() <= 0.0f) {
+        distances.pop_back();
+      }
+
+      settings.lod_distances = std::move(distances);
+      changed = true;
+    }
+
+    ImGui::TreePop();
+  }
+
   if (ImGui::TreeNodeEx("Impostor", ImGuiTreeNodeFlags_DefaultOpen)) {
     auto& assets_module = sbx::core::engine::get_module<sbx::assets::assets_module>();
 
@@ -515,13 +545,7 @@ auto import_settings_editor::_draw_mesh(sbx::assets::mesh_import_options& settin
 
       // The atlas holds data: as a normal map its mips would be renormalized, and its blue channel dropped by the two channel compression.
       if (settings.impostor_normal_atlas != sbx::math::uuid::nil()) {
-        auto texture_settings = assets_module.import_settings_of(settings.impostor_normal_atlas);
-
-        if (auto* texture = std::get_if<sbx::assets::texture_import_settings>(&texture_settings); texture != nullptr && texture->type != sbx::assets::texture_type::data) {
-          texture->type = sbx::assets::texture_type::data;
-          assets_module.set_import_settings(settings.impostor_normal_atlas, texture_settings);
-          assets_module.reimport(settings.impostor_normal_atlas);
-        }
+        import_as_data(settings.impostor_normal_atlas);
       }
     }
 

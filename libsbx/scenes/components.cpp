@@ -259,6 +259,14 @@ auto write_instanced_mesh_renderer(std::string_view key, ecs::registry& registry
     component["material"] = context.key_of(renderer.material);
   }
 
+  if (renderer.impostor_color.is_valid() && renderer.impostor_color->id() != math::uuid::nil()) {
+    component["impostor_color"] = context.key_of(renderer.impostor_color);
+  }
+
+  if (renderer.impostor_normal.is_valid() && renderer.impostor_normal->id() != math::uuid::nil()) {
+    component["impostor_normal"] = context.key_of(renderer.impostor_normal);
+  }
+
   if (renderer.lod_bias != 1.0f) {
     component["lod_bias"] = renderer.lod_bias;
   }
@@ -277,6 +285,8 @@ auto read_instanced_mesh_renderer(node& target, const YAML::Node& entry, const d
   // assets_module only when an asset is referenced, so asset-free scenes load without an engine.
   renderer.mesh = entry["mesh"] ? context.load<assets::mesh>(entry["mesh"]) : assets::mesh_handle{};
   renderer.material = entry["material"] ? context.load<assets::material>(entry["material"]) : assets::material_handle{};
+  renderer.impostor_color = entry["impostor_color"] ? context.load<assets::texture2d>(entry["impostor_color"]) : assets::texture2d_handle{};
+  renderer.impostor_normal = entry["impostor_normal"] ? context.load<assets::texture2d>(entry["impostor_normal"], graphics::format::r8g8b8a8_unorm) : assets::texture2d_handle{};
   renderer.lod_bias = entry["lod_bias"].as<std::float_t>(1.0f);
   renderer.owns_mesh = false;
 

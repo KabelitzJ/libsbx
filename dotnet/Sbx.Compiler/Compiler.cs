@@ -63,7 +63,7 @@ namespace Sbx.Compiler
           }
         }
 
-        var options = new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary);
+        var options = new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Annotations);
         var compilation = CSharpCompilation.Create("Game", trees, references, options);
 
         var outPath = outputPath.ToString();

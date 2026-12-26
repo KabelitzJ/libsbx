@@ -671,6 +671,27 @@ auto draw_instanced_mesh_renderer_section(editor_state& state, sbx::scenes::scen
     ImGui::SetTooltip("Overrides every submesh's material. None draws each submesh with the mesh's own material.");
   }
 
+  // Only a mesh with an impostor has atlases to replace; set ones stay visible so they can be cleared.
+  if ((renderer.mesh.is_valid() && renderer.mesh->impostor_material().is_valid()) || renderer.impostor_color.is_valid() || renderer.impostor_normal.is_valid()) {
+    changed |= draw_property_row("Impostor Color", [&] { return draw_texture_picker(state, "##instanced_impostor_color_popup", renderer.impostor_color, sbx::graphics::format::r8g8b8a8_srgb); });
+
+    if (ImGui::IsItemHovered()) {
+      ImGui::SetTooltip("Color atlas distant instances are drawn with, in the layout of the mesh's own. None uses the mesh's own.");
+    }
+
+    if (draw_property_row("Impostor Normal", [&] { return draw_texture_picker(state, "##instanced_impostor_normal_popup", renderer.impostor_normal, sbx::graphics::format::r8g8b8a8_unorm); })) {
+      changed = true;
+
+      if (renderer.impostor_normal.is_valid()) {
+        import_as_data(renderer.impostor_normal->id());
+      }
+    }
+
+    if (ImGui::IsItemHovered()) {
+      ImGui::SetTooltip("Normal atlas distant instances are drawn with. None uses the mesh's own. Picking one sets its texture type to Data.");
+    }
+  }
+
   if (changed) {
     state.push_command(target, std::make_unique<modify_component_command<sbx::scenes::instanced_mesh_renderer>>(node.id(), before, renderer, "Edit Instanced Mesh Renderer"));
   }

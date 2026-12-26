@@ -95,6 +95,7 @@ auto decode_import_settings(asset_type type, const YAML::Node& node, const std::
     mesh->lod_reduction = node["lod_reduction"].as<std::float_t>(mesh->lod_reduction);
     mesh->lod_max_error = node["lod_max_error"].as<std::float_t>(mesh->lod_max_error);
     mesh->lod_bias = node["lod_bias"].as<std::float_t>(mesh->lod_bias);
+    mesh->lod_distances = node["lod_distances"].as<std::vector<std::float_t>>(mesh->lod_distances);
     mesh->impostor_color_atlas = node["impostor_color_atlas"].as<math::uuid>(mesh->impostor_color_atlas);
     mesh->impostor_normal_atlas = node["impostor_normal_atlas"].as<math::uuid>(mesh->impostor_normal_atlas);
     mesh->impostor_centre_height = node["impostor_centre_height"].as<std::float_t>(mesh->impostor_centre_height);
@@ -189,6 +190,18 @@ auto encode_import_settings(const import_settings& settings) -> YAML::Node {
     if (mesh->lod_reduction != defaults.lod_reduction) node["lod_reduction"] = mesh->lod_reduction;
     if (mesh->lod_max_error != defaults.lod_max_error) node["lod_max_error"] = mesh->lod_max_error;
     if (mesh->lod_bias != defaults.lod_bias) node["lod_bias"] = mesh->lod_bias;
+
+    if (!mesh->lod_distances.empty()) {
+      auto distances = YAML::Node{YAML::NodeType::Sequence};
+
+      for (const auto distance : mesh->lod_distances) {
+        distances.push_back(distance);
+      }
+
+      distances.SetStyle(YAML::EmitterStyle::Flow);
+      node["lod_distances"] = distances;
+    }
+
     if (mesh->impostor_color_atlas != defaults.impostor_color_atlas) node["impostor_color_atlas"] = mesh->impostor_color_atlas;
     if (mesh->impostor_normal_atlas != defaults.impostor_normal_atlas) node["impostor_normal_atlas"] = mesh->impostor_normal_atlas;
     if (mesh->impostor_centre_height != defaults.impostor_centre_height) node["impostor_centre_height"] = mesh->impostor_centre_height;
@@ -260,6 +273,7 @@ auto import_settings_hash(const import_settings& settings) -> std::uint64_t {
   if (auto* mesh = std::get_if<mesh_import_options>(&hashed)) {
     mesh->clip_events.clear();
     mesh->lod_bias = mesh_import_options{}.lod_bias;
+    mesh->lod_distances.clear();
     mesh->impostor_color_atlas = mesh_import_options{}.impostor_color_atlas;
     mesh->impostor_normal_atlas = mesh_import_options{}.impostor_normal_atlas;
     mesh->impostor_centre_height = mesh_import_options{}.impostor_centre_height;

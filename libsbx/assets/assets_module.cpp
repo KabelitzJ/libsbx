@@ -429,6 +429,10 @@ auto assets_module::release_material(const material_handle& material) -> void {
   _residency.release_material(material);
 }
 
+auto assets_module::impostor_material(const mesh_handle& mesh, const texture2d_handle& color, const texture2d_handle& normal) -> material_handle {
+  return _residency.impostor_material(mesh, color, normal);
+}
+
 auto assets_module::save_material(material_handle& material, const std::filesystem::path& path) -> math::uuid {
   const auto id = _residency.save_material(material, path);
   _note_own_write(path);

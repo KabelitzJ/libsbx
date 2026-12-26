@@ -1006,6 +1006,14 @@ auto interop::terrain_set_material(std::uint64_t material_uuid) -> void {
   terrain_module.set_material(material_uuid != 0u ? assets_module.load_material(math::uuid::from_value(material_uuid)) : assets::material_handle{});
 }
 
+auto interop::terrain_get_pixel_error() -> std::float_t {
+  return core::engine::get_module<terrain::terrain_module>().pixel_error();
+}
+
+auto interop::terrain_set_pixel_error(std::float_t pixels) -> void {
+  core::engine::get_module<terrain::terrain_module>().set_pixel_error(pixels);
+}
+
 auto interop::terrain_sample_height(math::vector2* world_xz, std::float_t* out_height) -> void {
   if (!world_xz || !out_height) {
     utility::logger<"scripting">::error("Attempting to call terrain_sample_height with a null pointer");

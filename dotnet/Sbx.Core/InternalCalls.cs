@@ -341,6 +341,8 @@ namespace Sbx.Core
     internal static delegate* unmanaged<uint, uint, uint, uint, float*, bool> Terrain_GetHeights;
     internal static delegate* unmanaged<uint*, uint*, float*, void> Terrain_GetSize;
     internal static delegate* unmanaged<ulong, void> Terrain_SetMaterial;
+    internal static delegate* unmanaged<float> Terrain_GetPixelError;
+    internal static delegate* unmanaged<float, void> Terrain_SetPixelError;
     internal static delegate* unmanaged<Vector2*, float*, void> Terrain_SampleHeight;
     internal static delegate* unmanaged<Vector2*, Vector3*, void> Terrain_SampleNormal;
     internal static delegate* unmanaged<float, float, float, float> Math_NoiseSimplex;

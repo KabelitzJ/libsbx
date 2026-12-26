@@ -132,6 +132,17 @@ namespace Sbx.Core
       unsafe { InternalCalls.Terrain_SetMaterial(material?.UUID ?? 0ul); }
     }
 
+    /// <summary>
+    /// How far the drawn surface may be off the real heights, in pixels on screen, 1 by default and at least 0.1. The project's LOD Bias divides it.
+    /// Higher draws fewer triangles, but flattens small shapes far away, such as narrow river beds. SampleHeight and collisions stay exact.
+    /// Rebuilding the terrain goes back to the default, so set this after Create, Load or Generate.
+    /// </summary>
+    public static float PixelError
+    {
+      get { unsafe { return InternalCalls.Terrain_GetPixelError(); } }
+      set { unsafe { InternalCalls.Terrain_SetPixelError(value); } }
+    }
+
     private static (int Width, int Depth, float CellSize) GetSize()
     {
       unsafe

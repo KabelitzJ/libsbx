@@ -1078,6 +1078,10 @@ struct interop {
   /** @brief See terrain_module::set_material; 0 restores the default material. */
   static auto terrain_set_material(std::uint64_t material_uuid) -> void;
 
+  static auto terrain_get_pixel_error() -> std::float_t;
+
+  static auto terrain_set_pixel_error(std::float_t pixels) -> void;
+
   /** @brief Terrain height at @p world_xz, 0 if no terrain exists. */
   static auto terrain_sample_height(math::vector2* world_xz, std::float_t* out_height) -> void;
 

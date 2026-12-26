@@ -3,6 +3,8 @@
 #ifndef LIBSBX_TERRAIN_TERRAIN_MODULE_HPP_
 #define LIBSBX_TERRAIN_TERRAIN_MODULE_HPP_
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
@@ -29,6 +31,7 @@
 #include <libsbx/physics/physics_module.hpp>
 
 #include <libsbx/render/presentation_module.hpp>
+#include <libsbx/render/render_pass.hpp>
 
 #include <libsbx/physics/terrain/heightmap.hpp>
 #include <libsbx/terrain/heightmap_generator.hpp>
@@ -46,6 +49,8 @@ namespace sbx::terrain {
 class terrain_module final : public utility::noncopyable {
 
 public:
+
+  inline static constexpr auto min_pixel_error = std::float_t{0.1f};
 
   using dependencies = core::dependency_list<render::presentation_module, assets::assets_module, scenes::scenes_module, physics::physics_module>;
 
@@ -105,6 +110,26 @@ public:
    */
   auto set_material(const assets::material_handle& material) -> void;
 
+  /**
+   * @brief How far the drawn surface may be off the heightmap.
+   *
+   * @return Pixels on screen, before the project's LOD bias.
+   */
+  [[nodiscard]] auto pixel_error() const noexcept -> std::float_t {
+    return _pixel_error;
+  }
+
+  /**
+   * @brief Sets how far the drawn surface may be off the heightmap. Higher draws fewer triangles, but flattens small shapes far away. Height queries and collisions stay exact.
+   *
+   * Rebuilding the terrain goes back to the default.
+   *
+   * @param pixels Pixels on screen, before the project's LOD bias. Clamped to at least min_pixel_error.
+   */
+  auto set_pixel_error(std::float_t pixels) noexcept -> void {
+    _pixel_error = std::max(min_pixel_error, pixels);
+  }
+
   [[nodiscard]] auto has_terrain() const noexcept -> bool {
     return _heightmap != nullptr;
   }
@@ -152,6 +177,7 @@ private:
   std::vector<assets::mesh_handle> _retired_meshes{}; // released at render idle, when no frame being recorded can still use them
   assets::material_handle _material{};
   assets::material_handle _fallback_material{};
+  std::float_t _pixel_error{render::lod_error_pixels};
 
 }; // class terrain_module
 

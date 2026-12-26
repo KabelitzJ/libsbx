@@ -24,8 +24,6 @@
 
 #include <libsbx/physics/collider.hpp>
 
-#include <libsbx/render/render_pass.hpp>
-
 #include <libsbx/utility/logger.hpp>
 
 #include <libsbx/terrain/terrain_chunking.hpp>
@@ -147,6 +145,7 @@ auto terrain_module::_default_material() -> const assets::material_handle& {
 auto terrain_module::_rebuild(std::shared_ptr<physics::heightmap> map) -> void {
   _heightmap = std::move(map);
   _material = _default_material();
+  _pixel_error = render::lod_error_pixels;
 
   auto& scene = core::engine::get_module<scenes::scenes_module>().active_scene();
 
@@ -318,7 +317,7 @@ auto terrain_module::_collect_views() -> std::vector<terrain_view> {
   const auto& scene_view = scenes_module.view();
 
   const auto lod_bias = core::engine::has_project() ? core::engine::project().lod_bias() : core::project::default_lod_bias;
-  const auto accepted_pixels = render::lod_error_pixels / std::max(lod_bias, 0.01f);
+  const auto accepted_pixels = _pixel_error / std::max(lod_bias, 0.01f);
 
   auto views = std::vector<terrain_view>{};
 

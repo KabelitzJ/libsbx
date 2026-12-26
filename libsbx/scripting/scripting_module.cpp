@@ -378,6 +378,8 @@ scripting_module::scripting_module() {
   register_internal_call<"Terrain_GetHeights", &interop::terrain_get_heights>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Terrain_GetSize", &interop::terrain_get_size>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Terrain_SetMaterial", &interop::terrain_set_material>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"Terrain_GetPixelError", &interop::terrain_get_pixel_error>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"Terrain_SetPixelError", &interop::terrain_set_pixel_error>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Terrain_SampleHeight", &interop::terrain_sample_height>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Terrain_SampleNormal", &interop::terrain_sample_normal>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Math_NoiseSimplex", &interop::math_noise_simplex>(_core_assembly, "Sbx.Core.InternalCalls");

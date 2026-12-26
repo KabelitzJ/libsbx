@@ -582,7 +582,8 @@ auto interop::camera_get_post_process(std::uint64_t uuid, post_process_data* out
     .ao_radius = post.ambient_occlusion.radius,
     .ao_intensity = post.ambient_occlusion.intensity,
     .ao_samples = post.ambient_occlusion.samples,
-    .anti_aliasing = static_cast<std::uint32_t>(post.anti_aliasing)
+    .anti_aliasing = static_cast<std::uint32_t>(post.anti_aliasing),
+    .tonemapper = static_cast<std::uint32_t>(post.tonemapper)
   };
 }
 
@@ -645,6 +646,7 @@ auto interop::camera_set_post_process(std::uint64_t uuid, const post_process_dat
   ao.samples = value->ao_samples;
 
   post.anti_aliasing = value->anti_aliasing == 1u ? scenes::post_anti_aliasing::fxaa : scenes::post_anti_aliasing::none;
+  post.tonemapper = value->tonemapper == 1u ? scenes::post_tonemapper::agx : scenes::post_tonemapper::aces;
 }
 
 auto interop::time_delta_time(std::float_t* delta_time) -> void {

@@ -275,6 +275,8 @@ scripting_module::scripting_module() {
   register_internal_call<"FogVolume_Set", &interop::fog_volume_set>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"SpotLight_Get", &interop::spot_light_get>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"SpotLight_Set", &interop::spot_light_set>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"PointLight_Get", &interop::point_light_get>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"PointLight_Set", &interop::point_light_set>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Camera_GetEnvironment", &interop::camera_get_environment>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Camera_SetEnvironment", &interop::camera_set_environment>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"Decal_Get", &interop::decal_get>(_core_assembly, "Sbx.Core.InternalCalls");
@@ -1293,6 +1295,7 @@ auto scripting_module::_register_managed_components() -> void {
   interop::register_managed_component<scenes::decal>("Sbx.Core.Components.Decal", _core_assembly);
   interop::register_managed_component<scenes::fog_volume>("Sbx.Core.Components.FogVolume", _core_assembly);
   interop::register_managed_component<scenes::spot_light>("Sbx.Core.Components.SpotLight", _core_assembly);
+  interop::register_managed_component<scenes::point_light>("Sbx.Core.Components.PointLight", _core_assembly);
   interop::register_managed_component<scenes::world_environment>("Sbx.Core.Components.WorldEnvironment", _core_assembly);
   interop::register_managed_component<scenes::reflection_probe>("Sbx.Core.Components.ReflectionProbe", _core_assembly);
   interop::register_managed_component<physics::rigidbody>("Sbx.Core.Physics.Rigidbody", _core_assembly);

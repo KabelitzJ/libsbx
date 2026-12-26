@@ -22,6 +22,12 @@ enum class [[=reflection::named]] post_anti_aliasing : std::uint8_t {
   fxaa
 }; // enum class post_anti_aliasing
 
+/** @brief How the lit image is brought into the range a screen can show. aces is contrasty with deep blacks and saturated highlights. agx is flatter, keeps detail in the dark and lets bright colors fade to white. */
+enum class [[=reflection::named]] post_tonemapper : std::uint8_t {
+  aces,
+  agx
+}; // enum class post_tonemapper
+
 /**
  * @brief Everything the renderer does to a camera's lit image before the UI, one section per
  * effect. New effects (depth of field, colour grading, ambient occlusion) each get their own
@@ -89,6 +95,7 @@ struct post_process_settings {
 
   std::float_t exposure{0.0f}; // EV stops applied as exp2(exposure) before tonemapping; 0 = unchanged.
   post_anti_aliasing anti_aliasing{post_anti_aliasing::none};
+  post_tonemapper tonemapper{post_tonemapper::aces};
   bloom_settings bloom{};
   ambient_occlusion_settings ambient_occlusion{};
   depth_of_field_settings depth_of_field{};

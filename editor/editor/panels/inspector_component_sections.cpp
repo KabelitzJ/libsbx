@@ -228,6 +228,20 @@ auto draw_camera_section(editor_state& state, sbx::scenes::scene& target, sbx::s
   ImGui::DragFloat("Exposure", &post.exposure, 0.05f, -8.0f, 8.0f);
   bracket_edit(state, target, node, camera, pending, "Edit Camera");
 
+  static constexpr auto tonemapper_labels = std::array<const char*, 2u>{"ACES", "AgX"};
+
+  auto tonemapper_index = static_cast<int>(post.tonemapper);
+
+  if (ImGui::Combo("Tonemapper", &tonemapper_index, tonemapper_labels.data(), static_cast<int>(tonemapper_labels.size()))) {
+    post.tonemapper = static_cast<sbx::scenes::post_tonemapper>(tonemapper_index);
+  }
+
+  bracket_edit(state, target, node, camera, pending, "Edit Camera");
+
+  if (ImGui::IsItemHovered()) {
+    ImGui::SetTooltip("ACES is contrasty with deep blacks. AgX is flatter, keeps detail in the dark and mutes bright colors.");
+  }
+
   static constexpr auto anti_aliasing_labels = std::array<const char*, 2u>{"None", "FXAA"};
 
   auto anti_aliasing_index = static_cast<int>(post.anti_aliasing);

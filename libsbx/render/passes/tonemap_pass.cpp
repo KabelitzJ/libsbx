@@ -64,6 +64,8 @@ struct tonemap_push {
   std::float_t fog_base_height;
   std::float_t fog_max_opacity;
   std::uint32_t fog_affects_sky;
+
+  std::uint32_t tonemapper;    // scenes::post_tonemapper
 }; // struct tonemap_push
 
 static_assert(sizeof(tonemap_push) <= 128u, "Push constants must not exceed 128 bytes.");
@@ -159,7 +161,8 @@ auto tonemap_pass::execute(render_context& context, std::uint32_t /*group*/) -> 
     .fog_height_falloff = std::max(fog.height_falloff, 0.0f),
     .fog_base_height = fog.base_height,
     .fog_max_opacity = std::clamp(fog.max_opacity, 0.0f, 1.0f),
-    .fog_affects_sky = fog.affects_sky ? 1u : 0u
+    .fog_affects_sky = fog.affects_sky ? 1u : 0u,
+    .tonemapper = static_cast<std::uint32_t>(post.tonemapper)
   };
 
   context.command_buffer->push_constants(memory::as_bytes(values));

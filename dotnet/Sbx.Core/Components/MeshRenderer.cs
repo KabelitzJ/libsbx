@@ -19,8 +19,9 @@ namespace Sbx.Core.Components
     /// <param name="indices">Triangle list, counter-clockwise when seen from the side the normal points to.</param>
     /// <param name="tint">Color of the material created on the first call, later calls re-tint it.</param>
     /// <param name="colors">Per-vertex colors, or empty for white.</param>
+    /// <param name="uv1s">A second texture coordinate per vertex, or empty for zeros. Shaders read it as uv1.</param>
     /// <exception cref="System.ArgumentException">The vertex arrays differ in length.</exception>
-    public void SetGeometry(ReadOnlySpan<Vector3> positions, ReadOnlySpan<Vector3> normals, ReadOnlySpan<Vector2> uvs, ReadOnlySpan<uint> indices, Color? tint = null, ReadOnlySpan<Color> colors = default)
+    public void SetGeometry(ReadOnlySpan<Vector3> positions, ReadOnlySpan<Vector3> normals, ReadOnlySpan<Vector2> uvs, ReadOnlySpan<uint> indices, Color? tint = null, ReadOnlySpan<Color> colors = default, ReadOnlySpan<Vector2> uv1s = default)
     {
       if (positions.Length != normals.Length || positions.Length != uvs.Length)
       {
@@ -32,22 +33,28 @@ namespace Sbx.Core.Components
         throw new ArgumentException("colors, when provided, must have the same length as positions");
       }
 
+      if (!uv1s.IsEmpty && uv1s.Length != positions.Length)
+      {
+        throw new ArgumentException("uv1s, when provided, must have the same length as positions");
+      }
+
       unsafe
       {
         fixed (Vector3* positionsPtr = positions)
         fixed (Vector3* normalsPtr = normals)
         fixed (Vector2* uvsPtr = uvs)
+        fixed (Vector2* uv1sPtr = uv1s)
         fixed (Color* colorsPtr = colors)
         fixed (uint* indicesPtr = indices)
         {
           if (tint.HasValue)
           {
             var tintValue = tint.Value;
-            InternalCalls.MeshRenderer_SetGeometry(UUID, positionsPtr, normalsPtr, uvsPtr, colorsPtr, (uint)positions.Length, indicesPtr, (uint)indices.Length, &tintValue);
+            InternalCalls.MeshRenderer_SetGeometry(UUID, positionsPtr, normalsPtr, uvsPtr, uv1sPtr, colorsPtr, (uint)positions.Length, indicesPtr, (uint)indices.Length, &tintValue);
           }
           else
           {
-            InternalCalls.MeshRenderer_SetGeometry(UUID, positionsPtr, normalsPtr, uvsPtr, colorsPtr, (uint)positions.Length, indicesPtr, (uint)indices.Length, null);
+            InternalCalls.MeshRenderer_SetGeometry(UUID, positionsPtr, normalsPtr, uvsPtr, uv1sPtr, colorsPtr, (uint)positions.Length, indicesPtr, (uint)indices.Length, null);
           }
         }
       }

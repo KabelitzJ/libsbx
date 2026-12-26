@@ -47,7 +47,7 @@
 
 namespace sbx::scripting {
 
-auto build_script_mesh(math::vector3* positions, math::vector3* normals, math::vector2* uvs, math::color* colors, std::uint32_t vertex_count, std::uint32_t* indices, std::uint32_t index_count) -> pending_geometry {
+auto build_script_mesh(math::vector3* positions, math::vector3* normals, math::vector2* uvs, math::vector2* uv1s, math::color* colors, std::uint32_t vertex_count, std::uint32_t* indices, std::uint32_t index_count) -> pending_geometry {
   auto geometry = pending_geometry{};
   geometry.vertices.reserve(vertex_count);
 
@@ -56,6 +56,10 @@ auto build_script_mesh(math::vector3* positions, math::vector3* normals, math::v
 
     if (colors) {
       vertex.color = colors[index];
+    }
+
+    if (uv1s) {
+      vertex.uv1 = uv1s[index];
     }
 
     geometry.vertices.push_back(vertex);
@@ -116,7 +120,7 @@ auto interop::apply_pending_geometry() -> void {
   pending.clear();
 }
 
-auto interop::mesh_renderer_set_geometry(std::uint64_t uuid, math::vector3* positions, math::vector3* normals, math::vector2* uvs, math::color* colors, std::uint32_t vertex_count, std::uint32_t* indices, std::uint32_t index_count, math::color* tint) -> void {
+auto interop::mesh_renderer_set_geometry(std::uint64_t uuid, math::vector3* positions, math::vector3* normals, math::vector2* uvs, math::vector2* uv1s, math::color* colors, std::uint32_t vertex_count, std::uint32_t* indices, std::uint32_t index_count, math::color* tint) -> void {
   if (!positions || !normals || !uvs || !indices || vertex_count == 0u || index_count == 0u) {
     utility::logger<"scripting">::error("Attempting to call mesh_renderer_set_geometry with invalid geometry");
 
@@ -135,7 +139,7 @@ auto interop::mesh_renderer_set_geometry(std::uint64_t uuid, math::vector3* posi
 
   auto& assets_module = core::engine::get_module<assets::assets_module>();
 
-  auto geometry = build_script_mesh(positions, normals, uvs, colors, vertex_count, indices, index_count);
+  auto geometry = build_script_mesh(positions, normals, uvs, uv1s, colors, vertex_count, indices, index_count);
 
   auto& renderer = node.get_or_add_component<scenes::mesh_renderer>();
 
@@ -199,7 +203,7 @@ auto interop::instanced_mesh_renderer_set_geometry(std::uint64_t uuid, math::vec
     });
   }
 
-  auto geometry = build_script_mesh(positions, normals, uvs, colors, vertex_count, indices, index_count);
+  auto geometry = build_script_mesh(positions, normals, uvs, nullptr, colors, vertex_count, indices, index_count);
   geometry.submeshes = std::vector<assets::mesh::submesh>{assets::mesh::submesh{0u, index_count, geometry.bounds, material}};
   geometry.instanced = true;
   core::engine::get_module<scripting_module>().resources().pending_geometries[uuid] = std::move(geometry);
@@ -1207,6 +1211,46 @@ auto interop::spot_light_set(std::uint64_t uuid, const spot_light_component_data
   light.range = std::max(value->range, 0.0f);
   light.inner_angle = std::max(value->inner_angle, 0.0f);
   light.outer_angle = std::max(value->outer_angle, light.inner_angle);
+  light.casts_shadows = value->casts_shadows != 0u;
+}
+
+auto interop::point_light_get(std::uint64_t uuid, point_light_component_data* out_value) -> void {
+  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+  auto& scene = scenes_module.active_scene();
+
+  auto node = scene.find(math::uuid::from_value(uuid));
+
+  if (!node.is_valid() || !out_value || !node.has_component<scenes::point_light>()) {
+    utility::logger<"scripting">::error("PointLight: node {} has no point light", uuid);
+    return;
+  }
+
+  const auto& light = node.get_component<scenes::point_light>();
+
+  *out_value = point_light_component_data{
+    .color = light.color,
+    .intensity = light.intensity,
+    .range = light.range,
+    .casts_shadows = light.casts_shadows ? 1u : 0u
+  };
+}
+
+auto interop::point_light_set(std::uint64_t uuid, const point_light_component_data* value) -> void {
+  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+  auto& scene = scenes_module.active_scene();
+
+  auto node = scene.find(math::uuid::from_value(uuid));
+
+  if (!node.is_valid() || !value || !node.has_component<scenes::point_light>()) {
+    utility::logger<"scripting">::error("PointLight: node {} has no point light", uuid);
+    return;
+  }
+
+  auto& light = node.get_component<scenes::point_light>();
+
+  light.color = value->color;
+  light.intensity = std::max(value->intensity, 0.0f);
+  light.range = std::max(value->range, 0.0f);
   light.casts_shadows = value->casts_shadows != 0u;
 }
 

@@ -82,6 +82,7 @@ struct post_process_data {
   std::uint32_t ao_samples;
 
   std::uint32_t anti_aliasing; // scenes::post_anti_aliasing
+  std::uint32_t tonemapper;    // scenes::post_tonemapper
 }; // struct post_process_data
 
 /** @brief Mirrors Sbx.Core.CameraSettingsData: scenes::camera without its post processing and target, with bools and enums as uint32. */
@@ -267,6 +268,16 @@ struct spot_light_component_data {
 }; // struct spot_light_component_data
 
 static_assert(sizeof(spot_light_component_data) == 36u, "spot_light_component_data must stay byte-mirrored with Sbx.Core.Components.SpotLightData");
+
+/** @brief Mirrors Sbx.Core.Components.PointLight's PointLightData: the scripted fields of scenes::point_light. */
+struct point_light_component_data {
+  math::color color;
+  std::float_t intensity;
+  std::float_t range;
+  std::uint32_t casts_shadows;
+}; // struct point_light_component_data
+
+static_assert(sizeof(point_light_component_data) == 28u, "point_light_component_data must stay byte-mirrored with Sbx.Core.Components.PointLightData");
 
 /** @brief Mirrors Sbx.Core.Components.ReflectionProbe's ReflectionProbeData: the runtime-tunable part of scenes::reflection_probe (the bake stays editor-side). */
 struct reflection_probe_component_data {
@@ -807,6 +818,22 @@ struct interop {
   /** @brief Writes the fields spot_light_get reads, keeping the outer angle at least the inner one. */
   static auto spot_light_set(std::uint64_t uuid, const spot_light_component_data* value) -> void;
 
+  /**
+   * @brief Reads the scripted fields of a node's point light. Logs an error if it has none.
+   *
+   * @param uuid The node.
+   * @param out_value Receives the fields, untouched on failure.
+   */
+  static auto point_light_get(std::uint64_t uuid, point_light_component_data* out_value) -> void;
+
+  /**
+   * @brief Writes the fields point_light_get reads. Logs an error if the node has no point light.
+   *
+   * @param uuid The node.
+   * @param value The fields. Intensity and range are kept at least 0.
+   */
+  static auto point_light_set(std::uint64_t uuid, const point_light_component_data* value) -> void;
+
   /** @brief The node whose world environment the camera uses instead of the scene's, or 0 for the scene's. */
   static auto camera_get_environment(std::uint64_t uuid) -> std::uint64_t;
 
@@ -1067,10 +1094,11 @@ struct interop {
    * @brief Builds a mesh from raw vertex/index data for the node's mesh_renderer, creating the component and a material on first use.
    *
    * The node's material is reused across calls: create_material has a fixed capacity that per-frame calls would exhaust.
+   * @p uv1s is optional (nullptr = zeros).
    * @p colors is optional (nullptr = opaque white) and multiplies the material's base color; @p tint is a single whole-mesh color.
    * The mesh is swapped in by apply_pending_geometry.
    */
-  static auto mesh_renderer_set_geometry(std::uint64_t uuid, math::vector3* positions, math::vector3* normals, math::vector2* uvs, math::color* colors, std::uint32_t vertex_count, std::uint32_t* indices, std::uint32_t index_count, math::color* tint) -> void;
+  static auto mesh_renderer_set_geometry(std::uint64_t uuid, math::vector3* positions, math::vector3* normals, math::vector2* uvs, math::vector2* uv1s, math::color* colors, std::uint32_t vertex_count, std::uint32_t* indices, std::uint32_t index_count, math::color* tint) -> void;
 
   /** @brief Assigns a material to one submesh slot, creating the component and growing the slots as needed. material_uuid 0 clears the slot. */
   static auto mesh_renderer_set_material(std::uint64_t uuid, std::uint32_t submesh_index, std::uint64_t material_uuid) -> void;

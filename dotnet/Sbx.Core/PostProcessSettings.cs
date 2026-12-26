@@ -24,6 +24,15 @@ namespace Sbx.Core
     Fxaa = 1,
   }
 
+  /// <summary>How the lit image is brought into the range a screen can show.</summary>
+  public enum Tonemapper : uint
+  {
+    /// <summary>Contrasty, with deep blacks and saturated highlights.</summary>
+    Aces = 0,
+    /// <summary>Flatter: keeps detail in the dark and lets bright colors fade to white.</summary>
+    Agx = 1,
+  }
+
   /// <summary>
   /// A camera's post processing, everything between the lit image and the UI.
   /// It is a copy: read it, change fields and assign it back.
@@ -75,6 +84,14 @@ namespace Sbx.Core
     public uint AmbientOcclusionSamples;
 
     private uint _antiAliasing;
+    private uint _tonemapper;
+
+    /// <summary>How the lit image is brought into the range a screen can show.</summary>
+    public Tonemapper Tonemapper
+    {
+      get => (Tonemapper)_tonemapper;
+      set => _tonemapper = (uint)value;
+    }
 
     /// <summary>The anti-aliasing mode.</summary>
     public AntiAliasingMode AntiAliasing

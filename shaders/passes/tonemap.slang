@@ -53,6 +53,8 @@ struct push_data {
   float fog_base_height;
   float fog_max_opacity;
   uint fog_affects_sky;
+
+  uint tonemapper;       // 0 ACES, 1 AgX
 }; // struct push_data
 
 [[vk::push_constant]] ConstantBuffer<push_data> push;
@@ -77,6 +79,36 @@ float3 tonemap_aces(float3 color) {
   float3 b = v * (0.983729 * v + 0.4329510) + 0.238081;
 
   return saturate(mul(output_matrix, a / b));
+}
+
+static const float3x3 agx_input_matrix = float3x3(
+  0.842479062253094, 0.0784335999999992, 0.0792237451477643,
+  0.0423282422610123, 0.878468636469772, 0.0791661274605434,
+  0.0423756549057051, 0.0784336, 0.879142973793104
+);
+
+static const float3x3 agx_output_matrix = float3x3(
+   1.19687900512017, -0.0980208811401368, -0.0990297440797205,
+  -0.0528968517574562, 1.15190312990417, -0.0989611768448433,
+  -0.0529716355144438, -0.0980434501171241, 1.15107367264116
+);
+
+// The range of light AgX covers, in stops.
+static const float agx_min_stops = -12.47393;
+static const float agx_max_stops = 4.026069;
+
+// Troy Sobotka's AgX with Benjamin Wrensch's polynomial fit of its curve.
+float3 tonemap_agx(float3 color) {
+  float3 v = max(mul(agx_input_matrix, max(color, 0.0)), 1e-10);
+
+  v = saturate((log2(v) - agx_min_stops) / (agx_max_stops - agx_min_stops));
+
+  float3 v2 = v * v;
+  float3 v4 = v2 * v2;
+  float3 curved = 15.5 * v4 * v2 - 40.14 * v4 * v + 31.96 * v4 - 6.868 * v2 * v + 0.4298 * v2 + 0.1191 * v - 0.00232;
+
+  // The curve ends in display space, and the target expects linear light.
+  return pow(saturate(mul(agx_output_matrix, curved)), 2.2);
 }
 
 // --- depth of field ---------------------------------------------------------------------------
@@ -260,7 +292,7 @@ fragment_output fragment_main(fragment_input input) {
 
   fragment_output output;
 
-  const float3 color = color_grade(tonemap_aces(hdr));
+  const float3 color = color_grade(push.tonemapper == 1u ? tonemap_agx(hdr) : tonemap_aces(hdr));
 
   // Alpha passes through, so a camera that clears to transparent lets the cameras below it show where it drew nothing; bloom glowing past its geometry stays as opaque as it is bright.
   const float3 glow = bloom * push.bloom_intensity;

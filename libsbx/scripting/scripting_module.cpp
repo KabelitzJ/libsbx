@@ -529,6 +529,13 @@ scripting_module::scripting_module() {
   register_internal_call<"CanvasGroup_SetBlocksRaycasts", &interop::canvas_group_set_blocks_raycasts>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"CanvasGroup_GetIgnoreParentGroups", &interop::canvas_group_get_ignore_parent_groups>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"CanvasGroup_SetIgnoreParentGroups", &interop::canvas_group_set_ignore_parent_groups>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"CanvasScaler_GetMode", &interop::canvas_scaler_get_mode>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"CanvasScaler_SetMode", &interop::canvas_scaler_set_mode>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"CanvasScaler_GetReferenceResolution", &interop::canvas_scaler_get_reference_resolution>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"CanvasScaler_SetReferenceResolution", &interop::canvas_scaler_set_reference_resolution>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"CanvasScaler_GetMatchWidthOrHeight", &interop::canvas_scaler_get_match_width_or_height>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"CanvasScaler_SetMatchWidthOrHeight", &interop::canvas_scaler_set_match_width_or_height>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"CanvasScaler_GetScaleFactor", &interop::canvas_scaler_get_scale_factor>(_core_assembly, "Sbx.Core.InternalCalls");
 
   register_internal_call<"UIToggle_GetIsOn", &interop::ui_toggle_get_is_on>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"UIToggle_SetIsOn", &interop::ui_toggle_set_is_on>(_core_assembly, "Sbx.Core.InternalCalls");
@@ -1321,6 +1328,7 @@ auto scripting_module::_register_managed_components() -> void {
   interop::register_managed_component<canvas::ui_dropdown>("Sbx.Core.UI.UIDropdown", _core_assembly);
   interop::register_managed_component<canvas::ui_button>("Sbx.Core.UI.UIButton", _core_assembly);
   interop::register_managed_component<canvas::canvas_group>("Sbx.Core.UI.CanvasGroup", _core_assembly);
+  interop::register_managed_component<canvas::canvas_scaler>("Sbx.Core.UI.CanvasScaler", _core_assembly);
   interop::register_managed_component<canvas::ui_toggle>("Sbx.Core.UI.UIToggle", _core_assembly);
   interop::register_managed_component<canvas::ui_slider>("Sbx.Core.UI.UISlider", _core_assembly);
   interop::register_managed_component<canvas::ui_scrollbar>("Sbx.Core.UI.UIScrollbar", _core_assembly);

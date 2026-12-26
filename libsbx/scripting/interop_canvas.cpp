@@ -567,6 +567,75 @@ auto interop::canvas_group_set_ignore_parent_groups(std::uint64_t uuid, managed:
   component->ignore_parent_groups = value;
 }
 
+auto interop::canvas_scaler_get_mode(std::uint64_t uuid) -> std::uint32_t {
+  auto component = component_of<canvas::canvas_scaler>(uuid);
+
+  return component ? static_cast<std::uint32_t>(component->mode) : 0u;
+}
+
+auto interop::canvas_scaler_set_mode(std::uint64_t uuid, std::uint32_t value) -> void {
+  auto component = component_of<canvas::canvas_scaler>(uuid);
+
+  if (!component || value > static_cast<std::uint32_t>(canvas::canvas_scale_mode::constant_physical_size)) {
+    return;
+  }
+
+  component->mode = static_cast<canvas::canvas_scale_mode>(value);
+}
+
+auto interop::canvas_scaler_get_reference_resolution(std::uint64_t uuid, math::vector2* out_value) -> void {
+  auto component = component_of<canvas::canvas_scaler>(uuid);
+
+  if (!out_value || !component) {
+    return;
+  }
+
+  *out_value = component->reference_resolution;
+}
+
+auto interop::canvas_scaler_set_reference_resolution(std::uint64_t uuid, math::vector2* value) -> void {
+  auto component = component_of<canvas::canvas_scaler>(uuid);
+
+  if (!value || !component) {
+    return;
+  }
+
+  component->reference_resolution = *value;
+}
+
+auto interop::canvas_scaler_get_match_width_or_height(std::uint64_t uuid, std::float_t* out_value) -> void {
+  auto component = component_of<canvas::canvas_scaler>(uuid);
+
+  if (!out_value || !component) {
+    return;
+  }
+
+  *out_value = component->match_width_or_height;
+}
+
+auto interop::canvas_scaler_set_match_width_or_height(std::uint64_t uuid, std::float_t value) -> void {
+  auto component = component_of<canvas::canvas_scaler>(uuid);
+
+  if (!component) {
+    return;
+  }
+
+  component->match_width_or_height = value;
+}
+
+auto interop::canvas_scaler_get_scale_factor(std::uint64_t uuid, std::float_t* out_value) -> void {
+  auto component = component_of<canvas::canvas_scaler>(uuid);
+
+  if (!out_value || !component) {
+    return;
+  }
+
+  auto& scenes_module = core::engine::get_module<scenes::scenes_module>();
+  const auto& extent = scenes_module.view().target_extent;
+
+  *out_value = canvas::resolve_scale_factor(*component, math::vector2{static_cast<std::float_t>(extent.x()), static_cast<std::float_t>(extent.y())});
+}
+
 auto interop::canvas_wants_pointer_capture() -> managed::bool32 {
   auto& canvas_module = core::engine::get_module<canvas::canvas_module>();
 

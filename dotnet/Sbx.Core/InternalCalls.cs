@@ -476,6 +476,14 @@ namespace Sbx.Core
     internal static delegate* unmanaged<ulong, bool> CanvasGroup_GetIgnoreParentGroups;
     internal static delegate* unmanaged<ulong, bool, void> CanvasGroup_SetIgnoreParentGroups;
 
+    internal static delegate* unmanaged<ulong, uint> CanvasScaler_GetMode;
+    internal static delegate* unmanaged<ulong, uint, void> CanvasScaler_SetMode;
+    internal static delegate* unmanaged<ulong, Vector2*, void> CanvasScaler_GetReferenceResolution;
+    internal static delegate* unmanaged<ulong, Vector2*, void> CanvasScaler_SetReferenceResolution;
+    internal static delegate* unmanaged<ulong, float*, void> CanvasScaler_GetMatchWidthOrHeight;
+    internal static delegate* unmanaged<ulong, float, void> CanvasScaler_SetMatchWidthOrHeight;
+    internal static delegate* unmanaged<ulong, float*, void> CanvasScaler_GetScaleFactor;
+
     internal static delegate* unmanaged<ulong, bool> UIToggle_GetIsOn;
     internal static delegate* unmanaged<ulong, bool, void> UIToggle_SetIsOn;
     internal static delegate* unmanaged<ulong, bool> UIToggle_GetInteractable;

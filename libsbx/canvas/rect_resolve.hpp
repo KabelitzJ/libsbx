@@ -3,6 +3,8 @@
 #ifndef LIBSBX_CANVAS_RECT_RESOLVE_HPP_
 #define LIBSBX_CANVAS_RECT_RESOLVE_HPP_
 
+#include <cmath>
+
 #include <libsbx/math/vector2.hpp>
 
 #include <libsbx/canvas/components.hpp>
@@ -30,6 +32,27 @@ struct resolved_rect {
   const auto max_y = parent.position.y() + rect.anchor_max.y() * parent.size.y() + offset_max.y();
 
   return resolved_rect{math::vector2{min_x, min_y}, math::vector2{max_x - min_x, max_y - min_y}};
+}
+
+/**
+ * @brief How many screen pixels one canvas pixel covers.
+ *
+ * @param scaler The canvas' scaler.
+ * @param screen_size Size of the screen the canvas is drawn on, in pixels.
+ *
+ * @return The factor, 1 for modes that don't scale and while there is no screen.
+ */
+[[nodiscard]] inline auto resolve_scale_factor(const canvas_scaler& scaler, const math::vector2& screen_size) -> std::float_t {
+  const auto& reference = scaler.reference_resolution;
+
+  if (scaler.mode != canvas_scale_mode::scale_with_screen_size || reference.x() <= 0.0f || reference.y() <= 0.0f || screen_size.x() <= 0.0f || screen_size.y() <= 0.0f) {
+    return 1.0f;
+  }
+
+  const auto log_width = std::log2(screen_size.x() / reference.x());
+  const auto log_height = std::log2(screen_size.y() / reference.y());
+
+  return std::pow(2.0f, log_width + (log_height - log_width) * scaler.match_width_or_height);
 }
 
 } // namespace sbx::canvas

@@ -1439,6 +1439,16 @@ struct interop {
   static auto canvas_group_get_ignore_parent_groups(std::uint64_t uuid) -> managed::bool32;
   static auto canvas_group_set_ignore_parent_groups(std::uint64_t uuid, managed::bool32 value) -> void;
 
+  static auto canvas_scaler_get_mode(std::uint64_t uuid) -> std::uint32_t;
+  static auto canvas_scaler_set_mode(std::uint64_t uuid, std::uint32_t value) -> void;
+  static auto canvas_scaler_get_reference_resolution(std::uint64_t uuid, math::vector2* out_value) -> void;
+  static auto canvas_scaler_set_reference_resolution(std::uint64_t uuid, math::vector2* value) -> void;
+  static auto canvas_scaler_get_match_width_or_height(std::uint64_t uuid, std::float_t* out_value) -> void;
+  static auto canvas_scaler_set_match_width_or_height(std::uint64_t uuid, std::float_t value) -> void;
+
+  /** @brief Screen pixels per canvas pixel on the current screen, for a canvas on top of the window. */
+  static auto canvas_scaler_get_scale_factor(std::uint64_t uuid, std::float_t* out_value) -> void;
+
   /** @brief Whether the cursor is over an interactable UI element; world picking should check this first. */
   static auto canvas_wants_pointer_capture() -> managed::bool32;
 

@@ -447,16 +447,8 @@ auto canvas_module::update() -> void {
     auto virtual_size = screen_size;
 
     if (node.has_component<canvas_scaler>()) {
-      const auto& scaler = node.get_component<canvas_scaler>();
-
-      if (scaler.mode == canvas_scale_mode::scale_with_screen_size && scaler.reference_resolution.x() > 0.0f && scaler.reference_resolution.y() > 0.0f) {
-        const auto log_width = std::log2(screen_size.x() / scaler.reference_resolution.x());
-        const auto log_height = std::log2(screen_size.y() / scaler.reference_resolution.y());
-        const auto blended = log_width + (log_height - log_width) * scaler.match_width_or_height;
-
-        scale_factor = std::pow(2.0f, blended);
-        virtual_size = screen_size / scale_factor;
-      }
+      scale_factor = resolve_scale_factor(node.get_component<canvas_scaler>(), screen_size);
+      virtual_size = screen_size / scale_factor;
     }
 
     const auto root_rect = resolved_rect{math::vector2{0.0f, 0.0f}, virtual_size};
@@ -547,16 +539,8 @@ auto canvas_module::update() -> void {
     auto virtual_size = canvas_screen_size;
 
     if (node.has_component<canvas_scaler>()) {
-      const auto& scaler = node.get_component<canvas_scaler>();
-
-      if (scaler.mode == canvas_scale_mode::scale_with_screen_size && scaler.reference_resolution.x() > 0.0f && scaler.reference_resolution.y() > 0.0f) {
-        const auto log_width = std::log2(canvas_screen_size.x() / scaler.reference_resolution.x());
-        const auto log_height = std::log2(canvas_screen_size.y() / scaler.reference_resolution.y());
-        const auto blended = log_width + (log_height - log_width) * scaler.match_width_or_height;
-
-        scale_factor = std::pow(2.0f, blended);
-        virtual_size = canvas_screen_size / scale_factor;
-      }
+      scale_factor = resolve_scale_factor(node.get_component<canvas_scaler>(), canvas_screen_size);
+      virtual_size = canvas_screen_size / scale_factor;
     }
 
     auto canvas_to_world = math::matrix4x4::identity;
@@ -1139,6 +1123,9 @@ auto canvas_module::_visit(scenes::scene& scene, scenes::node node, const resolv
       }
 
       button.is_hovered = is_over;
+    } else {
+      button.is_pressed = false;
+      button.is_hovered = false;
     }
 
     if (draws_own_graphic) {

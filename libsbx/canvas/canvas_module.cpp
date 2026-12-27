@@ -54,6 +54,12 @@ auto is_left_released() -> bool {
   return has_mouse_input() && platform::input::is_mouse_button_released(platform::mouse_button::left);
 }
 
+/** @brief How far one step of the mouse wheel scrolls, in canvas units. */
+inline constexpr auto scroll_step = 60.0f;
+
+/** @brief How far the pointer has to move before a press scrolls instead of clicking, in canvas units. */
+inline constexpr auto scroll_drag_threshold = 6.0f;
+
 auto game_scroll_delta() -> math::vector2 {
   return has_mouse_input() ? platform::input::scroll_delta() : math::vector2{};
 }
@@ -971,7 +977,7 @@ auto canvas_module::_emit_quad(const math::vector2& position, const math::vector
   }
 }
 
-auto canvas_module::_emit_image(const resolved_rect& screen_rect, const ui_image& image, const math::vector4& uv_rect, std::uint32_t texture_index, const math::color& color, const math::vector2& screen_size, const math::vector4& clip_rect, const math::matrix4x4* to_world) -> void {
+auto canvas_module::_emit_image(const resolved_rect& screen_rect, const ui_image& image, const math::vector4& uv_rect, std::uint32_t texture_index, const math::color& color, std::float_t scale_factor, const math::vector2& screen_size, const math::vector4& clip_rect, const math::matrix4x4* to_world) -> void {
   const auto amount = std::clamp(image.fill_amount, 0.0f, 1.0f);
 
   auto position = screen_rect.position;
@@ -1013,6 +1019,17 @@ auto canvas_module::_emit_image(const resolved_rect& screen_rect, const ui_image
         _draw_list.add_fan_world(position, size, uv, _fan_points, texture_index, color, *to_world, _world_filter, clip_rect);
       } else {
         _draw_list.add_fan(position, size, uv, _fan_points, texture_index, color, screen_size, clip_rect);
+      }
+
+      return;
+    }
+    case image_type::sliced: {
+      const auto border = math::vector4{image.border.x() * scale_factor, image.border.y() * scale_factor, image.border.z() * scale_factor, image.border.w() * scale_factor};
+
+      slice_quads(position, size, uv, border, image.border_uv, _slices);
+
+      for (const auto& slice : _slices) {
+        _emit_quad(slice.position, slice.size, slice.uv_rect, texture_index, color, screen_size, clip_rect, to_world);
       }
 
       return;
@@ -1065,9 +1082,13 @@ auto canvas_module::_visit(scenes::scene& scene, scenes::node node, const resolv
 
   if (auto group = node.try_get_component<canvas_group>()) {
     if (group->ignore_parent_groups) {
-      state = canvas_inherited_state{group->alpha, group->interactable, group->blocks_raycasts};
+      state.alpha = group->alpha;
+      state.interactable = group->interactable;
+      state.blocks_raycasts = group->blocks_raycasts;
     } else {
-      state = canvas_inherited_state{inherited.alpha * group->alpha, inherited.interactable && group->interactable, inherited.blocks_raycasts && group->blocks_raycasts};
+      state.alpha *= group->alpha;
+      state.interactable = state.interactable && group->interactable;
+      state.blocks_raycasts = state.blocks_raycasts && group->blocks_raycasts;
     }
   }
 
@@ -1090,9 +1111,11 @@ auto canvas_module::_visit(scenes::scene& scene, scenes::node node, const resolv
       std::min(state.clip_rect.z(), screen_rect.position.x() + screen_rect.size.x()),
       std::min(state.clip_rect.w(), screen_rect.position.y() + screen_rect.size.y())
     };
+
+    state.is_pointer_in_masks = state.is_pointer_in_masks && rect.contains(mouse_position);
   }
 
-  const auto is_over = !_is_pointer_over_list && rect.contains(mouse_position);
+  const auto is_over = !_is_pointer_over_list && state.is_pointer_in_masks && rect.contains(mouse_position);
 
   const auto full_uv_rect = math::vector4{0.0f, 0.0f, 1.0f, 1.0f};
 
@@ -1111,6 +1134,10 @@ auto canvas_module::_visit(scenes::scene& scene, scenes::node node, const resolv
         if (is_left_pressed()) {
           button.is_pressed = true;
         }
+      }
+
+      if (state.is_scrolling) {
+        button.is_pressed = false;
       }
 
       if (button.is_pressed && is_left_released()) {
@@ -1150,9 +1177,9 @@ auto canvas_module::_visit(scenes::scene& scene, scenes::node node, const resolv
       tint.a() *= state.alpha;
 
       if (image.sprite && image.sprite->is_valid()) {
-        _emit_image(screen_rect, image, image.uv_rect, image.sprite->index(), tint, screen_size, state.clip_rect, to_world);
+        _emit_image(screen_rect, image, image.uv_rect, image.sprite->index(), tint, scale_factor, screen_size, state.clip_rect, to_world);
       } else {
-        _emit_image(screen_rect, image, full_uv_rect, white_texture_index, tint, screen_size, state.clip_rect, to_world);
+        _emit_image(screen_rect, image, full_uv_rect, white_texture_index, tint, scale_factor, screen_size, state.clip_rect, to_world);
       }
     }
   } else if (auto dropdown_component = node.try_get_component<ui_dropdown>()) {
@@ -1401,6 +1428,10 @@ auto canvas_module::_visit(scenes::scene& scene, scenes::node node, const resolv
         }
       }
 
+      if (state.is_scrolling) {
+        toggle.is_pressed = false;
+      }
+
       if (toggle.is_pressed && is_left_released()) {
         toggle.is_pressed = false;
 
@@ -1585,15 +1616,19 @@ auto canvas_module::_visit(scenes::scene& scene, scenes::node node, const resolv
           const auto wheel = game_scroll_delta();
 
           if (scroll.vertical && max_scroll_y > 0.0f) {
-            scroll.normalized_position.y() = std::clamp(scroll.normalized_position.y() - wheel.y() * 0.05f, 0.0f, 1.0f);
+            scroll.normalized_position.y() = std::clamp(scroll.normalized_position.y() - wheel.y() * scroll_step / max_scroll_y, 0.0f, 1.0f);
           }
 
           if (scroll.horizontal && max_scroll_x > 0.0f) {
-            scroll.normalized_position.x() = std::clamp(scroll.normalized_position.x() + wheel.x() * 0.05f, 0.0f, 1.0f);
+            // Most mice only have a vertical wheel, so it scrolls sideways where nothing scrolls up and down.
+            const auto steps = wheel.x() == 0.0f && !(scroll.vertical && max_scroll_y > 0.0f) ? wheel.y() : wheel.x();
+
+            scroll.normalized_position.x() = std::clamp(scroll.normalized_position.x() - steps * scroll_step / max_scroll_x, 0.0f, 1.0f);
           }
 
           if (is_left_pressed()) {
             scroll.is_dragging = true;
+            scroll.has_moved = false;
             scroll.drag_start_mouse = mouse_position;
             scroll.drag_start_normalized = scroll.normalized_position;
           }
@@ -1601,21 +1636,30 @@ auto canvas_module::_visit(scenes::scene& scene, scenes::node node, const resolv
 
         if (is_left_released()) {
           scroll.is_dragging = false;
+          scroll.has_moved = false;
         }
 
         if (scroll.is_dragging) {
           _wants_pointer_capture = true;
 
           const auto delta = mouse_position - scroll.drag_start_mouse;
+          const auto can_scroll_x = scroll.horizontal && max_scroll_x > 0.0f;
+          const auto can_scroll_y = scroll.vertical && max_scroll_y > 0.0f;
 
-          if (scroll.horizontal && max_scroll_x > 0.0f) {
+          if ((can_scroll_x && std::abs(delta.x()) > scroll_drag_threshold) || (can_scroll_y && std::abs(delta.y()) > scroll_drag_threshold)) {
+            scroll.has_moved = true;
+          }
+
+          if (scroll.has_moved && can_scroll_x) {
             scroll.normalized_position.x() = std::clamp(scroll.drag_start_normalized.x() - delta.x() / max_scroll_x, 0.0f, 1.0f);
           }
 
-          if (scroll.vertical && max_scroll_y > 0.0f) {
+          if (scroll.has_moved && can_scroll_y) {
             scroll.normalized_position.y() = std::clamp(scroll.drag_start_normalized.y() - delta.y() / max_scroll_y, 0.0f, 1.0f);
           }
         }
+
+        state.is_scrolling = state.is_scrolling || scroll.has_moved;
 
         const auto offset = math::vector2{-scroll.normalized_position.x() * max_scroll_x, -scroll.normalized_position.y() * max_scroll_y};
 

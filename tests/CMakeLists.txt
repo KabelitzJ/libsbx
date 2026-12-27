@@ -39,6 +39,7 @@ target_sources(
     "${PROJECT_SOURCE_DIR}/async/worker_pool_test.cpp"
 
     "${PROJECT_SOURCE_DIR}/canvas/radial_fill_test.cpp"
+    "${PROJECT_SOURCE_DIR}/canvas/slice_quads_test.cpp"
     "${PROJECT_SOURCE_DIR}/canvas/text_editing_test.cpp"
 
     "${PROJECT_SOURCE_DIR}/core/game_data_directory_test.cpp"

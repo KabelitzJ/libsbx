@@ -484,6 +484,10 @@ scripting_module::scripting_module() {
   register_internal_call<"UIImage_SetFillAmount", &interop::ui_image_set_fill_amount>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"UIImage_GetFillReverse", &interop::ui_image_get_fill_reverse>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"UIImage_SetFillReverse", &interop::ui_image_set_fill_reverse>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"UIImage_GetBorder", &interop::ui_image_get_border>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"UIImage_SetBorder", &interop::ui_image_set_border>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"UIImage_GetBorderUv", &interop::ui_image_get_border_uv>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"UIImage_SetBorderUv", &interop::ui_image_set_border_uv>(_core_assembly, "Sbx.Core.InternalCalls");
 
   register_internal_call<"UIText_GetText", &interop::ui_text_get_text>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"UIText_SetText", &interop::ui_text_set_text>(_core_assembly, "Sbx.Core.InternalCalls");
@@ -505,6 +509,13 @@ scripting_module::scripting_module() {
   register_internal_call<"UIInputField_SetPlaceholder", &interop::ui_input_field_set_placeholder>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"UIInputField_GetOptions", &interop::ui_input_field_get_options>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"UIInputField_SetOptions", &interop::ui_input_field_set_options>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"UIInputField_LoadFont", &interop::ui_input_field_load_font>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"UIInputField_GetFontSize", &interop::ui_input_field_get_font_size>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"UIInputField_SetFontSize", &interop::ui_input_field_set_font_size>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"UIInputField_GetTextColor", &interop::ui_input_field_get_text_color>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"UIInputField_SetTextColor", &interop::ui_input_field_set_text_color>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"UIInputField_GetBackgroundColor", &interop::ui_input_field_get_background_color>(_core_assembly, "Sbx.Core.InternalCalls");
+  register_internal_call<"UIInputField_SetBackgroundColor", &interop::ui_input_field_set_background_color>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"UIInputField_IsEditing", &interop::ui_input_field_is_editing>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"UIInputField_SetEditing", &interop::ui_input_field_set_editing>(_core_assembly, "Sbx.Core.InternalCalls");
   register_internal_call<"UIText_SetFormatting", &interop::ui_text_set_formatting>(_core_assembly, "Sbx.Core.InternalCalls");

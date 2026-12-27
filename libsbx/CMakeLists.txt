@@ -45,6 +45,7 @@ target_sources(
     "${PROJECT_SOURCE_DIR}/libsbx/canvas/component_registration.cpp"
     "${PROJECT_SOURCE_DIR}/libsbx/canvas/layout_resolve.cpp"
     "${PROJECT_SOURCE_DIR}/libsbx/canvas/radial_fill.cpp"
+    "${PROJECT_SOURCE_DIR}/libsbx/canvas/slice_quads.cpp"
     "${PROJECT_SOURCE_DIR}/libsbx/canvas/text_layout.cpp"
     "${PROJECT_SOURCE_DIR}/libsbx/canvas/text_editing.cpp"
 
@@ -304,6 +305,7 @@ target_sources(
         "${PROJECT_SOURCE_DIR}/libsbx/canvas/layout_resolve.hpp"
         "${PROJECT_SOURCE_DIR}/libsbx/canvas/rect_resolve.hpp"
         "${PROJECT_SOURCE_DIR}/libsbx/canvas/radial_fill.hpp"
+        "${PROJECT_SOURCE_DIR}/libsbx/canvas/slice_quads.hpp"
         "${PROJECT_SOURCE_DIR}/libsbx/canvas/text_layout.hpp"
         "${PROJECT_SOURCE_DIR}/libsbx/canvas/text_editing.hpp"
 

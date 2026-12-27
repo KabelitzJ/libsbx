@@ -38,6 +38,7 @@
 #include <libsbx/canvas/text_layout.hpp>
 #include <libsbx/canvas/layout_resolve.hpp>
 #include <libsbx/canvas/canvas_draw_list.hpp>
+#include <libsbx/canvas/slice_quads.hpp>
 
 namespace sbx::canvas {
 
@@ -46,6 +47,8 @@ struct canvas_inherited_state {
   bool interactable{true};
   bool blocks_raycasts{true};
   math::vector4 clip_rect{-1e9f, -1e9f, 1e9f, 1e9f};
+  bool is_pointer_in_masks{true}; // false where a mask above hides whatever is under the pointer
+  bool is_scrolling{false};       // a scroll rect above is being dragged, so a press on its content is not a click
 }; // struct canvas_inherited_state
 
 struct text_shape_cache_key {
@@ -161,12 +164,13 @@ private:
 
   auto _emit_quad(const math::vector2& position, const math::vector2& size, const math::vector4& uv_rect, std::uint32_t texture_index, const math::color& color, const math::vector2& screen_size, const math::vector4& clip_rect, const math::matrix4x4* to_world) -> void;
 
-  auto _emit_image(const resolved_rect& screen_rect, const ui_image& image, const math::vector4& uv_rect, std::uint32_t texture_index, const math::color& color, const math::vector2& screen_size, const math::vector4& clip_rect, const math::matrix4x4* to_world) -> void;
+  auto _emit_image(const resolved_rect& screen_rect, const ui_image& image, const math::vector4& uv_rect, std::uint32_t texture_index, const math::color& color, std::float_t scale_factor, const math::vector2& screen_size, const math::vector4& clip_rect, const math::matrix4x4* to_world) -> void;
 
   auto _emit_glyph_quad(const math::vector2& position, const math::vector2& size, const math::vector4& uv_rect, std::uint32_t texture_index, const math::color& color, const math::vector2& screen_size, const math::vector4& clip_rect, const math::matrix4x4* to_world, std::float_t slant) -> void;
 
   canvas_draw_list _draw_list{};
   std::vector<math::vector2> _fan_points{};
+  std::vector<slice_quad> _slices{};
   bool _wants_pointer_capture{false};
   std::uint32_t _world_filter{0u};
   signals::signal<const scenes::node&> _on_button_clicked{};

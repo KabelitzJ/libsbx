@@ -1365,6 +1365,12 @@ struct interop {
   static auto ui_image_get_fill_reverse(std::uint64_t uuid) -> managed::bool32;
   static auto ui_image_set_fill_reverse(std::uint64_t uuid, managed::bool32 value) -> void;
 
+  static auto ui_image_get_border(std::uint64_t uuid, math::vector4* out_value) -> void;
+  static auto ui_image_set_border(std::uint64_t uuid, math::vector4* value) -> void;
+
+  static auto ui_image_get_border_uv(std::uint64_t uuid, math::vector4* out_value) -> void;
+  static auto ui_image_set_border_uv(std::uint64_t uuid, math::vector4* value) -> void;
+
   static auto ui_text_get_text(std::uint64_t uuid, managed::utf8_buffer result) -> std::int32_t;
   static auto ui_text_set_text(std::uint64_t uuid, managed::utf8_view value) -> void;
   static auto ui_text_get_font_size(std::uint64_t uuid, std::float_t* out_value) -> void;
@@ -1395,6 +1401,22 @@ struct interop {
   static auto ui_input_field_get_options(std::uint64_t uuid, std::uint32_t* out_content_type, std::uint32_t* out_character_limit, std::uint32_t* out_flags) -> void;
 
   static auto ui_input_field_set_options(std::uint64_t uuid, std::uint32_t content_type, std::uint32_t character_limit, std::uint32_t flags) -> void;
+
+  /** @brief Loads the font at a project-relative @p path. */
+  static auto ui_input_field_load_font(std::uint64_t uuid, managed::utf8_view path) -> void;
+
+  static auto ui_input_field_get_font_size(std::uint64_t uuid, std::float_t* out_value) -> void;
+
+  static auto ui_input_field_set_font_size(std::uint64_t uuid, std::float_t value) -> void;
+
+  static auto ui_input_field_get_text_color(std::uint64_t uuid, math::color* out_value) -> void;
+
+  /** @brief Also colors the caret. */
+  static auto ui_input_field_set_text_color(std::uint64_t uuid, math::color* value) -> void;
+
+  static auto ui_input_field_get_background_color(std::uint64_t uuid, math::color* out_value) -> void;
+
+  static auto ui_input_field_set_background_color(std::uint64_t uuid, math::color* value) -> void;
 
   static auto ui_input_field_is_editing(std::uint64_t uuid) -> managed::bool32;
 

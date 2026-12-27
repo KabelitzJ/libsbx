@@ -1,4 +1,5 @@
 using Sbx.Core;
+using Sbx.Core.Math;
 using Sbx.Managed.Interop;
 
 namespace Sbx.Core.UI
@@ -97,6 +98,35 @@ namespace Sbx.Core.UI
     {
       get { unsafe { return InternalCalls.UIInputField_IsEditing(UUID); } }
       set { unsafe { InternalCalls.UIInputField_SetEditing(UUID, value); } }
+    }
+
+    /// <summary>In canvas pixels.</summary>
+    public float FontSize
+    {
+      get { unsafe { float value; InternalCalls.UIInputField_GetFontSize(UUID, &value); return value; } }
+      set { unsafe { InternalCalls.UIInputField_SetFontSize(UUID, value); } }
+    }
+
+    /// <summary>The color of the content and of the caret.</summary>
+    public Color TextColor
+    {
+      get { unsafe { Color value; InternalCalls.UIInputField_GetTextColor(UUID, &value); return value; } }
+      set { unsafe { InternalCalls.UIInputField_SetTextColor(UUID, &value); } }
+    }
+
+    /// <summary>The color behind the text. Make it transparent to put the field on a picture.</summary>
+    public Color BackgroundColor
+    {
+      get { unsafe { Color value; InternalCalls.UIInputField_GetBackgroundColor(UUID, &value); return value; } }
+      set { unsafe { InternalCalls.UIInputField_SetBackgroundColor(UUID, &value); } }
+    }
+
+    /// <summary>Changes the font. Without one, the engine's own is used.</summary>
+    /// <param name="path">Path relative to the assets directory, e.g. "fonts/Roboto-Regular.ttf".</param>
+    public void LoadFont(string path)
+    {
+      var pathUtf8 = new Utf8Arg(path, stackalloc byte[Utf8Arg.StackSize]);
+      unsafe { InternalCalls.UIInputField_LoadFont(UUID, pathUtf8.View); }
     }
 
     private void SetFlag(uint flag, bool value)

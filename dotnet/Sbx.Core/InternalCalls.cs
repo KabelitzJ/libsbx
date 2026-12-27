@@ -446,6 +446,10 @@ namespace Sbx.Core
     internal static delegate* unmanaged<ulong, float, void> UIImage_SetFillAmount;
     internal static delegate* unmanaged<ulong, bool> UIImage_GetFillReverse;
     internal static delegate* unmanaged<ulong, bool, void> UIImage_SetFillReverse;
+    internal static delegate* unmanaged<ulong, Vector4*, void> UIImage_GetBorder;
+    internal static delegate* unmanaged<ulong, Vector4*, void> UIImage_SetBorder;
+    internal static delegate* unmanaged<ulong, Vector4*, void> UIImage_GetBorderUv;
+    internal static delegate* unmanaged<ulong, Vector4*, void> UIImage_SetBorderUv;
 
     internal static delegate* unmanaged<ulong, Utf8Buffer, int> UIText_GetText;
     internal static delegate* unmanaged<ulong, Utf8View, void> UIText_SetText;
@@ -528,6 +532,13 @@ namespace Sbx.Core
     internal static delegate* unmanaged<ulong, Utf8View, void> UIInputField_SetPlaceholder;
     internal static delegate* unmanaged<ulong, uint*, uint*, uint*, void> UIInputField_GetOptions;
     internal static delegate* unmanaged<ulong, uint, uint, uint, void> UIInputField_SetOptions;
+    internal static delegate* unmanaged<ulong, Utf8View, void> UIInputField_LoadFont;
+    internal static delegate* unmanaged<ulong, float*, void> UIInputField_GetFontSize;
+    internal static delegate* unmanaged<ulong, float, void> UIInputField_SetFontSize;
+    internal static delegate* unmanaged<ulong, Color*, void> UIInputField_GetTextColor;
+    internal static delegate* unmanaged<ulong, Color*, void> UIInputField_SetTextColor;
+    internal static delegate* unmanaged<ulong, Color*, void> UIInputField_GetBackgroundColor;
+    internal static delegate* unmanaged<ulong, Color*, void> UIInputField_SetBackgroundColor;
     internal static delegate* unmanaged<ulong, bool> UIInputField_IsEditing;
     internal static delegate* unmanaged<ulong, bool, void> UIInputField_SetEditing;
     internal static delegate* unmanaged<ulong, Utf8Buffer, int> UIDropdown_GetOptions;

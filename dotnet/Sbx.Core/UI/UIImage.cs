@@ -5,7 +5,7 @@ using Sbx.Managed.Interop;
 namespace Sbx.Core.UI
 {
 
-  /// <summary>How an image's fill amount cuts the image.</summary>
+  /// <summary>How an image fills its rectangle.</summary>
   public enum ImageType : uint
   {
     /// <summary>The whole image is drawn.</summary>
@@ -15,7 +15,9 @@ namespace Sbx.Core.UI
     /// <summary>Drawn from the bottom, or from the top when reversed, as far as the fill amount.</summary>
     FilledVertical,
     /// <summary>Drawn in a sweep around the center that starts at the top and runs clockwise, or counter clockwise when reversed.</summary>
-    FilledRadial
+    FilledRadial,
+    /// <summary>The border and the corners keep their size, and only the edges and the middle stretch.</summary>
+    Sliced
   }
 
   /// <summary>A tinted rectangle or sprite, placed by a RectTransform on the same node.</summary>
@@ -39,7 +41,7 @@ namespace Sbx.Core.UI
       set { unsafe { InternalCalls.UIImage_SetUvRect(UUID, &value); } }
     }
 
-    /// <summary>How <see cref="FillAmount"/> cuts the image.</summary>
+    /// <summary>How the image fills its rectangle.</summary>
     public ImageType Type
     {
       get { unsafe { return (ImageType)InternalCalls.UIImage_GetType(UUID); } }
@@ -58,6 +60,20 @@ namespace Sbx.Core.UI
     {
       get { unsafe { return InternalCalls.UIImage_GetFillReverse(UUID); } }
       set { unsafe { InternalCalls.UIImage_SetFillReverse(UUID, value); } }
+    }
+
+    /// <summary>Width of the left, top, right and bottom border on the canvas, for the sliced type. Borders that don't fit shrink.</summary>
+    public Vector4 Border
+    {
+      get { unsafe { Vector4 value; InternalCalls.UIImage_GetBorder(UUID, &value); return value; } }
+      set { unsafe { InternalCalls.UIImage_SetBorder(UUID, &value); } }
+    }
+
+    /// <summary>The same four borders in the sprite, as shares of <see cref="UvRect"/> from 0 to 1.</summary>
+    public Vector4 BorderUv
+    {
+      get { unsafe { Vector4 value; InternalCalls.UIImage_GetBorderUv(UUID, &value); return value; } }
+      set { unsafe { InternalCalls.UIImage_SetBorderUv(UUID, &value); } }
     }
 
     /// <summary>Assigns a texture to draw.</summary>

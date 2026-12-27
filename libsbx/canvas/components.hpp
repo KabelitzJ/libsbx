@@ -79,6 +79,7 @@ enum class [[=reflection::named]] image_type : std::uint8_t {
   filled_horizontal,
   filled_vertical,
   filled_radial,
+  sliced,
 }; // enum class image_type
 
 /**
@@ -92,7 +93,7 @@ struct ui_image {
   math::vector4 uv_rect{0.0f, 0.0f, 1.0f, 1.0f};
   bool raycast_target{true};
 
-  /** @brief How fill_amount cuts the image: not at all, from one side, or in a sweep around the center starting at the top. */
+  /** @brief How the image fills its rectangle: stretched, cut by fill_amount from one side or in a sweep around the center starting at the top, or sliced so its border keeps its size. */
   image_type type{image_type::simple};
 
   /** @brief How much of the image is drawn for the filled types, 0 to 1. */
@@ -100,6 +101,12 @@ struct ui_image {
 
   /** @brief Fills from the right, from the top, or counter clockwise instead of from the left, from the bottom, or clockwise. */
   bool fill_reverse{false};
+
+  /** @brief Width of the left, top, right and bottom border on the canvas, for the sliced type. The corners keep this size, and only the edges and the middle stretch. */
+  math::vector4 border{0.0f, 0.0f, 0.0f, 0.0f};
+
+  /** @brief The same four borders in the sprite, as shares of uv_rect from 0 to 1. */
+  math::vector4 border_uv{0.0f, 0.0f, 0.0f, 0.0f};
 }; // struct ui_image
 
 struct ui_text {
@@ -173,6 +180,7 @@ struct ui_scroll_rect {
   math::vector2 normalized_position{0.0f, 0.0f};
 
   [[=reflection::skip]] bool is_dragging{false};
+  [[=reflection::skip]] bool has_moved{false}; // whether the drag went far enough to scroll instead of being a click
   [[=reflection::skip]] math::vector2 drag_start_mouse{0.0f, 0.0f};
   [[=reflection::skip]] math::vector2 drag_start_normalized{0.0f, 0.0f};
 }; // struct ui_scroll_rect

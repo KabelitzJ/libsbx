@@ -2305,7 +2305,7 @@ auto draw_ui_image_section(editor_state& state, sbx::scenes::scene& target, sbx:
   }
   bracket_edit(state, target, node, image, pending, "Edit UI Image");
 
-  static constexpr auto type_labels = std::array<const char*, 4u>{"Simple", "Filled Horizontal", "Filled Vertical", "Filled Radial"};
+  static constexpr auto type_labels = std::array<const char*, 5u>{"Simple", "Filled Horizontal", "Filled Vertical", "Filled Radial", "Sliced"};
 
   auto type_index = static_cast<int>(image.type);
 
@@ -2314,7 +2314,29 @@ auto draw_ui_image_section(editor_state& state, sbx::scenes::scene& target, sbx:
   }
   bracket_edit(state, target, node, image, pending, "Edit UI Image");
 
-  if (image.type != sbx::canvas::image_type::simple) {
+  if (image.type == sbx::canvas::image_type::sliced) {
+    auto border = std::array<std::float_t, 4u>{image.border.x(), image.border.y(), image.border.z(), image.border.w()};
+
+    if (ImGui::DragFloat4("Border (L T R B)", border.data(), 0.5f, 0.0f, 4096.0f, "%.1f")) {
+      image.border = sbx::math::vector4{border[0], border[1], border[2], border[3]};
+    }
+    bracket_edit(state, target, node, image, pending, "Edit UI Image");
+
+    if (ImGui::IsItemHovered()) {
+      ImGui::SetTooltip("Width of each border on the canvas. The corners keep this size.");
+    }
+
+    auto border_uv = std::array<std::float_t, 4u>{image.border_uv.x(), image.border_uv.y(), image.border_uv.z(), image.border_uv.w()};
+
+    if (ImGui::DragFloat4("Border UV (L T R B)", border_uv.data(), 0.002f, 0.0f, 1.0f, "%.3f")) {
+      image.border_uv = sbx::math::vector4{border_uv[0], border_uv[1], border_uv[2], border_uv[3]};
+    }
+    bracket_edit(state, target, node, image, pending, "Edit UI Image");
+
+    if (ImGui::IsItemHovered()) {
+      ImGui::SetTooltip("Width of each border in the sprite, as a share of it.");
+    }
+  } else if (image.type != sbx::canvas::image_type::simple) {
     ImGui::SliderFloat("Fill Amount", &image.fill_amount, 0.0f, 1.0f, "%.2f");
     bracket_edit(state, target, node, image, pending, "Edit UI Image");
 

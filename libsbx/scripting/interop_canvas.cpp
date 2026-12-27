@@ -298,7 +298,7 @@ auto interop::ui_image_get_type(std::uint64_t uuid) -> std::uint32_t {
 auto interop::ui_image_set_type(std::uint64_t uuid, std::uint32_t value) -> void {
   auto component = component_of<canvas::ui_image>(uuid);
 
-  if (component && value <= static_cast<std::uint32_t>(canvas::image_type::filled_radial)) {
+  if (component && value <= static_cast<std::uint32_t>(canvas::image_type::sliced)) {
     component->type = static_cast<canvas::image_type>(value);
   }
 }
@@ -330,6 +330,38 @@ auto interop::ui_image_set_fill_reverse(std::uint64_t uuid, managed::bool32 valu
 
   if (component) {
     component->fill_reverse = value;
+  }
+}
+
+auto interop::ui_image_get_border(std::uint64_t uuid, math::vector4* out_value) -> void {
+  auto component = component_of<canvas::ui_image>(uuid);
+
+  if (out_value && component) {
+    *out_value = component->border;
+  }
+}
+
+auto interop::ui_image_set_border(std::uint64_t uuid, math::vector4* value) -> void {
+  auto component = component_of<canvas::ui_image>(uuid);
+
+  if (value && component) {
+    component->border = *value;
+  }
+}
+
+auto interop::ui_image_get_border_uv(std::uint64_t uuid, math::vector4* out_value) -> void {
+  auto component = component_of<canvas::ui_image>(uuid);
+
+  if (out_value && component) {
+    *out_value = component->border_uv;
+  }
+}
+
+auto interop::ui_image_set_border_uv(std::uint64_t uuid, math::vector4* value) -> void {
+  auto component = component_of<canvas::ui_image>(uuid);
+
+  if (value && component) {
+    component->border_uv = *value;
   }
 }
 
@@ -970,6 +1002,79 @@ auto interop::ui_input_field_set_options(std::uint64_t uuid, std::uint32_t conte
   component->multi_line = (flags & 1u) != 0u;
   component->read_only = (flags & 2u) != 0u;
   component->interactable = (flags & 4u) != 0u;
+}
+
+auto interop::ui_input_field_load_font(std::uint64_t uuid, managed::utf8_view path) -> void {
+  auto component = component_of<canvas::ui_input_field>(uuid);
+
+  if (!component) {
+    return;
+  }
+
+  auto& assets_module = core::engine::get_module<assets::assets_module>();
+
+  component->font = assets_module.load_font(std::filesystem::path{path.view()});
+}
+
+auto interop::ui_input_field_get_font_size(std::uint64_t uuid, std::float_t* out_value) -> void {
+  auto component = component_of<canvas::ui_input_field>(uuid);
+
+  if (!out_value || !component) {
+    return;
+  }
+
+  *out_value = component->font_size;
+}
+
+auto interop::ui_input_field_set_font_size(std::uint64_t uuid, std::float_t value) -> void {
+  auto component = component_of<canvas::ui_input_field>(uuid);
+
+  if (!component) {
+    return;
+  }
+
+  component->font_size = value;
+}
+
+auto interop::ui_input_field_get_text_color(std::uint64_t uuid, math::color* out_value) -> void {
+  auto component = component_of<canvas::ui_input_field>(uuid);
+
+  if (!out_value || !component) {
+    return;
+  }
+
+  *out_value = component->text_color;
+}
+
+auto interop::ui_input_field_set_text_color(std::uint64_t uuid, math::color* value) -> void {
+  auto component = component_of<canvas::ui_input_field>(uuid);
+
+  if (!value || !component) {
+    return;
+  }
+
+  component->text_color = *value;
+  component->caret_color = *value;
+}
+
+auto interop::ui_input_field_get_background_color(std::uint64_t uuid, math::color* out_value) -> void {
+  auto component = component_of<canvas::ui_input_field>(uuid);
+
+  if (!out_value || !component) {
+    return;
+  }
+
+  *out_value = component->background_color;
+}
+
+auto interop::ui_input_field_set_background_color(std::uint64_t uuid, math::color* value) -> void {
+  auto component = component_of<canvas::ui_input_field>(uuid);
+
+  if (!value || !component) {
+    return;
+  }
+
+  component->background_color = *value;
 }
 
 auto interop::ui_input_field_is_editing(std::uint64_t uuid) -> managed::bool32 {
